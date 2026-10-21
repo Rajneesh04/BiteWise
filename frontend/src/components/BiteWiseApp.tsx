@@ -17,7 +17,7 @@ import SwapDialog from "./SwapDialog";
 
 type View = "form" | "menu";
 
-export default function MenuGoblinApp() {
+export default function BiteWiseApp() {
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [hydrated, setHydrated] = useState(false);
   const [view, setView] = useState<View>("form");
@@ -139,10 +139,10 @@ export default function MenuGoblinApp() {
   return (
     <div ref={topRef} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
       <header className="flex items-center justify-between gap-3 py-5">
-        <button type="button" onClick={() => setView("form")} className="flex items-center gap-2" aria-label="MenuGoblin home">
+        <button type="button" onClick={() => setView("form")} className="flex items-center gap-2" aria-label="BiteWise home">
           <Goblin className="size-11" />
           <span className="font-display text-2xl font-bold tracking-tight">
-            Menu<span className="text-leaf">Goblin</span>
+            Bite<span className="text-leaf">Wise</span>
           </span>
         </button>
         <div className="flex items-center gap-2">
@@ -251,7 +251,7 @@ export default function MenuGoblinApp() {
             <EmptyMenu onBack={() => setView("form")} />
           )}
           <p className="mt-8 text-center text-xs text-ink-soft">
-            Nutrition values are estimates from ingredient reference data. MenuGoblin offers meal-planning help, not medical or dietary advice.
+            Nutrition values are estimates from ingredient reference data. BiteWise offers meal-planning help, not medical or dietary advice.
           </p>
         </section>
       )}

@@ -3,19 +3,19 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: menugoblin-backend
+    container_name: bitewise-backend
     restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
-      - MENUGOBLIN_BIND=0.0.0.0:8080
-      - MENUGOBLIN_MODE=${MENUGOBLIN_MODE:-auto}
-      - MENUGOBLIN_MODEL=${MENUGOBLIN_MODEL:-anthropic:claude-sonnet-4-20250514}
+      - BITEWISE_BIND=0.0.0.0:8080
+      - BITEWISE_MODE=${BITEWISE_MODE:-auto}
+      - BITEWISE_MODEL=${BITEWISE_MODEL:-anthropic:claude-haiku-5-5}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - MENUGOBLIN_CORS_ORIGIN=*
-      - RUST_LOG=menugoblin_backend=info,tower_http=info
+      - BITEWISE_CORS_ORIGIN=*
+      - RUST_LOG=bitewise_backend=info,tower_http=info
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 10s
@@ -26,12 +26,12 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: menugoblin-frontend
+    container_name: bitewise-frontend
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      - MENUGOBLIN_BACKEND_URL=http://backend:8080
+      - BITEWISE_BACKEND_URL=http://backend:8080
       - PORT=3000
     depends_on:
       backend:

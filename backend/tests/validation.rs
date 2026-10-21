@@ -1,8 +1,8 @@
-use menugoblin_backend::nutrition::calc::calculate;
-use menugoblin_backend::nutrition::{DietClass, QuantifiedIngredient, StaticNutritionDb, Unit};
-use menugoblin_backend::recipes::model::{AllergenStatus, NutritionTargets, Preferences, TargetPriority, TargetStatus};
-use menugoblin_backend::validation::safety::{check_ingredient, IngredientSafety};
-use menugoblin_backend::validation::{assess_targets, check_recipe, check_recipe_targets, validate_preferences, ExclusionSet};
+use bitewise_backend::nutrition::calc::calculate;
+use bitewise_backend::nutrition::{DietClass, QuantifiedIngredient, StaticNutritionDb, Unit};
+use bitewise_backend::recipes::model::{AllergenStatus, NutritionTargets, Preferences, TargetPriority, TargetStatus};
+use bitewise_backend::validation::safety::{check_ingredient, IngredientSafety};
+use bitewise_backend::validation::{assess_targets, check_recipe, check_recipe_targets, validate_preferences, ExclusionSet};
 
 fn prefs(ings: &[&str]) -> Preferences {
     Preferences { ingredients: ings.iter().map(|s| s.to_string()).collect(), ..Default::default() }
@@ -142,7 +142,7 @@ fn infeasible_targets_are_flagged() {
     assert!(!a.infeasible && a.warnings.len() == 1);
 }
 
-fn report(lines: &[(&str, f64)], servings: u32) -> menugoblin_backend::nutrition::NutritionReport {
+fn report(lines: &[(&str, f64)], servings: u32) -> bitewise_backend::nutrition::NutritionReport {
     let db = StaticNutritionDb::builtin();
     let l: Vec<QuantifiedIngredient> = lines.iter().map(|(n, g)| QuantifiedIngredient { name: n.to_string(), quantity: *g, unit: Unit::G }).collect();
     calculate(&l, servings, &db)

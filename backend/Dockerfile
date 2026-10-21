@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for MenuGoblin Rust backend
+# Multi-stage Dockerfile for BiteWise Rust backend
 FROM rust:1-bookworm AS builder
 
 WORKDIR /app
@@ -24,19 +24,19 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Run as non-root user
-RUN groupadd -g 10001 menugoblin && \
-    useradd -u 10001 -g menugoblin -s /bin/sh -m menugoblin
+RUN groupadd -g 10001 bitewise && \
+    useradd -u 10001 -g bitewise -s /bin/sh -m bitewise
 
-COPY --from=builder --chown=menugoblin:menugoblin /app/target/release/menugoblin-backend /app/menugoblin-backend
+COPY --from=builder --chown=bitewise:bitewise /app/target/release/bitewise-backend /app/bitewise-backend
 
-USER menugoblin
+USER bitewise
 
-ENV MENUGOBLIN_BIND=0.0.0.0:8080 \
-    RUST_LOG=menugoblin_backend=info,tower_http=info
+ENV BITEWISE_BIND=0.0.0.0:8080 \
+    RUST_LOG=bitewise_backend=info,tower_http=info
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:8080/health || exit 1
 
-CMD ["/app/menugoblin-backend"]
+CMD ["/app/bitewise-backend"]

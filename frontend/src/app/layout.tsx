@@ -14,7 +14,7 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "MenuGoblin — what's cooking, human?",
+  title: "BiteWise — What's cooking today?",
   description: "Turn the ingredients you have into three recipes that fit your goals, with calculated nutrition estimates.",
 };
 

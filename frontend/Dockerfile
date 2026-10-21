@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for MenuGoblin Next.js frontend
+# Multi-stage Dockerfile for BiteWise Next.js frontend
 FROM node:22-alpine AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app

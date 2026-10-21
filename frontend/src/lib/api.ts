@@ -22,7 +22,7 @@ export class ApiError extends Error {
 }
 
 const FRIENDLY: Record<string, string> = {
-  network: "Can't reach the MenuGoblin kitchen. Is the backend running on port 8080?",
+  network: "Can't reach the BiteWise kitchen. Is the backend running on port 8080?",
 };
 
 /** Turn any failed response into an ApiError with a human message. */

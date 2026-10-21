@@ -197,7 +197,7 @@ export default function PreferencesForm({
             <TermInput id="avoid" label="Excluded or disliked foods" tone="tomato" values={prefs.avoid} onChange={(v) => set("avoid", v)} placeholder="mushrooms, eggplant…" />
           </div>
           <p className="mt-4 text-xs text-ink-soft">
-            MenuGoblin rejects recipes containing these, but can&apos;t guarantee allergen safety. Always check labels. Meal-planning help only, not medical advice.
+            BiteWise rejects recipes containing these, but can&apos;t guarantee allergen safety. Always check labels. Meal-planning help only, not medical advice.
           </p>
         </Section>
       </div>

@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 // The browser only ever talks to this Next.js origin; /api/* is proxied to the
 // Rust backend so API credentials and the backend address stay server-side.
-const backendUrl = process.env.MENUGOBLIN_BACKEND_URL ?? "http://127.0.0.1:8080";
+const backendUrl = process.env.BITEWISE_BACKEND_URL ?? process.env.MENUGOBLIN_BACKEND_URL ?? "http://127.0.0.1:8080";
 
 const nextConfig: NextConfig = {
   output: "standalone",

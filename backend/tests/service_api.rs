@@ -5,14 +5,14 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use menugoblin_backend::ai::demo::{template_names, DemoGenerator};
-use menugoblin_backend::ai::{DraftIngredient, DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
-use menugoblin_backend::api::{router, AppState};
-use menugoblin_backend::nutrition::{NutritionSource, NutritionStatus, StaticNutritionDb, Unit};
-use menugoblin_backend::recipes::model::{
+use bitewise_backend::ai::demo::{template_names, DemoGenerator};
+use bitewise_backend::ai::{DraftIngredient, DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
+use bitewise_backend::api::{router, AppState};
+use bitewise_backend::nutrition::{NutritionSource, NutritionStatus, StaticNutritionDb, Unit};
+use bitewise_backend::recipes::model::{
     AllergenStatus, Cuisine, DietPreference, GenerationMode, GenerationSource, Menu, Preferences, Recipe,
 };
-use menugoblin_backend::recipes::{MenuService, ServiceError};
+use bitewise_backend::recipes::{MenuService, ServiceError};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -139,8 +139,8 @@ async fn allergies_and_diet_are_strictly_excluded() {
             for i in &r.ingredients {
                 let rec = StaticNutritionDb::builtin();
                 let rec = rec.lookup(&i.name).unwrap();
-                assert!(rec.allergens.iter().all(|a| !matches!(a, menugoblin_backend::nutrition::Allergen::Dairy | menugoblin_backend::nutrition::Allergen::Peanut | menugoblin_backend::nutrition::Allergen::Soy)), "{} in {}", i.name, r.name);
-                assert!(rec.allows_diet(menugoblin_backend::nutrition::DietClass::Vegan), "{} not vegan", i.name);
+                assert!(rec.allergens.iter().all(|a| !matches!(a, bitewise_backend::nutrition::Allergen::Dairy | bitewise_backend::nutrition::Allergen::Peanut | bitewise_backend::nutrition::Allergen::Soy)), "{} in {}", i.name, r.name);
+                assert!(rec.allows_diet(bitewise_backend::nutrition::DietClass::Vegan), "{} not vegan", i.name);
             }
             assert_eq!(r.safety.allergen_status, AllergenStatus::NoConflictsFound);
             // Substitution hints must not reintroduce allergens either.
@@ -302,7 +302,7 @@ async fn infeasible_targets_are_reported_on_menu() {
     p.targets.protein_g = 70.0;
     let m = s.generate_menu(&p, vec![], 0).await.unwrap();
     assert!(!m.warnings.is_empty());
-    assert!(m.recipes.iter().all(|r| r.target_check.status == menugoblin_backend::recipes::model::TargetStatus::Infeasible));
+    assert!(m.recipes.iter().all(|r| r.target_check.status == bitewise_backend::recipes::model::TargetStatus::Infeasible));
 }
 
 // ---------- HTTP API ----------

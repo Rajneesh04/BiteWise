@@ -1,37 +1,37 @@
 services:
   - type: web
-    name: menugoblin-backend
+    name: bitewise-backend
     runtime: docker
     dockerfilePath: backend/Dockerfile
     dockerContext: backend
     plan: free
     healthCheckPath: /health
     envVars:
-      - key: MENUGOBLIN_BIND
+      - key: BITEWISE_BIND
         value: 0.0.0.0:8080
-      - key: MENUGOBLIN_MODE
+      - key: BITEWISE_MODE
         value: auto
-      - key: MENUGOBLIN_MODEL
-        value: anthropic:claude-sonnet-4-20250514
+      - key: BITEWISE_MODEL
+        value: anthropic:claude-haiku-5-5
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: MENUGOBLIN_CORS_ORIGIN
+      - key: BITEWISE_CORS_ORIGIN
         value: "*"
 
   - type: web
-    name: menugoblin-frontend
+    name: bitewise-frontend
     runtime: docker
     dockerfilePath: frontend/Dockerfile
     dockerContext: frontend
     plan: free
     healthCheckPath: /
     envVars:
-      - key: MENUGOBLIN_BACKEND_URL
+      - key: BITEWISE_BACKEND_URL
         fromService:
           type: web
-          name: menugoblin-backend
+          name: bitewise-backend
           property: host

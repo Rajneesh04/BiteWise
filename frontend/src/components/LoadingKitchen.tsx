@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Goblin from "./Goblin";
 
 const MESSAGES = [
-  "Consulting the kitchen goblin…",
+  "Consulting the BiteWise kitchen…",
   "Balancing your macros…",
   "Raiding the spice rack…",
   "Checking every ingredient against your exclusions…",

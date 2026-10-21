@@ -1,7 +1,7 @@
-use menugoblin_backend::nutrition::calc::{calculate, compare_with_model_estimate};
-use menugoblin_backend::nutrition::units::{from_grams, round_quantity, to_grams, ConversionError};
-use menugoblin_backend::nutrition::{Category, NutritionSource, NutritionStatus, QuantifiedIngredient, StaticNutritionDb, Unit};
-use menugoblin_backend::recipes::scaling::scale_quantities;
+use bitewise_backend::nutrition::calc::{calculate, compare_with_model_estimate};
+use bitewise_backend::nutrition::units::{from_grams, round_quantity, to_grams, ConversionError};
+use bitewise_backend::nutrition::{Category, NutritionSource, NutritionStatus, QuantifiedIngredient, StaticNutritionDb, Unit};
+use bitewise_backend::recipes::scaling::scale_quantities;
 
 fn db() -> StaticNutritionDb {
     StaticNutritionDb::builtin()

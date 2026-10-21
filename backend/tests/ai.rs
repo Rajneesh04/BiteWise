@@ -4,12 +4,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use menugoblin_backend::ai::config::{build_generator, AiSettings, ModeSetting};
-use menugoblin_backend::ai::rig_generator::{map_provider_error, CompletionBackend, LlmCall, LlmRecipeGenerator};
-use menugoblin_backend::ai::schema::{extract_json, parse_response, response_schema, LlmMenu, LlmSubstitutes};
-use menugoblin_backend::ai::{GenerationContext, GenerationError, RecipeGenerator};
-use menugoblin_backend::nutrition::{StaticNutritionDb, Unit};
-use menugoblin_backend::recipes::model::{GenerationMode, Preferences};
+use bitewise_backend::ai::config::{build_generator, AiSettings, ModeSetting};
+use bitewise_backend::ai::rig_generator::{map_provider_error, CompletionBackend, LlmCall, LlmRecipeGenerator};
+use bitewise_backend::ai::schema::{extract_json, parse_response, response_schema, LlmMenu, LlmSubstitutes};
+use bitewise_backend::ai::{GenerationContext, GenerationError, RecipeGenerator};
+use bitewise_backend::nutrition::{StaticNutritionDb, Unit};
+use bitewise_backend::recipes::model::{GenerationMode, Preferences};
 use rig_core::{ProviderError, ProviderResponseError};
 
 pub const VALID_RECIPE: &str = r#"{
