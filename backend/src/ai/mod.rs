@@ -1,0 +1,98 @@
+//! Recipe generation behind a provider-independent interface.
+//!
+//! Business logic depends only on [`RecipeGenerator`] and the draft types
+//! below. Rig, provider selection, prompts and response parsing live in the
+//! submodules and never leak into `recipes/` or the HTTP layer.
+
+pub mod config;
+pub mod demo;
+pub mod prompts;
+pub mod providers;
+pub mod rig_generator;
+pub mod schema;
+
+use async_trait::async_trait;
+
+use crate::nutrition::Unit;
+use crate::recipes::model::{GenerationSource, Preferences, Recipe, SubstitutionHint};
+
+/// Everything a generator needs for one request.
+#[derive(Debug, Clone)]
+pub struct GenerationContext {
+    pub prefs: Preferences,
+    /// Canonical ingredient names (with state) the nutrition module can verify.
+    pub vocabulary: Vec<String>,
+    /// Dish names to avoid repeating (other cards, previous menus).
+    pub avoid_recipe_names: Vec<String>,
+    /// Changes on "another menu"/"regenerate" so results vary.
+    pub variation: u64,
+    /// Feedback from a rejected previous attempt, if any.
+    pub retry_feedback: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DraftIngredient {
+    pub name: String,
+    pub quantity: f64,
+    pub unit: Unit,
+}
+
+/// A generated recipe before nutrition, safety and target checks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DraftRecipe {
+    pub name: String,
+    pub description: String,
+    pub cuisine: String,
+    pub servings: u32,
+    pub prep_minutes: u32,
+    pub cook_minutes: u32,
+    /// Quantities for the whole recipe (`servings` portions).
+    pub ingredients: Vec<DraftIngredient>,
+    pub steps: Vec<String>,
+    pub match_reasons: Vec<String>,
+    pub substitutions: Vec<SubstitutionHint>,
+    /// The generator's own rough calorie estimate, used only as a cross-check.
+    pub model_calories_per_serving: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DraftSubstitute {
+    pub name: String,
+    pub quantity: f64,
+    pub unit: Unit,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum GenerationError {
+    #[error("the model provider did not respond in time")]
+    Timeout,
+    #[error("the model provider is rate limiting requests")]
+    RateLimited { retry_after_secs: Option<u64> },
+    #[error("the model returned an invalid response: {0}")]
+    InvalidResponse(String),
+    #[error("the model provider rejected the configured credentials")]
+    Authentication,
+    #[error("model provider error: {0}")]
+    Provider(String),
+}
+
+#[async_trait]
+pub trait RecipeGenerator: Send + Sync {
+    /// Which mode/provider/model produced results.
+    fn source(&self) -> GenerationSource;
+
+    /// Generate `count` distinct recipes.
+    async fn generate_menu(&self, ctx: &GenerationContext, count: usize) -> Result<Vec<DraftRecipe>, GenerationError>;
+
+    /// Generate one recipe that differs from `ctx.avoid_recipe_names`.
+    async fn regenerate_recipe(&self, ctx: &GenerationContext) -> Result<DraftRecipe, GenerationError>;
+
+    /// Suggest replacements for `ingredient` in `recipe`.
+    async fn suggest_substitutions(
+        &self,
+        ctx: &GenerationContext,
+        recipe: &Recipe,
+        ingredient: &str,
+    ) -> Result<Vec<DraftSubstitute>, GenerationError>;
+}

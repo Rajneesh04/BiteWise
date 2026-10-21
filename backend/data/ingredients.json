@@ -1,0 +1,1764 @@
+{
+ "version": 1,
+ "basis": "per 100 g edible portion",
+ "notes": "Approximate reference values typical of USDA FoodData Central / IFCT-style composition tables, rounded. Not verified per item against a specific database release; treat all derived figures as estimates.",
+ "ingredients": [
+  {
+   "name": "basmati rice",
+   "aliases": [
+    "rice",
+    "white rice",
+    "jasmine rice"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 365,
+    "protein_g": 7.1,
+    "carbs_g": 80,
+    "fat_g": 0.7
+   },
+   "density_g_per_ml": 0.85,
+   "state": "raw"
+  },
+  {
+   "name": "brown rice",
+   "aliases": [],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 370,
+    "protein_g": 7.9,
+    "carbs_g": 77,
+    "fat_g": 2.9
+   },
+   "density_g_per_ml": 0.85,
+   "state": "raw"
+  },
+  {
+   "name": "quinoa",
+   "aliases": [],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 368,
+    "protein_g": 14.1,
+    "carbs_g": 64,
+    "fat_g": 6.1
+   },
+   "density_g_per_ml": 0.72,
+   "state": "raw"
+  },
+  {
+   "name": "rolled oats",
+   "aliases": [
+    "oats",
+    "oatmeal"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 379,
+    "protein_g": 13.2,
+    "carbs_g": 67.7,
+    "fat_g": 6.5
+   },
+   "density_g_per_ml": 0.4,
+   "state": "dry"
+  },
+  {
+   "name": "whole wheat flour",
+   "aliases": [
+    "atta",
+    "wheat flour"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 340,
+    "protein_g": 13.2,
+    "carbs_g": 72,
+    "fat_g": 2.5
+   },
+   "density_g_per_ml": 0.53,
+   "state": "dry"
+  },
+  {
+   "name": "pasta",
+   "aliases": [
+    "spaghetti",
+    "penne",
+    "macaroni"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 371,
+    "protein_g": 13,
+    "carbs_g": 75,
+    "fat_g": 1.5
+   },
+   "state": "dry"
+  },
+  {
+   "name": "wheat noodles",
+   "aliases": [
+    "noodles",
+    "udon",
+    "ramen noodles"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 364,
+    "protein_g": 12,
+    "carbs_g": 74,
+    "fat_g": 1.6
+   },
+   "state": "dry"
+  },
+  {
+   "name": "rice noodles",
+   "aliases": [],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 364,
+    "protein_g": 6,
+    "carbs_g": 80,
+    "fat_g": 0.6
+   },
+   "state": "dry"
+  },
+  {
+   "name": "couscous",
+   "aliases": [],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 376,
+    "protein_g": 12.8,
+    "carbs_g": 77.4,
+    "fat_g": 0.6
+   },
+   "density_g_per_ml": 0.7,
+   "state": "dry"
+  },
+  {
+   "name": "whole wheat bread",
+   "aliases": [
+    "bread",
+    "toast"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 247,
+    "protein_g": 13,
+    "carbs_g": 41,
+    "fat_g": 3.4
+   },
+   "grams_per_piece": 30,
+   "state": "as sold"
+  },
+  {
+   "name": "wheat tortilla",
+   "aliases": [
+    "tortilla",
+    "wrap",
+    "roti",
+    "chapati"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 297,
+    "protein_g": 8,
+    "carbs_g": 49,
+    "fat_g": 7
+   },
+   "grams_per_piece": 45,
+   "state": "as sold"
+  },
+  {
+   "name": "chickpea flour",
+   "aliases": [
+    "besan",
+    "gram flour"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 387,
+    "protein_g": 22.4,
+    "carbs_g": 57.8,
+    "fat_g": 6.7
+   },
+   "density_g_per_ml": 0.5,
+   "state": "dry"
+  },
+  {
+   "name": "red lentils",
+   "aliases": [
+    "masoor dal",
+    "lentils",
+    "masoor"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 358,
+    "protein_g": 24.6,
+    "carbs_g": 63,
+    "fat_g": 2.2
+   },
+   "density_g_per_ml": 0.8,
+   "state": "dry"
+  },
+  {
+   "name": "moong dal",
+   "aliases": [
+    "split mung beans",
+    "yellow moong dal",
+    "mung beans"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 347,
+    "protein_g": 24,
+    "carbs_g": 63,
+    "fat_g": 1.2
+   },
+   "density_g_per_ml": 0.8,
+   "state": "dry"
+  },
+  {
+   "name": "chickpeas",
+   "aliases": [
+    "chana",
+    "garbanzo beans",
+    "canned chickpeas"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 164,
+    "protein_g": 8.9,
+    "carbs_g": 27.4,
+    "fat_g": 2.6
+   },
+   "density_g_per_ml": 0.65,
+   "state": "cooked/canned, drained"
+  },
+  {
+   "name": "kidney beans",
+   "aliases": [
+    "rajma"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 127,
+    "protein_g": 8.7,
+    "carbs_g": 22.8,
+    "fat_g": 0.5
+   },
+   "density_g_per_ml": 0.65,
+   "state": "cooked/canned, drained"
+  },
+  {
+   "name": "black beans",
+   "aliases": [],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 132,
+    "protein_g": 8.9,
+    "carbs_g": 23.7,
+    "fat_g": 0.5
+   },
+   "density_g_per_ml": 0.65,
+   "state": "cooked/canned, drained"
+  },
+  {
+   "name": "edamame",
+   "aliases": [
+    "soybeans"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [
+    "soy"
+   ],
+   "per_100g": {
+    "calories": 121,
+    "protein_g": 11.9,
+    "carbs_g": 8.9,
+    "fat_g": 5.2
+   },
+   "density_g_per_ml": 0.6,
+   "state": "shelled"
+  },
+  {
+   "name": "soy chunks",
+   "aliases": [
+    "tvp",
+    "soya chunks",
+    "nutrela"
+   ],
+   "category": "protein",
+   "diet": "vegan",
+   "allergens": [
+    "soy"
+   ],
+   "per_100g": {
+    "calories": 345,
+    "protein_g": 52,
+    "carbs_g": 33,
+    "fat_g": 0.5
+   },
+   "state": "dry"
+  },
+  {
+   "name": "paneer",
+   "aliases": [
+    "cottage cheese"
+   ],
+   "category": "protein",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 265,
+    "protein_g": 18.3,
+    "carbs_g": 1.2,
+    "fat_g": 20.8
+   },
+   "state": "fresh"
+  },
+  {
+   "name": "tofu",
+   "aliases": [
+    "firm tofu",
+    "bean curd"
+   ],
+   "category": "protein",
+   "diet": "vegan",
+   "allergens": [
+    "soy"
+   ],
+   "per_100g": {
+    "calories": 144,
+    "protein_g": 17.3,
+    "carbs_g": 2.8,
+    "fat_g": 8.7
+   },
+   "state": "firm"
+  },
+  {
+   "name": "tempeh",
+   "aliases": [],
+   "category": "protein",
+   "diet": "vegan",
+   "allergens": [
+    "soy"
+   ],
+   "per_100g": {
+    "calories": 192,
+    "protein_g": 20.3,
+    "carbs_g": 7.6,
+    "fat_g": 10.8
+   },
+   "state": "fresh"
+  },
+  {
+   "name": "eggs",
+   "aliases": [
+    "egg"
+   ],
+   "category": "protein",
+   "diet": "vegetarian",
+   "allergens": [
+    "egg"
+   ],
+   "per_100g": {
+    "calories": 143,
+    "protein_g": 12.6,
+    "carbs_g": 0.7,
+    "fat_g": 9.5
+   },
+   "grams_per_piece": 50,
+   "state": "raw, shelled"
+  },
+  {
+   "name": "chicken breast",
+   "aliases": [
+    "chicken"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 120,
+    "protein_g": 22.5,
+    "carbs_g": 0,
+    "fat_g": 2.6
+   },
+   "state": "raw, skinless"
+  },
+  {
+   "name": "chicken thigh",
+   "aliases": [],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 121,
+    "protein_g": 19.7,
+    "carbs_g": 0,
+    "fat_g": 4.1
+   },
+   "state": "raw, skinless"
+  },
+  {
+   "name": "salmon",
+   "aliases": [],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 208,
+    "protein_g": 20,
+    "carbs_g": 0,
+    "fat_g": 13
+   },
+   "state": "raw"
+  },
+  {
+   "name": "canned tuna",
+   "aliases": [
+    "tuna"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 116,
+    "protein_g": 25.5,
+    "carbs_g": 0,
+    "fat_g": 0.8
+   },
+   "state": "in water, drained"
+  },
+  {
+   "name": "shrimp",
+   "aliases": [
+    "prawns",
+    "prawn"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "shellfish"
+   ],
+   "per_100g": {
+    "calories": 85,
+    "protein_g": 20,
+    "carbs_g": 0,
+    "fat_g": 0.5
+   },
+   "state": "raw"
+  },
+  {
+   "name": "greek yogurt",
+   "aliases": [
+    "hung curd",
+    "strained yogurt"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 59,
+    "protein_g": 10.3,
+    "carbs_g": 3.6,
+    "fat_g": 0.4
+   },
+   "density_g_per_ml": 1.05,
+   "state": "nonfat"
+  },
+  {
+   "name": "yogurt",
+   "aliases": [
+    "curd",
+    "dahi",
+    "plain yogurt"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 61,
+    "protein_g": 3.5,
+    "carbs_g": 4.7,
+    "fat_g": 3.3
+   },
+   "density_g_per_ml": 1.03,
+   "state": "whole milk"
+  },
+  {
+   "name": "milk",
+   "aliases": [
+    "whole milk"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 61,
+    "protein_g": 3.2,
+    "carbs_g": 4.8,
+    "fat_g": 3.3
+   },
+   "density_g_per_ml": 1.03,
+   "state": "whole"
+  },
+  {
+   "name": "cheddar",
+   "aliases": [
+    "cheddar cheese",
+    "cheese"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 404,
+    "protein_g": 22.9,
+    "carbs_g": 3.1,
+    "fat_g": 33.3
+   }
+  },
+  {
+   "name": "feta",
+   "aliases": [
+    "feta cheese"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 264,
+    "protein_g": 14.2,
+    "carbs_g": 4.1,
+    "fat_g": 21.3
+   }
+  },
+  {
+   "name": "mozzarella",
+   "aliases": [],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 254,
+    "protein_g": 24.3,
+    "carbs_g": 2.8,
+    "fat_g": 15.9
+   },
+   "state": "part-skim"
+  },
+  {
+   "name": "parmesan",
+   "aliases": [],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 392,
+    "protein_g": 35.8,
+    "carbs_g": 3.2,
+    "fat_g": 25.8
+   },
+   "density_g_per_ml": 0.4,
+   "state": "grated"
+  },
+  {
+   "name": "butter",
+   "aliases": [],
+   "category": "fat",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 717,
+    "protein_g": 0.9,
+    "carbs_g": 0.1,
+    "fat_g": 81
+   },
+   "density_g_per_ml": 0.91
+  },
+  {
+   "name": "ghee",
+   "aliases": [
+    "clarified butter"
+   ],
+   "category": "fat",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 900,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 100
+   },
+   "density_g_per_ml": 0.91
+  },
+  {
+   "name": "heavy cream",
+   "aliases": [
+    "cream",
+    "malai"
+   ],
+   "category": "dairy",
+   "diet": "vegetarian",
+   "allergens": [
+    "dairy"
+   ],
+   "per_100g": {
+    "calories": 340,
+    "protein_g": 2.8,
+    "carbs_g": 2.7,
+    "fat_g": 36
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "olive oil",
+   "aliases": [
+    "extra virgin olive oil"
+   ],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 884,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 100
+   },
+   "density_g_per_ml": 0.91
+  },
+  {
+   "name": "vegetable oil",
+   "aliases": [
+    "oil",
+    "sunflower oil",
+    "canola oil",
+    "cooking oil"
+   ],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 884,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 100
+   },
+   "density_g_per_ml": 0.92
+  },
+  {
+   "name": "sesame oil",
+   "aliases": [],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [
+    "sesame"
+   ],
+   "per_100g": {
+    "calories": 884,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 100
+   },
+   "density_g_per_ml": 0.92
+  },
+  {
+   "name": "coconut milk",
+   "aliases": [],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [
+    "coconut"
+   ],
+   "per_100g": {
+    "calories": 197,
+    "protein_g": 2,
+    "carbs_g": 2.8,
+    "fat_g": 21.3
+   },
+   "density_g_per_ml": 0.97,
+   "state": "canned"
+  },
+  {
+   "name": "spinach",
+   "aliases": [
+    "palak",
+    "baby spinach"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 23,
+    "protein_g": 2.9,
+    "carbs_g": 3.6,
+    "fat_g": 0.4
+   },
+   "density_g_per_ml": 0.13,
+   "state": "raw"
+  },
+  {
+   "name": "kale",
+   "aliases": [],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 35,
+    "protein_g": 2.9,
+    "carbs_g": 4.4,
+    "fat_g": 1.5
+   },
+   "density_g_per_ml": 0.1,
+   "state": "raw"
+  },
+  {
+   "name": "lettuce",
+   "aliases": [
+    "romaine"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 15,
+    "protein_g": 1.4,
+    "carbs_g": 2.9,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.1,
+   "state": "raw"
+  },
+  {
+   "name": "tomatoes",
+   "aliases": [
+    "tomato",
+    "cherry tomatoes"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 18,
+    "protein_g": 0.9,
+    "carbs_g": 3.9,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.75,
+   "grams_per_piece": 120,
+   "state": "raw"
+  },
+  {
+   "name": "tomato puree",
+   "aliases": [
+    "tomato sauce",
+    "crushed tomatoes",
+    "passata"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 38,
+    "protein_g": 1.7,
+    "carbs_g": 9,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 1.05
+  },
+  {
+   "name": "onion",
+   "aliases": [
+    "onions",
+    "red onion"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 40,
+    "protein_g": 1.1,
+    "carbs_g": 9.3,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.6,
+   "grams_per_piece": 110,
+   "state": "raw"
+  },
+  {
+   "name": "spring onion",
+   "aliases": [
+    "scallion",
+    "green onion"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 32,
+    "protein_g": 1.8,
+    "carbs_g": 7.3,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.25,
+   "grams_per_piece": 15,
+   "state": "raw"
+  },
+  {
+   "name": "garlic",
+   "aliases": [
+    "garlic cloves",
+    "garlic clove"
+   ],
+   "category": "aromatic",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 149,
+    "protein_g": 6.4,
+    "carbs_g": 33,
+    "fat_g": 0.5
+   },
+   "density_g_per_ml": 0.6,
+   "grams_per_piece": 3,
+   "state": "raw"
+  },
+  {
+   "name": "ginger",
+   "aliases": [
+    "ginger root"
+   ],
+   "category": "aromatic",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 80,
+    "protein_g": 1.8,
+    "carbs_g": 18,
+    "fat_g": 0.8
+   },
+   "density_g_per_ml": 0.6,
+   "state": "raw"
+  },
+  {
+   "name": "green chili",
+   "aliases": [
+    "green chilli",
+    "chili",
+    "chilli",
+    "jalapeno"
+   ],
+   "category": "aromatic",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 40,
+    "protein_g": 2,
+    "carbs_g": 9.5,
+    "fat_g": 0.2
+   },
+   "grams_per_piece": 5,
+   "state": "raw"
+  },
+  {
+   "name": "potato",
+   "aliases": [
+    "potatoes",
+    "aloo"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 77,
+    "protein_g": 2,
+    "carbs_g": 17.5,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.65,
+   "grams_per_piece": 170,
+   "state": "raw"
+  },
+  {
+   "name": "sweet potato",
+   "aliases": [
+    "sweet potatoes"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 86,
+    "protein_g": 1.6,
+    "carbs_g": 20,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.65,
+   "grams_per_piece": 130,
+   "state": "raw"
+  },
+  {
+   "name": "carrot",
+   "aliases": [
+    "carrots"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 41,
+    "protein_g": 0.9,
+    "carbs_g": 9.6,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.55,
+   "grams_per_piece": 60,
+   "state": "raw"
+  },
+  {
+   "name": "bell pepper",
+   "aliases": [
+    "capsicum",
+    "red pepper",
+    "green pepper"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 31,
+    "protein_g": 1,
+    "carbs_g": 6,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.4,
+   "grams_per_piece": 120,
+   "state": "raw"
+  },
+  {
+   "name": "broccoli",
+   "aliases": [],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 34,
+    "protein_g": 2.8,
+    "carbs_g": 6.6,
+    "fat_g": 0.4
+   },
+   "density_g_per_ml": 0.37,
+   "state": "raw"
+  },
+  {
+   "name": "cauliflower",
+   "aliases": [
+    "gobi"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 25,
+    "protein_g": 1.9,
+    "carbs_g": 5,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.45,
+   "state": "raw"
+  },
+  {
+   "name": "cabbage",
+   "aliases": [],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 25,
+    "protein_g": 1.3,
+    "carbs_g": 5.8,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.37,
+   "state": "raw"
+  },
+  {
+   "name": "green peas",
+   "aliases": [
+    "peas",
+    "matar",
+    "frozen peas"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 81,
+    "protein_g": 5.4,
+    "carbs_g": 14.5,
+    "fat_g": 0.4
+   },
+   "density_g_per_ml": 0.6,
+   "state": "raw/frozen"
+  },
+  {
+   "name": "mushrooms",
+   "aliases": [
+    "mushroom",
+    "button mushrooms"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 22,
+    "protein_g": 3.1,
+    "carbs_g": 3.3,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.3,
+   "state": "raw"
+  },
+  {
+   "name": "zucchini",
+   "aliases": [
+    "courgette"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 17,
+    "protein_g": 1.2,
+    "carbs_g": 3.1,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.5,
+   "grams_per_piece": 200,
+   "state": "raw"
+  },
+  {
+   "name": "eggplant",
+   "aliases": [
+    "brinjal",
+    "aubergine",
+    "baingan"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 25,
+    "protein_g": 1,
+    "carbs_g": 5.9,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.4,
+   "grams_per_piece": 300,
+   "state": "raw"
+  },
+  {
+   "name": "cucumber",
+   "aliases": [],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 15,
+    "protein_g": 0.7,
+    "carbs_g": 3.6,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.5,
+   "grams_per_piece": 200,
+   "state": "raw"
+  },
+  {
+   "name": "green beans",
+   "aliases": [
+    "beans",
+    "french beans"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 31,
+    "protein_g": 1.8,
+    "carbs_g": 7,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.45,
+   "state": "raw"
+  },
+  {
+   "name": "sweet corn",
+   "aliases": [
+    "corn",
+    "corn kernels"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 86,
+    "protein_g": 3.3,
+    "carbs_g": 18.7,
+    "fat_g": 1.4
+   },
+   "density_g_per_ml": 0.65,
+   "state": "kernels"
+  },
+  {
+   "name": "avocado",
+   "aliases": [],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 160,
+    "protein_g": 2,
+    "carbs_g": 8.5,
+    "fat_g": 14.7
+   },
+   "grams_per_piece": 150,
+   "state": "flesh"
+  },
+  {
+   "name": "lemon",
+   "aliases": [
+    "lime",
+    "lemon juice",
+    "lime juice"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 29,
+    "protein_g": 1.1,
+    "carbs_g": 9.3,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 1.0,
+   "grams_per_piece": 60,
+   "state": "whole/juice"
+  },
+  {
+   "name": "banana",
+   "aliases": [],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 89,
+    "protein_g": 1.1,
+    "carbs_g": 22.8,
+    "fat_g": 0.3
+   },
+   "grams_per_piece": 118,
+   "state": "peeled"
+  },
+  {
+   "name": "apple",
+   "aliases": [],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 52,
+    "protein_g": 0.3,
+    "carbs_g": 13.8,
+    "fat_g": 0.2
+   },
+   "grams_per_piece": 180,
+   "state": "whole"
+  },
+  {
+   "name": "fresh coriander",
+   "aliases": [
+    "coriander leaves",
+    "cilantro",
+    "dhaniya"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 23,
+    "protein_g": 2.1,
+    "carbs_g": 3.7,
+    "fat_g": 0.5
+   },
+   "density_g_per_ml": 0.1,
+   "state": "fresh"
+  },
+  {
+   "name": "fresh mint",
+   "aliases": [
+    "mint",
+    "mint leaves",
+    "pudina"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 70,
+    "protein_g": 3.8,
+    "carbs_g": 14.9,
+    "fat_g": 0.9
+   },
+   "density_g_per_ml": 0.1,
+   "state": "fresh"
+  },
+  {
+   "name": "fresh basil",
+   "aliases": [
+    "basil"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 23,
+    "protein_g": 3.2,
+    "carbs_g": 2.7,
+    "fat_g": 0.6
+   },
+   "density_g_per_ml": 0.1,
+   "state": "fresh"
+  },
+  {
+   "name": "peanuts",
+   "aliases": [
+    "groundnuts"
+   ],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "peanut"
+   ],
+   "per_100g": {
+    "calories": 567,
+    "protein_g": 25.8,
+    "carbs_g": 16.1,
+    "fat_g": 49.2
+   },
+   "density_g_per_ml": 0.6,
+   "state": "raw"
+  },
+  {
+   "name": "peanut butter",
+   "aliases": [],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "peanut"
+   ],
+   "per_100g": {
+    "calories": 588,
+    "protein_g": 25,
+    "carbs_g": 20,
+    "fat_g": 50
+   },
+   "density_g_per_ml": 1.1
+  },
+  {
+   "name": "almonds",
+   "aliases": [
+    "almond"
+   ],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "tree_nut"
+   ],
+   "per_100g": {
+    "calories": 579,
+    "protein_g": 21.2,
+    "carbs_g": 21.6,
+    "fat_g": 49.9
+   },
+   "density_g_per_ml": 0.6,
+   "state": "raw"
+  },
+  {
+   "name": "cashews",
+   "aliases": [
+    "cashew",
+    "kaju"
+   ],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "tree_nut"
+   ],
+   "per_100g": {
+    "calories": 553,
+    "protein_g": 18.2,
+    "carbs_g": 30.2,
+    "fat_g": 43.9
+   },
+   "density_g_per_ml": 0.6,
+   "state": "raw"
+  },
+  {
+   "name": "walnuts",
+   "aliases": [
+    "walnut"
+   ],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "tree_nut"
+   ],
+   "per_100g": {
+    "calories": 654,
+    "protein_g": 15.2,
+    "carbs_g": 13.7,
+    "fat_g": 65.2
+   },
+   "density_g_per_ml": 0.45,
+   "state": "raw"
+  },
+  {
+   "name": "chia seeds",
+   "aliases": [
+    "chia"
+   ],
+   "category": "seed",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 486,
+    "protein_g": 16.5,
+    "carbs_g": 42.1,
+    "fat_g": 30.7
+   },
+   "density_g_per_ml": 0.65
+  },
+  {
+   "name": "sesame seeds",
+   "aliases": [
+    "til"
+   ],
+   "category": "seed",
+   "diet": "vegan",
+   "allergens": [
+    "sesame"
+   ],
+   "per_100g": {
+    "calories": 573,
+    "protein_g": 17.7,
+    "carbs_g": 23.4,
+    "fat_g": 49.7
+   },
+   "density_g_per_ml": 0.6
+  },
+  {
+   "name": "tahini",
+   "aliases": [],
+   "category": "seed",
+   "diet": "vegan",
+   "allergens": [
+    "sesame"
+   ],
+   "per_100g": {
+    "calories": 595,
+    "protein_g": 17,
+    "carbs_g": 21,
+    "fat_g": 53.8
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "hummus",
+   "aliases": [],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [
+    "sesame"
+   ],
+   "per_100g": {
+    "calories": 166,
+    "protein_g": 7.9,
+    "carbs_g": 14.3,
+    "fat_g": 9.6
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "grated coconut",
+   "aliases": [
+    "coconut",
+    "desiccated coconut"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [
+    "coconut"
+   ],
+   "per_100g": {
+    "calories": 354,
+    "protein_g": 3.3,
+    "carbs_g": 15.2,
+    "fat_g": 33.5
+   },
+   "density_g_per_ml": 0.35,
+   "state": "fresh"
+  },
+  {
+   "name": "soy sauce",
+   "aliases": [
+    "soya sauce",
+    "tamari"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [
+    "soy",
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 53,
+    "protein_g": 8.1,
+    "carbs_g": 4.9,
+    "fat_g": 0.6
+   },
+   "density_g_per_ml": 1.2
+  },
+  {
+   "name": "honey",
+   "aliases": [],
+   "category": "condiment",
+   "diet": "vegetarian",
+   "allergens": [],
+   "per_100g": {
+    "calories": 304,
+    "protein_g": 0.3,
+    "carbs_g": 82.4,
+    "fat_g": 0
+   },
+   "density_g_per_ml": 1.42
+  },
+  {
+   "name": "sugar",
+   "aliases": [
+    "jaggery",
+    "brown sugar"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 387,
+    "protein_g": 0,
+    "carbs_g": 100,
+    "fat_g": 0
+   },
+   "density_g_per_ml": 0.85
+  },
+  {
+   "name": "vinegar",
+   "aliases": [
+    "rice vinegar",
+    "apple cider vinegar"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 18,
+    "protein_g": 0,
+    "carbs_g": 0.9,
+    "fat_g": 0
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "mayonnaise",
+   "aliases": [
+    "mayo"
+   ],
+   "category": "condiment",
+   "diet": "vegetarian",
+   "allergens": [
+    "egg"
+   ],
+   "per_100g": {
+    "calories": 680,
+    "protein_g": 1,
+    "carbs_g": 0.6,
+    "fat_g": 75
+   },
+   "density_g_per_ml": 0.95
+  },
+  {
+   "name": "vegetable stock",
+   "aliases": [
+    "stock",
+    "broth",
+    "vegetable broth"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 5,
+    "protein_g": 0.2,
+    "carbs_g": 0.9,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "water",
+   "aliases": [],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 0,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 0
+   },
+   "density_g_per_ml": 1.0
+  },
+  {
+   "name": "salt",
+   "aliases": [
+    "sea salt",
+    "kosher salt"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 0,
+    "protein_g": 0,
+    "carbs_g": 0,
+    "fat_g": 0
+   },
+   "density_g_per_ml": 1.2
+  },
+  {
+   "name": "black pepper",
+   "aliases": [
+    "pepper",
+    "peppercorns"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 251,
+    "protein_g": 10.4,
+    "carbs_g": 64,
+    "fat_g": 3.3
+   },
+   "density_g_per_ml": 0.5,
+   "state": "ground"
+  },
+  {
+   "name": "cumin seeds",
+   "aliases": [
+    "cumin",
+    "jeera",
+    "ground cumin"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 375,
+    "protein_g": 17.8,
+    "carbs_g": 44.2,
+    "fat_g": 22.3
+   },
+   "density_g_per_ml": 0.45
+  },
+  {
+   "name": "turmeric",
+   "aliases": [
+    "haldi",
+    "turmeric powder"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 312,
+    "protein_g": 9.7,
+    "carbs_g": 67.1,
+    "fat_g": 3.3
+   },
+   "density_g_per_ml": 0.6,
+   "state": "ground"
+  },
+  {
+   "name": "garam masala",
+   "aliases": [],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 379,
+    "protein_g": 15,
+    "carbs_g": 45,
+    "fat_g": 15
+   },
+   "density_g_per_ml": 0.5,
+   "state": "blend, approximate"
+  },
+  {
+   "name": "chili powder",
+   "aliases": [
+    "red chili powder",
+    "chilli powder",
+    "paprika",
+    "chili flakes"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 282,
+    "protein_g": 13.5,
+    "carbs_g": 49.7,
+    "fat_g": 14.3
+   },
+   "density_g_per_ml": 0.5
+  },
+  {
+   "name": "coriander powder",
+   "aliases": [
+    "ground coriander",
+    "dhania powder"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 298,
+    "protein_g": 12.4,
+    "carbs_g": 55,
+    "fat_g": 17.8
+   },
+   "density_g_per_ml": 0.4
+  },
+  {
+   "name": "mustard seeds",
+   "aliases": [
+    "rai"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [
+    "mustard"
+   ],
+   "per_100g": {
+    "calories": 508,
+    "protein_g": 26,
+    "carbs_g": 28,
+    "fat_g": 36
+   },
+   "density_g_per_ml": 0.6
+  },
+  {
+   "name": "dried oregano",
+   "aliases": [
+    "oregano",
+    "italian herbs",
+    "mixed herbs"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 265,
+    "protein_g": 9,
+    "carbs_g": 69,
+    "fat_g": 4.3
+   },
+   "density_g_per_ml": 0.3
+  }
+ ]
+}

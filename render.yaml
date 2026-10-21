@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: menugoblin-backend
+    runtime: docker
+    dockerfilePath: backend/Dockerfile
+    dockerContext: backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: MENUGOBLIN_BIND
+        value: 0.0.0.0:8080
+      - key: MENUGOBLIN_MODE
+        value: auto
+      - key: MENUGOBLIN_MODEL
+        value: anthropic:claude-sonnet-4-20250514
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MENUGOBLIN_CORS_ORIGIN
+        value: "*"
+
+  - type: web
+    name: menugoblin-frontend
+    runtime: docker
+    dockerfilePath: frontend/Dockerfile
+    dockerContext: frontend
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: MENUGOBLIN_BACKEND_URL
+        fromService:
+          type: web
+          name: menugoblin-backend
+          property: host

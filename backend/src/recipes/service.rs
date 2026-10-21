@@ -1,0 +1,426 @@
+//! Recipe business logic: validation, safety filtering, nutrition, targets.
+//! Depends on [`RecipeGenerator`] and [`NutritionSource`] only.
+
+use std::sync::Arc;
+
+use crate::ai::{DraftIngredient, DraftRecipe, GenerationContext, GenerationError, RecipeGenerator};
+use crate::nutrition::calc::compare_with_model_estimate;
+use crate::nutrition::{calculate, NutritionSource, QuantifiedIngredient};
+use crate::recipes::model::{Menu, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck};
+use crate::recipes::scaling::scale_quantities;
+use crate::recipes::substitutes::{dataset_candidates, CandidateQuery};
+use crate::validation::safety::{check_ingredient, check_recipe, ExclusionSet, IngredientSafety};
+use crate::validation::{assess_targets, check_recipe_targets, validate_client_recipe, validate_preferences, FieldError, RequestAssessment};
+
+pub const MENU_SIZE: usize = 3;
+/// Extra minutes over the requested limit before a recipe is rejected.
+pub const TIME_SLACK_MINUTES: u32 = 10;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ServiceError {
+    #[error("invalid input")]
+    Invalid(Vec<FieldError>),
+    #[error(transparent)]
+    Generation(#[from] GenerationError),
+    #[error("{0}")]
+    Unsafe(String),
+    #[error("{0}")]
+    NoAcceptableRecipe(String),
+    #[error("{0}")]
+    NotFound(String),
+}
+
+impl From<Vec<FieldError>> for ServiceError {
+    fn from(e: Vec<FieldError>) -> Self {
+        ServiceError::Invalid(e)
+    }
+}
+
+pub struct MenuService {
+    generator: Arc<dyn RecipeGenerator>,
+    db: Arc<dyn NutritionSource>,
+    max_extra_attempts: usize,
+}
+
+struct Checked {
+    prefs: Preferences,
+    assessment: RequestAssessment,
+    exclusions: ExclusionSet,
+}
+
+impl MenuService {
+    pub fn new(generator: Arc<dyn RecipeGenerator>, db: Arc<dyn NutritionSource>) -> Self {
+        Self { generator, db, max_extra_attempts: 3 }
+    }
+
+    pub fn generator(&self) -> &dyn RecipeGenerator {
+        self.generator.as_ref()
+    }
+
+    pub fn dataset_size(&self) -> usize {
+        self.db.records().len()
+    }
+
+    fn check(&self, prefs: &Preferences) -> Result<Checked, ServiceError> {
+        let prefs = validate_preferences(prefs)?;
+        let assessment = assess_targets(&prefs.targets);
+        let exclusions = ExclusionSet::new(&prefs.allergies, &prefs.avoid);
+        Ok(Checked { prefs, assessment, exclusions })
+    }
+
+    fn context(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> GenerationContext {
+        let vocabulary = self
+            .db
+            .records()
+            .iter()
+            .filter(|r| r.name != "water")
+            .map(|r| match &r.state {
+                Some(s) if !s.is_empty() => format!("{} ({s})", r.name),
+                _ => r.name.clone(),
+            })
+            .collect();
+        GenerationContext { prefs: prefs.clone(), vocabulary, avoid_recipe_names: avoid, variation, retry_feedback: None }
+    }
+
+    pub async fn generate_menu(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> Result<Menu, ServiceError> {
+        let c = self.check(prefs)?;
+        let mut ctx = self.context(&c.prefs, avoid, variation);
+        let drafts = self.generator.generate_menu(&ctx, MENU_SIZE).await?;
+
+        let mut recipes: Vec<Recipe> = Vec::new();
+        let mut rejections = Vec::new();
+        for d in drafts {
+            self.accept(d, &c, &mut recipes, &mut rejections);
+        }
+        let mut attempts = 0;
+        while recipes.len() < MENU_SIZE && attempts < self.max_extra_attempts {
+            attempts += 1;
+            ctx.avoid_recipe_names.extend(recipes.iter().map(|r| r.name.clone()));
+            ctx.avoid_recipe_names.dedup();
+            ctx.retry_feedback = rejections.last().cloned();
+            ctx.variation = ctx.variation.wrapping_add(attempts as u64 * 7919);
+            match self.generator.regenerate_recipe(&ctx).await {
+                Ok(d) => self.accept(d, &c, &mut recipes, &mut rejections),
+                Err(GenerationError::InvalidResponse(e)) => rejections.push(e),
+                Err(e) if recipes.is_empty() => return Err(e.into()),
+                Err(e) => {
+                    tracing::warn!(error = %e, "could not fill menu");
+                    break;
+                }
+            }
+        }
+        if recipes.is_empty() {
+            return Err(ServiceError::NoAcceptableRecipe(format!(
+                "No recipe passed the safety and preference checks. {}",
+                rejections.first().cloned().unwrap_or_default()
+            )));
+        }
+        let mut warnings = c.assessment.warnings.clone();
+        if recipes.len() < MENU_SIZE {
+            warnings.push(format!(
+                "Only {} recipe{} passed the allergy, diet and time checks for these preferences.",
+                recipes.len(),
+                if recipes.len() == 1 { "" } else { "s" }
+            ));
+        }
+        Ok(Menu { id: uuid::Uuid::new_v4().to_string(), recipes, source: self.generator.source(), warnings })
+    }
+
+    fn accept(&self, d: DraftRecipe, c: &Checked, recipes: &mut Vec<Recipe>, rejections: &mut Vec<String>) {
+        if recipes.iter().any(|r| r.name.eq_ignore_ascii_case(&d.name)) {
+            rejections.push(format!("duplicate recipe {}", d.name));
+            return;
+        }
+        match self.finalize(d, c) {
+            Ok(r) => recipes.push(r),
+            Err(reason) => {
+                tracing::info!(%reason, "rejected generated recipe");
+                rejections.push(reason);
+            }
+        }
+    }
+
+    pub async fn regenerate_recipe(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> Result<Recipe, ServiceError> {
+        let c = self.check(prefs)?;
+        let mut ctx = self.context(&c.prefs, avoid, variation);
+        let mut last = String::new();
+        for attempt in 0..=self.max_extra_attempts {
+            ctx.variation = variation.wrapping_add(attempt as u64 * 104729);
+            let draft = self.generator.regenerate_recipe(&ctx).await?;
+            if ctx.avoid_recipe_names.iter().any(|n| n.eq_ignore_ascii_case(&draft.name)) {
+                last = format!("{} repeats an existing recipe", draft.name);
+            } else {
+                match self.finalize(draft, &c) {
+                    Ok(r) => return Ok(r),
+                    Err(reason) => last = reason,
+                }
+            }
+            ctx.retry_feedback = Some(last.clone());
+        }
+        Err(ServiceError::NoAcceptableRecipe(format!("Could not find another recipe that fits: {last}")))
+    }
+
+    /// Validate a draft and turn it into a checked recipe, or explain the rejection.
+    fn finalize(&self, mut d: DraftRecipe, c: &Checked) -> Result<Recipe, String> {
+        let p = &c.prefs;
+        let total_time = d.prep_minutes + d.cook_minutes;
+        if total_time > p.max_cook_minutes + TIME_SLACK_MINUTES {
+            return Err(format!("{} takes {total_time} minutes, over the {} minute limit", d.name, p.max_cook_minutes));
+        }
+        // Normalize to the requested serving count.
+        if d.servings != p.servings {
+            let lines = to_lines(&d.ingredients);
+            let scaled = scale_quantities(&lines, d.servings, p.servings);
+            d.ingredients = scaled.into_iter().map(|l| DraftIngredient { name: l.name, quantity: l.quantity, unit: l.unit }).collect();
+            d.servings = p.servings;
+        }
+        let safety = check_recipe(d.ingredients.iter().map(|i| i.name.as_str()), self.db.as_ref(), &c.exclusions, p.diet.as_class());
+        if let Some(v) = safety.violations.first() {
+            return Err(format!("{} was rejected: {} (excluded: {})", d.name, v.reason, v.term));
+        }
+        if let Some(name) = safety.diet_violations.first() {
+            return Err(format!("{} was rejected: {name} does not fit a {:?} diet", d.name, p.diet));
+        }
+        // Substitution hints must not reintroduce excluded ingredients.
+        d.substitutions.retain(|h| self.substitute_allowed(&h.alternative, c));
+
+        let lines = to_lines(&d.ingredients);
+        let mut nutrition = calculate(&lines, d.servings, self.db.as_ref());
+        if let Some(note) = d.model_calories_per_serving.and_then(|m| compare_with_model_estimate(&nutrition.per_serving, m)) {
+            nutrition.notes.push(note);
+        }
+        let mut target_check = check_recipe_targets(&nutrition, &p.targets, &c.assessment);
+        if total_time > p.max_cook_minutes {
+            target_check
+                .explanations
+                .push(format!("Takes about {total_time} minutes, a little over your {}-minute limit.", p.max_cook_minutes));
+        }
+
+        Ok(Recipe {
+            id: uuid::Uuid::new_v4().to_string(),
+            ingredients: self.annotate(&d.ingredients, p),
+            name: d.name,
+            description: d.description,
+            cuisine: d.cuisine,
+            servings: d.servings,
+            prep_minutes: d.prep_minutes,
+            cook_minutes: d.cook_minutes,
+            steps: d.steps,
+            match_reasons: d.match_reasons,
+            substitutions: d.substitutions,
+            nutrition,
+            target_check,
+            safety: safety.report,
+            source: self.generator.source(),
+        })
+    }
+
+    fn substitute_allowed(&self, name: &str, c: &Checked) -> bool {
+        match check_ingredient(name, self.db.as_ref(), &c.exclusions) {
+            IngredientSafety::Violates(_) => false,
+            // With declared allergies, an unverifiable substitute is not offered.
+            IngredientSafety::Unknown => !c.exclusions.has_allergies() && c.prefs.diet == crate::recipes::model::DietPreference::NoPreference,
+            IngredientSafety::NoConflict => self.db.lookup(name).is_some_and(|r| r.allows_diet(c.prefs.diet.as_class())),
+        }
+    }
+
+    fn annotate(&self, ingredients: &[DraftIngredient], p: &Preferences) -> Vec<RecipeIngredient> {
+        ingredients
+            .iter()
+            .map(|i| {
+                let record = self.db.lookup(&i.name);
+                let staple = record.is_some_and(|r| r.is_pantry_staple());
+                let user_has = p.ingredients.iter().any(|u| {
+                    u.eq_ignore_ascii_case(&i.name) || matches!((self.db.lookup(u), record), (Some(a), Some(b)) if a.name == b.name)
+                });
+                RecipeIngredient {
+                    name: i.name.clone(),
+                    quantity: i.quantity,
+                    unit: i.unit,
+                    pantry_staple: staple,
+                    needs_shopping: !user_has && !(staple && p.include_pantry_staples),
+                    nutrition_match: record.map(|r| r.name.clone()),
+                }
+            })
+            .collect()
+    }
+
+    /// Re-run deterministic checks on an existing recipe with new ingredients.
+    fn reevaluate(&self, recipe: &Recipe, ingredients: Vec<DraftIngredient>, c: &Checked) -> Recipe {
+        let lines = to_lines(&ingredients);
+        let nutrition = calculate(&lines, recipe.servings, self.db.as_ref());
+        let target_check: TargetCheck = check_recipe_targets(&nutrition, &c.prefs.targets, &c.assessment);
+        let safety = check_recipe(ingredients.iter().map(|i| i.name.as_str()), self.db.as_ref(), &c.exclusions, c.prefs.diet.as_class());
+        Recipe {
+            ingredients: self.annotate(&ingredients, &c.prefs),
+            nutrition,
+            target_check,
+            safety: safety.report,
+            ..recipe.clone()
+        }
+    }
+
+    pub async fn suggest_substitutions(
+        &self,
+        prefs: &Preferences,
+        recipe: &Recipe,
+        ingredient: &str,
+    ) -> Result<Vec<SubstituteOption>, ServiceError> {
+        let c = self.check(prefs)?;
+        validate_client_recipe(recipe)?;
+        let Some(line) = recipe.ingredients.iter().find(|i| i.name.eq_ignore_ascii_case(ingredient)) else {
+            return Err(ServiceError::NotFound(format!("{ingredient} is not in this recipe")));
+        };
+        let ctx = self.context(&c.prefs, Vec::new(), 0);
+        let mut drafts = match self.generator.suggest_substitutions(&ctx, recipe, &line.name).await {
+            Ok(d) => d,
+            Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. })) => return Err(e.into()),
+            Err(e) => {
+                tracing::warn!(error = %e, "substitution generation failed; using dataset candidates");
+                Vec::new()
+            }
+        };
+        let in_recipe: Vec<String> = recipe.ingredients.iter().map(|i| i.name.clone()).collect();
+        drafts.retain(|d| !d.name.eq_ignore_ascii_case(&line.name) && self.substitute_allowed(&d.name, &c));
+        if drafts.len() < 2 {
+            let extra = dataset_candidates(
+                self.db.as_ref(),
+                &CandidateQuery {
+                    ingredient: &line.name,
+                    quantity: line.quantity,
+                    unit: line.unit,
+                    user_ingredients: &c.prefs.ingredients,
+                    recipe_ingredients: &in_recipe,
+                    exclusions: &c.exclusions,
+                    diet: c.prefs.diet.as_class(),
+                    limit: 4,
+                },
+            );
+            for e in extra {
+                if !drafts.iter().any(|d| d.name.eq_ignore_ascii_case(&e.name)) {
+                    drafts.push(e);
+                }
+            }
+        }
+        drafts.truncate(4);
+
+        let before = calculate(&to_lines_r(&recipe.ingredients), recipe.servings, self.db.as_ref());
+        let before_verifiable = before.status != crate::nutrition::NutritionStatus::Unverifiable;
+        Ok(drafts
+            .into_iter()
+            .map(|d| {
+                let swapped = replace_line(&recipe.ingredients, &line.name, &d);
+                let after = calculate(&to_lines(&swapped), recipe.servings, self.db.as_ref());
+                let ok = after.status != crate::nutrition::NutritionStatus::Unverifiable && before_verifiable;
+                let mut reason = d.reason.clone();
+                if self.db.lookup(&d.name).is_none() {
+                    reason.push_str(" (nutrition unverified)");
+                }
+                SubstituteOption {
+                    name: d.name,
+                    quantity: d.quantity,
+                    unit: d.unit,
+                    reason,
+                    per_serving_after: ok.then_some(after.per_serving),
+                    calories_change_per_serving: ok.then(|| (after.per_serving.calories - before.per_serving.calories).round()),
+                    protein_change_per_serving: ok
+                        .then(|| ((after.per_serving.protein_g - before.per_serving.protein_g) * 10.0).round() / 10.0),
+                }
+            })
+            .collect())
+    }
+
+    /// Apply an accepted swap and recompute nutrition deterministically.
+    pub fn swap_ingredient(
+        &self,
+        prefs: &Preferences,
+        recipe: &Recipe,
+        ingredient: &str,
+        replacement: DraftIngredient,
+    ) -> Result<Recipe, ServiceError> {
+        let c = self.check(prefs)?;
+        validate_client_recipe(recipe)?;
+        let replacement = DraftIngredient {
+            name: crate::validation::input::clean_term(&replacement.name).to_lowercase(),
+            ..replacement
+        };
+        if replacement.name.is_empty() || !replacement.quantity.is_finite() || replacement.quantity <= 0.0 {
+            return Err(ServiceError::Invalid(vec![FieldError {
+                field: "replacement".into(),
+                message: "needs a name and a positive quantity".into(),
+            }]));
+        }
+        let Some(line) = recipe.ingredients.iter().find(|i| i.name.eq_ignore_ascii_case(ingredient)) else {
+            return Err(ServiceError::NotFound(format!("{ingredient} is not in this recipe")));
+        };
+        match check_ingredient(&replacement.name, self.db.as_ref(), &c.exclusions) {
+            IngredientSafety::Violates(v) => return Err(ServiceError::Unsafe(format!("Can't swap in {}: {}.", replacement.name, v.reason))),
+            IngredientSafety::Unknown if c.exclusions.has_allergies() => {
+                return Err(ServiceError::Unsafe(format!(
+                    "Can't confirm {} is free of your allergens, so it wasn't swapped in.",
+                    replacement.name
+                )))
+            }
+            _ => {}
+        }
+        if let Some(r) = self.db.lookup(&replacement.name)
+            && !r.allows_diet(c.prefs.diet.as_class()) {
+                return Err(ServiceError::Unsafe(format!("{} doesn't fit your {:?} diet.", replacement.name, c.prefs.diet)));
+            }
+
+        let old_name = line.name.clone();
+        let new_lines = replace_line(&recipe.ingredients, &old_name, &DraftSubstituteRef(&replacement).into());
+        let mut updated = self.reevaluate(recipe, new_lines, &c);
+        updated.steps = recipe.steps.iter().map(|s| replace_word_ci(s, &old_name, &replacement.name)).collect();
+        updated.substitutions.retain(|h| !h.ingredient.eq_ignore_ascii_case(&old_name));
+        updated.match_reasons.retain(|r| !r.starts_with("Swapped "));
+        updated.match_reasons.push(format!("Swapped {old_name} for {}.", replacement.name));
+        Ok(updated)
+    }
+}
+
+struct DraftSubstituteRef<'a>(&'a DraftIngredient);
+
+impl From<DraftSubstituteRef<'_>> for crate::ai::DraftSubstitute {
+    fn from(r: DraftSubstituteRef<'_>) -> Self {
+        crate::ai::DraftSubstitute { name: r.0.name.clone(), quantity: r.0.quantity, unit: r.0.unit, reason: String::new() }
+    }
+}
+
+fn to_lines(ings: &[DraftIngredient]) -> Vec<QuantifiedIngredient> {
+    ings.iter().map(|i| QuantifiedIngredient { name: i.name.clone(), quantity: i.quantity, unit: i.unit }).collect()
+}
+
+fn to_lines_r(ings: &[RecipeIngredient]) -> Vec<QuantifiedIngredient> {
+    ings.iter().map(|i| QuantifiedIngredient { name: i.name.clone(), quantity: i.quantity, unit: i.unit }).collect()
+}
+
+fn replace_line(ings: &[RecipeIngredient], old: &str, new: &crate::ai::DraftSubstitute) -> Vec<DraftIngredient> {
+    ings.iter()
+        .map(|i| {
+            if i.name.eq_ignore_ascii_case(old) {
+                DraftIngredient { name: new.name.clone(), quantity: new.quantity, unit: new.unit }
+            } else {
+                DraftIngredient { name: i.name.clone(), quantity: i.quantity, unit: i.unit }
+            }
+        })
+        .collect()
+}
+
+/// Case-insensitive replacement of `old` in step text (ASCII case folding).
+fn replace_word_ci(text: &str, old: &str, new: &str) -> String {
+    if old.is_empty() {
+        return text.to_string();
+    }
+    let lower = text.to_ascii_lowercase();
+    let needle = old.to_ascii_lowercase();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find(&needle) {
+        out.push_str(&text[i..i + pos]);
+        out.push_str(new);
+        i += pos + needle.len();
+    }
+    out.push_str(&text[i..]);
+    out
+}
