@@ -177,30 +177,30 @@ export default function BiteWiseApp() {
 
   return (
     <div ref={topRef} className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
-      <header className="flex items-center justify-between gap-3 py-5 border-b border-line/60 mb-2">
+      <header className="flex items-center justify-between gap-3 py-3.5 border-b border-line/60 mb-1">
         <button type="button" onClick={() => setView("form")} className="flex items-center gap-2 group" aria-label="BiteWise home">
-          <Goblin className="size-10 transition group-hover:scale-105" />
+          <Goblin className="size-8 sm:size-9 transition group-hover:scale-105" />
           <div className="flex flex-col text-left">
-            <span className="font-display text-2xl font-bold tracking-tight text-ink leading-tight">
+            <span className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink leading-tight">
               Bite<span className="text-leaf">Wise</span>
             </span>
-            <span className="text-[10px] uppercase font-bold tracking-widest text-ink-soft/70">
+            <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-widest text-ink-soft/70">
               Smart Meal Architect
             </span>
           </div>
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <StatusPill health={health} />
           <button
             type="button"
             onClick={() => setShowSaved(true)}
             data-testid="open-saved"
-            className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2 text-sm font-semibold shadow-sm transition hover:border-carrot hover:shadow-md"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs sm:text-sm font-semibold shadow-sm transition hover:border-carrot hover:shadow-md"
           >
-            <Heart className={`size-4 ${saved.length ? "fill-carrot text-carrot" : ""}`} />
+            <Heart className={`size-3.5 sm:size-4 ${saved.length ? "fill-carrot text-carrot" : ""}`} />
             <span className="hidden sm:inline">Saved</span>
-            <span className="rounded-full bg-cream-deep px-2 text-xs tabular-nums" data-testid="saved-count">
+            <span className="rounded-full bg-cream-deep px-1.5 py-0.2 text-[11px] tabular-nums" data-testid="saved-count">
               {saved.length}
             </span>
           </button>
@@ -209,30 +209,30 @@ export default function BiteWiseApp() {
 
       {view === "form" && (
         <>
-          <section className="mb-8 grid items-center gap-8 pt-4 md:grid-cols-[1.15fr_1fr] md:pt-6">
+          <section className="mb-4 sm:mb-5 grid items-center gap-4 pt-2 md:grid-cols-[1.3fr_1fr] md:gap-6">
             <div>
-              <div className="mb-3 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-leaf-soft px-3 py-1 text-xs font-semibold uppercase tracking-wider text-leaf-dark">
-                  <ChefHat className="size-3.5" /> Macro-verified kitchen
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-leaf-soft px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-leaf-dark">
+                  <ChefHat className="size-3" /> Macro-verified kitchen
                 </span>
-                <span className="rounded-full bg-carrot-soft px-2.5 py-0.5 text-xs font-semibold text-carrot-dark">
+                <span className="rounded-full bg-carrot-soft px-2 py-0.5 text-[11px] font-semibold text-carrot-dark">
                   Atwater Math · Zero Guesses
                 </span>
               </div>
-              <h1 className="font-display text-5xl font-semibold leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
+              <h1 className="font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl lg:text-[2.6rem]">
                 What&apos;s cooking, <span className="italic text-carrot">human?</span>
               </h1>
-              <p className="mt-4 max-w-md text-base sm:text-lg text-ink-soft leading-relaxed">
-                Turn your available ingredients into 3 quick dinner ideas or an entire 7-day weekly meal plan with precision macro calculation.
+              <p className="mt-1.5 max-w-lg text-xs sm:text-sm leading-relaxed text-ink-soft">
+                Turn pantry staples into 3 quick dinner ideas or an entire 7-day weekly meal plan with deterministic macro calculations and consolidated grocery crossover.
               </p>
             </div>
-            <div className="relative mx-auto aspect-[5/4] w-full max-w-md">
-              <div className="absolute inset-0 rotate-3 rounded-[2rem] bg-carrot-soft/70 shadow-sm" />
-              <div className="absolute inset-0 -rotate-2 overflow-hidden rounded-[2rem] border-4 border-paper shadow-[var(--shadow-lift)]">
-                <Image src={HERO_IMAGE} alt="A colourful home-cooked spread of eggs, greens and avocado" fill priority sizes="(min-width: 768px) 40vw, 90vw" className="object-cover" />
+            <div className="relative mx-auto h-28 sm:h-36 w-full max-w-xs sm:max-w-sm md:max-w-none">
+              <div className="absolute inset-0 rotate-1 rounded-2xl bg-carrot-soft/70 shadow-sm" />
+              <div className="absolute inset-0 -rotate-1 overflow-hidden rounded-2xl border-2 border-paper shadow-sm">
+                <Image src={HERO_IMAGE} alt="A colourful home-cooked spread of eggs, greens and avocado" fill priority sizes="(min-width: 768px) 30vw, 85vw" className="object-cover" />
               </div>
-              <div className="absolute -bottom-4 -left-3 rotate-[-4deg] rounded-2xl border border-line/60 bg-paper px-4 py-2 font-display text-xs sm:text-sm font-semibold shadow-[var(--shadow-card)]">
-                {plannerMode === "weekly" ? `📅 ${daysCount} Days Planned · Smart Grocery Crossover` : "⚡ 3 Instant Meals · Real Macros"}
+              <div className="absolute -bottom-2 -left-2 rotate-[-2deg] rounded-xl border border-line/60 bg-paper/95 px-2.5 py-1 font-display text-[11px] sm:text-xs font-semibold shadow-sm backdrop-blur">
+                {plannerMode === "weekly" ? `📅 ${daysCount} Days Planned · Smart Crossover` : "⚡ 3 Instant Meals · Real Macros"}
               </div>
             </div>
           </section>
@@ -253,12 +253,12 @@ export default function BiteWiseApp() {
       )}
 
       {view === "menu" && (
-        <section aria-labelledby="menu-title" className="pt-2 space-y-6">
+        <section aria-labelledby="menu-title" className="pt-1 space-y-4 sm:space-y-5">
           {/* Top Bar with Mode Context */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between border-b border-line/60 pb-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-line/60 pb-3.5">
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="rounded-full bg-leaf-soft px-2.5 py-0.5 text-xs font-semibold text-leaf-dark">
+                <span className="rounded-full bg-leaf-soft px-2.5 py-0.5 text-[11px] font-semibold text-leaf-dark">
                   {isWeekly ? `📅 ${menu?.recipes.length}-Day Weekly Meal Plan` : "⚡ Quick 3 Meals"}
                 </span>
                 {menuPrefs && (
@@ -267,7 +267,7 @@ export default function BiteWiseApp() {
                   </span>
                 )}
               </div>
-              <h1 id="menu-title" className="font-display text-4xl font-semibold tracking-tight sm:text-5xl text-ink">
+              <h1 id="menu-title" className="font-display text-2xl font-semibold tracking-tight sm:text-3xl text-ink">
                 {isWeekly ? "Your Weekly Plan" : "Tonight's Menu"}
               </h1>
               {menuPrefs && <PrefSummary prefs={menuPrefs} />}
@@ -278,11 +278,11 @@ export default function BiteWiseApp() {
                 <button
                   type="button"
                   onClick={() => setShowGroceryHub(true)}
-                  className="inline-flex items-center gap-2 rounded-full border border-leaf bg-leaf-soft px-4 py-2.5 text-sm font-semibold text-leaf-dark shadow-sm transition hover:bg-leaf hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-leaf bg-leaf-soft px-3.5 py-2 text-xs sm:text-sm font-semibold text-leaf-dark shadow-sm transition hover:bg-leaf hover:text-white"
                 >
-                  <ShoppingCart className="size-4" /> Smart Grocery List
+                  <ShoppingCart className="size-3.5 sm:size-4" /> Smart Grocery List
                   {groceryPlan && (
-                    <span className="rounded-full bg-leaf-dark px-2 py-0.5 text-xs text-white">
+                    <span className="rounded-full bg-leaf-dark px-1.5 py-0.2 text-[11px] text-white">
                       {groceryPlan.toBuyCount} to buy
                     </span>
                   )}
@@ -291,72 +291,72 @@ export default function BiteWiseApp() {
               <button
                 type="button"
                 onClick={() => setView("form")}
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-leaf"
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink transition hover:border-leaf"
               >
-                <SlidersHorizontal className="size-4" /> Preferences
+                <SlidersHorizontal className="size-3.5 sm:size-4" /> Preferences
               </button>
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => generate(menu?.recipes.map((r) => r.name) ?? [])}
-                className="inline-flex items-center gap-2 rounded-full bg-carrot px-5 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-card)] transition hover:bg-carrot-dark disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-carrot px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-carrot-dark disabled:opacity-50"
               >
-                <RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} /> New Plan
+                <RefreshCw className={`size-3.5 sm:size-4 ${loading ? "animate-spin" : ""}`} /> New Plan
               </button>
             </div>
           </div>
 
           {/* Weekly Dashboard Analytics */}
           {isWeekly && menu && !loading && (
-            <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-2xl border border-line bg-paper p-3.5 sm:p-4 shadow-sm space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="font-display text-lg font-bold text-ink">Weekly Nutrition & Grocery Overview</span>
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                  <span className="font-display text-base font-bold text-ink">Weekly Nutrition & Grocery Overview</span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                     {onTargetCount}/{menu.recipes.length} Days On Target
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setWeeklyViewMode("focus")}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                       weeklyViewMode === "focus" ? "bg-ink text-white" : "border border-line bg-white text-ink-soft hover:text-ink"
                     }`}
                   >
-                    <Calendar className="size-3.5" /> Day Focus
+                    <Calendar className="size-3" /> Day Focus
                   </button>
                   <button
                     type="button"
                     onClick={() => setWeeklyViewMode("grid")}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
                       weeklyViewMode === "grid" ? "bg-ink text-white" : "border border-line bg-white text-ink-soft hover:text-ink"
                     }`}
                   >
-                    <Grid className="size-3.5" /> View All Days
+                    <Grid className="size-3" /> View All Days
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
-                <div className="rounded-2xl border border-line/60 bg-cream-deep/40 p-3">
-                  <span className="block text-[11px] font-semibold uppercase text-ink-soft">Daily Average Kcal</span>
-                  <span className="font-display text-2xl font-bold text-leaf-dark tabular-nums">{avgKcal}</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-center">
+                <div className="rounded-xl border border-line/60 bg-cream-deep/40 p-2 sm:p-2.5">
+                  <span className="block text-[10px] font-semibold uppercase text-ink-soft">Daily Avg Kcal</span>
+                  <span className="font-display text-xl sm:text-2xl font-bold text-leaf-dark tabular-nums">{avgKcal}</span>
                   <span className="block text-[10px] text-ink-soft">Goal: {menuPrefs?.targets.calories} kcal</span>
                 </div>
-                <div className="rounded-2xl border border-line/60 bg-cream-deep/40 p-3">
-                  <span className="block text-[11px] font-semibold uppercase text-ink-soft">Daily Average Protein</span>
-                  <span className="font-display text-2xl font-bold text-leaf-dark tabular-nums">{avgProtein}g</span>
+                <div className="rounded-xl border border-line/60 bg-cream-deep/40 p-2 sm:p-2.5">
+                  <span className="block text-[10px] font-semibold uppercase text-ink-soft">Daily Avg Protein</span>
+                  <span className="font-display text-xl sm:text-2xl font-bold text-leaf-dark tabular-nums">{avgProtein}g</span>
                   <span className="block text-[10px] text-ink-soft">Goal: {menuPrefs?.targets.protein_g}g</span>
                 </div>
-                <div className="rounded-2xl border border-line/60 bg-cream-deep/40 p-3">
-                  <span className="block text-[11px] font-semibold uppercase text-ink-soft">Planned Dinners</span>
-                  <span className="font-display text-2xl font-bold text-ink tabular-nums">{menu.recipes.length} Meals</span>
+                <div className="rounded-xl border border-line/60 bg-cream-deep/40 p-2 sm:p-2.5">
+                  <span className="block text-[10px] font-semibold uppercase text-ink-soft">Planned Dinners</span>
+                  <span className="font-display text-xl sm:text-2xl font-bold text-ink tabular-nums">{menu.recipes.length} Meals</span>
                   <span className="block text-[10px] text-ink-soft">Zero repeated recipes</span>
                 </div>
-                <div className="rounded-2xl border border-line/60 bg-cream-deep/40 p-3">
-                  <span className="block text-[11px] font-semibold uppercase text-ink-soft">Pantry Match</span>
-                  <span className="font-display text-2xl font-bold text-carrot-dark tabular-nums">
+                <div className="rounded-xl border border-line/60 bg-cream-deep/40 p-2 sm:p-2.5">
+                  <span className="block text-[10px] font-semibold uppercase text-ink-soft">Pantry Match</span>
+                  <span className="font-display text-xl sm:text-2xl font-bold text-carrot-dark tabular-nums">
                     {groceryPlan?.pantryEfficiencyPct}%
                   </span>
                   <span className="block text-[10px] text-ink-soft">
@@ -366,8 +366,8 @@ export default function BiteWiseApp() {
               </div>
 
               {/* Day Pills Bar */}
-              <div className="border-t border-line/60 pt-4">
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              <div className="border-t border-line/60 pt-2.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
                   {menu.recipes.map((rec, i) => {
                     const dayLabel = DAY_NAMES[i] ?? `Day ${i + 1}`;
                     const active = i === activeDayIndex;
@@ -379,16 +379,16 @@ export default function BiteWiseApp() {
                           setActiveDayIndex(i);
                           setWeeklyViewMode("focus");
                         }}
-                        className={`flex shrink-0 flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-2 text-left transition ${
+                        className={`flex shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-1.5 text-left transition ${
                           active
-                            ? "border-leaf bg-leaf text-white shadow-md ring-2 ring-leaf/30"
+                            ? "border-leaf bg-leaf text-white shadow-sm ring-2 ring-leaf/30"
                             : "border-line bg-white/80 hover:border-leaf/50"
                         }`}
                       >
                         <span className={`text-xs font-bold ${active ? "text-white" : "text-ink"}`}>
                           {dayLabel.slice(0, 3)}
                         </span>
-                        <span className={`text-[11px] tabular-nums ${active ? "text-white/80" : "text-ink-soft"}`}>
+                        <span className={`text-[10px] tabular-nums ${active ? "text-white/80" : "text-ink-soft"}`}>
                           {Math.round(rec.nutrition.per_serving.calories)} kcal
                         </span>
                       </button>

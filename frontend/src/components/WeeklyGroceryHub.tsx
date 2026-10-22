@@ -60,13 +60,13 @@ export default function WeeklyGroceryHub({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-sm animate-fadeIn" role="dialog" aria-modal="true">
       <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-paper shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between border-b border-line/80 bg-cream/80 p-5 backdrop-blur">
+        <div className="flex items-start justify-between border-b border-line/80 bg-cream/80 p-4 sm:p-5 backdrop-blur">
           <div>
             <div className="flex items-center gap-2">
-              <span className="grid size-8 place-items-center rounded-xl bg-leaf text-white shadow-sm">
-                <ShoppingCart className="size-4" />
+              <span className="grid size-7 sm:size-8 place-items-center rounded-xl bg-leaf text-white shadow-sm">
+                <ShoppingCart className="size-3.5 sm:size-4" />
               </span>
-              <h3 className="font-display text-2xl font-bold tracking-tight text-ink">
+              <h3 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-ink">
                 Consolidated Grocery List
               </h3>
             </div>
@@ -77,7 +77,7 @@ export default function WeeklyGroceryHub({
           <button
             type="button"
             onClick={onClose}
-            className="grid size-9 place-items-center rounded-full border border-line bg-white text-ink transition hover:border-tomato hover:text-tomato"
+            className="grid size-8 sm:size-9 place-items-center rounded-full border border-line bg-white text-ink transition hover:border-tomato hover:text-tomato"
             aria-label="Close grocery list"
           >
             <X className="size-4" />
@@ -85,43 +85,43 @@ export default function WeeklyGroceryHub({
         </div>
 
         {/* Efficiency banner */}
-        <div className="grid grid-cols-3 gap-2 border-b border-line/60 bg-cream-deep/40 px-5 py-3 text-center text-xs">
-          <div className="rounded-xl bg-white/70 p-2 border border-line/50">
+        <div className="grid grid-cols-3 gap-2 border-b border-line/60 bg-cream-deep/40 px-4 py-2 sm:px-5 sm:py-2.5 text-center text-xs">
+          <div className="rounded-xl bg-white/70 p-1.5 sm:p-2 border border-line/50">
             <span className="block text-ink-soft text-[10px] font-semibold uppercase">Pantry Stocked</span>
-            <span className="font-display text-base font-bold text-leaf-dark">{summary.pantryEfficiencyPct}%</span>
+            <span className="font-display text-sm sm:text-base font-bold text-leaf-dark">{summary.pantryEfficiencyPct}%</span>
           </div>
-          <div className="rounded-xl bg-white/70 p-2 border border-line/50">
+          <div className="rounded-xl bg-white/70 p-1.5 sm:p-2 border border-line/50">
             <span className="block text-ink-soft text-[10px] font-semibold uppercase">Items to Buy</span>
-            <span className="font-display text-base font-bold text-carrot-dark">{totalRemainingToBuy}</span>
+            <span className="font-display text-sm sm:text-base font-bold text-carrot-dark">{totalRemainingToBuy}</span>
           </div>
-          <div className="rounded-xl bg-white/70 p-2 border border-line/50">
+          <div className="rounded-xl bg-white/70 p-1.5 sm:p-2 border border-line/50">
             <span className="block text-ink-soft text-[10px] font-semibold uppercase">Total Ingredients</span>
-            <span className="font-display text-base font-bold text-ink">{summary.totalItemsCount}</span>
+            <span className="font-display text-sm sm:text-base font-bold text-ink">{summary.totalItemsCount}</span>
           </div>
         </div>
 
         {/* Scrollable list grouped by aisle */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {summary.departments.map((dept) => (
-            <div key={dept.id} className="space-y-2.5">
+            <div key={dept.id} className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="flex items-center gap-2 text-sm font-bold text-ink">
+                <h4 className="flex items-center gap-2 text-xs sm:text-sm font-bold text-ink">
                   <span>{dept.emoji}</span>
                   <span>{dept.title}</span>
-                  <span className="rounded-full bg-cream-deep px-2 py-0.5 text-[10px] font-semibold text-ink-soft">
+                  <span className="rounded-full bg-cream-deep px-1.5 py-0.2 text-[10px] font-semibold text-ink-soft">
                     {dept.items.length}
                   </span>
                 </h4>
               </div>
 
-              <ul className="divide-y divide-line/40 rounded-2xl border border-line/70 bg-white/80 overflow-hidden shadow-sm">
+              <ul className="divide-y divide-line/40 rounded-xl border border-line/70 bg-white/80 overflow-hidden shadow-sm">
                 {dept.items.map((item) => {
                   const isChecked = checkedIds.has(item.id);
                   return (
                     <li
                       key={item.id}
                       onClick={() => toggleCheck(item.id)}
-                      className={`flex cursor-pointer items-center justify-between gap-3 p-3 transition select-none ${
+                      className={`flex cursor-pointer items-center justify-between gap-3 p-2.5 transition select-none ${
                         isChecked ? "bg-cream/40 opacity-60" : "hover:bg-cream-deep/30"
                       }`}
                     >

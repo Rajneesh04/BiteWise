@@ -44,7 +44,7 @@ export default function TermInput({
 
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-semibold">
+      <label htmlFor={id} className="mb-1.5 block text-xs sm:text-sm font-semibold">
         {label}
       </label>
       <div className="flex gap-2">
@@ -69,18 +69,18 @@ export default function TermInput({
           }}
           onBlur={commit}
           placeholder={placeholder}
-          className="min-w-0 flex-1 rounded-2xl border border-line bg-white px-4 py-3 text-base outline-none transition placeholder:text-ink-soft/60 focus:border-leaf focus:ring-4 focus:ring-leaf/15"
+          className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 py-2 text-sm outline-none transition placeholder:text-ink-soft/60 focus:border-leaf focus:ring-3 focus:ring-leaf/15"
           autoComplete="off"
         />
-        <button type="button" onClick={commit} aria-label={`Add to ${label}`} className="grid size-12 shrink-0 place-items-center rounded-2xl bg-ink text-cream transition hover:bg-leaf-dark">
-          <Plus className="size-5" />
+        <button type="button" onClick={commit} aria-label={`Add to ${label}`} className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-xl bg-ink text-cream transition hover:bg-leaf-dark">
+          <Plus className="size-4" />
         </button>
       </div>
-      {hint && <p className="mt-1.5 text-xs text-ink-soft">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] text-ink-soft">{hint}</p>}
       {values.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2" aria-label={`${label} list`}>
+        <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={`${label} list`}>
           {values.map((v, i) => (
-            <li key={`${v}-${i}`} className={`flex items-center gap-1 rounded-full border py-1 pl-3 pr-1 text-sm font-medium ${chip}`} data-testid={`${id}-chip`}>
+            <li key={`${v}-${i}`} className={`flex items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1 text-xs font-medium ${chip}`} data-testid={`${id}-chip`}>
               {editing === i ? (
                 <>
                   <input
@@ -94,10 +94,10 @@ export default function TermInput({
                         saveEdit(i);
                       } else if (e.key === "Escape") setEditing(null);
                     }}
-                    className="w-28 bg-transparent outline-none"
+                    className="w-24 bg-transparent text-xs outline-none"
                   />
-                  <button type="button" aria-label="Save edit" onClick={() => saveEdit(i)} className="grid size-6 place-items-center rounded-full hover:bg-white/70">
-                    <Check className="size-3.5" />
+                  <button type="button" aria-label="Save edit" onClick={() => saveEdit(i)} className="grid size-5 place-items-center rounded-full hover:bg-white/70">
+                    <Check className="size-3" />
                   </button>
                 </>
               ) : (
@@ -112,10 +112,10 @@ export default function TermInput({
                     }}
                   >
                     {v}
-                    <Pencil className="size-3 opacity-40" />
+                    <Pencil className="size-2.5 opacity-40" />
                   </button>
-                  <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, idx) => idx !== i))} className="grid size-6 place-items-center rounded-full hover:bg-white/70">
-                    <X className="size-3.5" />
+                  <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, idx) => idx !== i))} className="grid size-5 place-items-center rounded-full hover:bg-white/70">
+                    <X className="size-3" />
                   </button>
                 </>
               )}

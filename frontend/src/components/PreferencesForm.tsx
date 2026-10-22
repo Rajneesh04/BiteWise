@@ -42,7 +42,7 @@ export default function PreferencesForm({
   return (
     <form
       id="preferences"
-      className="relative space-y-6"
+      className="relative space-y-4 sm:space-y-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!noIngredients) onSubmit();
@@ -50,18 +50,18 @@ export default function PreferencesForm({
       noValidate
     >
       {/* Mode Switcher Banner */}
-      <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5 shadow-[var(--shadow-card)]">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-2xl border border-line bg-paper p-3.5 sm:p-4 shadow-sm">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-carrot-dark">Choose Planning Mode</span>
-            <h3 className="font-display text-xl font-bold text-ink">What are we cooking today?</h3>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-carrot-dark">Choose Planning Mode</span>
+            <h3 className="font-display text-base sm:text-lg font-bold text-ink">What are we cooking today?</h3>
           </div>
           {plannerMode === "weekly" && (
-            <div className="flex items-center gap-1.5 rounded-full border border-line bg-cream p-1">
+            <div className="flex items-center gap-1 rounded-full border border-line bg-cream p-1">
               <button
                 type="button"
                 onClick={() => onDaysChange(5)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                   daysCount === 5 ? "bg-leaf text-white shadow-sm" : "text-ink-soft hover:text-ink"
                 }`}
               >
@@ -70,7 +70,7 @@ export default function PreferencesForm({
               <button
                 type="button"
                 onClick={() => onDaysChange(7)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition ${
                   daysCount === 7 ? "bg-leaf text-white shadow-sm" : "text-ink-soft hover:text-ink"
                 }`}
               >
@@ -80,21 +80,21 @@ export default function PreferencesForm({
           )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => onModeChange("quick")}
-            className={`flex flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+            className={`flex flex-col items-start gap-1 rounded-xl border p-3 sm:p-3.5 text-left transition ${
               plannerMode === "quick"
                 ? "border-leaf bg-leaf-soft/50 ring-2 ring-leaf/40 shadow-sm"
                 : "border-line bg-white/70 hover:border-leaf/50"
             }`}
           >
-            <div className="flex items-center gap-2">
-              <span className="text-xl">⚡</span>
-              <span className="font-display text-base font-bold text-ink">Quick 3 Meals</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-base">⚡</span>
+              <span className="font-display text-sm sm:text-base font-bold text-ink">Quick 3 Meals</span>
             </div>
-            <p className="text-xs leading-relaxed text-ink-soft">
+            <p className="text-xs leading-normal text-ink-soft">
               Pantry Rescue: Generate 3 instant, macro-calculated dinner ideas from whatever is already in your fridge.
             </p>
           </button>
@@ -102,24 +102,24 @@ export default function PreferencesForm({
           <button
             type="button"
             onClick={() => onModeChange("weekly")}
-            className={`flex flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+            className={`flex flex-col items-start gap-1 rounded-xl border p-3 sm:p-3.5 text-left transition ${
               plannerMode === "weekly"
                 ? "border-leaf bg-leaf-soft/50 ring-2 ring-leaf/40 shadow-sm"
                 : "border-line bg-white/70 hover:border-leaf/50"
             }`}
           >
-            <div className="flex items-center gap-2">
-              <span className="text-xl">📅</span>
-              <span className="font-display text-base font-bold text-ink">Weekly Meal Architect</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-base">📅</span>
+              <span className="font-display text-sm sm:text-base font-bold text-ink">Weekly Meal Architect</span>
             </div>
-            <p className="text-xs leading-relaxed text-ink-soft">
+            <p className="text-xs leading-normal text-ink-soft">
               Full Week Plan: Cohesive {daysCount}-day schedule with consolidated grocery list and zero ingredient waste.
             </p>
           </button>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-3.5 sm:gap-4 lg:grid-cols-12">
         <Section title="What's in your kitchen?" kicker="Step 1" className="lg:col-span-7">
           <TermInput
             id="ingredients"
@@ -130,32 +130,32 @@ export default function PreferencesForm({
             hint="Separate with commas or press Enter. Tap a chip to edit it."
           />
           {errorFor("ingredients").map((m) => (
-            <p key={m} className="mt-2 text-sm font-medium text-tomato" role="alert">
+            <p key={m} className="mt-1.5 text-xs font-medium text-tomato" role="alert">
               Ingredients: {m}
             </p>
           ))}
-          <div className="mt-4">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-soft">Or try an example</p>
-            <div className="flex flex-wrap gap-2">
+          <div className="mt-3">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">Or try an example</p>
+            <div className="flex flex-wrap gap-1.5">
               {EXAMPLE_SETS.map((ex) => (
                 <button
                   key={ex.label}
                   type="button"
                   onClick={() => set("ingredients", ex.ingredients)}
-                  className="rounded-full border border-dashed border-carrot/60 bg-carrot-soft/50 px-3 py-1.5 text-sm font-medium text-carrot-dark transition hover:bg-carrot-soft"
+                  className="rounded-full border border-dashed border-carrot/60 bg-carrot-soft/50 px-2.5 py-1 text-xs font-medium text-carrot-dark transition hover:bg-carrot-soft"
                 >
                   <span aria-hidden>{ex.emoji}</span> {ex.label}
                 </button>
               ))}
             </div>
           </div>
-          <div className="mt-5 border-t border-line pt-4">
+          <div className="mt-3.5 border-t border-line/70 pt-3">
             <Toggle id="pantry" checked={prefs.include_pantry_staples} onChange={(v) => set("include_pantry_staples", v)} label="I have pantry staples (oil, salt, basic spices)" />
           </div>
         </Section>
 
         <Section title="What's the goal?" kicker="Step 2" className="lg:col-span-5">
-          <div role="radiogroup" aria-label="Health goal" className="grid grid-cols-2 gap-3">
+          <div role="radiogroup" aria-label="Health goal" className="grid grid-cols-2 gap-2.5">
             {GOALS.map((g) => {
               const Icon = GOAL_ICONS[g.value];
               const active = prefs.goal === g.value;
@@ -167,13 +167,13 @@ export default function PreferencesForm({
                   aria-checked={active}
                   data-testid={`goal-${g.value}`}
                   onClick={() => set("goal", g.value)}
-                  className={`flex flex-col items-start gap-2 rounded-2xl border p-4 text-left transition ${
+                  className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition ${
                     active ? "border-leaf bg-leaf-soft shadow-sm ring-2 ring-leaf/30" : "border-line bg-white hover:border-leaf/50"
                   }`}
                 >
-                  <Icon className={`size-5 ${active ? "text-leaf-dark" : "text-ink-soft"}`} />
-                  <span className="text-sm font-semibold leading-tight">{g.label}</span>
-                  <span className="text-xs text-ink-soft">{g.hint}</span>
+                  <Icon className={`size-4 ${active ? "text-leaf-dark" : "text-ink-soft"}`} />
+                  <span className="text-xs sm:text-sm font-semibold leading-tight">{g.label}</span>
+                  <span className="text-[11px] leading-tight text-ink-soft">{g.hint}</span>
                 </button>
               );
             })}
@@ -181,10 +181,10 @@ export default function PreferencesForm({
         </Section>
 
         <Section title="Nutrition targets" kicker="Per serving" className="lg:col-span-7">
-          <div className="space-y-6">
+          <div className="space-y-4">
             <RangeField id="calories" label="Calories" value={prefs.targets.calories} min={250} max={1000} step={10} unit="kcal" onChange={(v) => setT("calories", v)} />
             <RangeField id="protein" label="Protein" value={prefs.targets.protein_g} min={10} max={70} step={1} unit="g" onChange={(v) => setT("protein_g", v)} />
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-3.5 sm:grid-cols-2">
               <RangeField
                 id="carbs"
                 label="Carbs"
@@ -222,7 +222,7 @@ export default function PreferencesForm({
               ]}
             />
             {errorFor("targets").map((m) => (
-              <p key={m} className="text-sm font-medium text-tomato" role="alert">
+              <p key={m} className="text-xs font-medium text-tomato" role="alert">
                 {m}
               </p>
             ))}
@@ -230,7 +230,7 @@ export default function PreferencesForm({
         </Section>
 
         <Section title="How you cook" kicker="Step 3" className="lg:col-span-5">
-          <div className="space-y-5">
+          <div className="space-y-3.5">
             <Segmented
               name="time"
               label="Cooking time"
@@ -270,25 +270,26 @@ export default function PreferencesForm({
         </Section>
 
         <Section title="Allergies & no-thank-yous" kicker="Strictly excluded" className="lg:col-span-12">
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-3.5 md:grid-cols-2">
             <TermInput id="allergies" label="Allergies" tone="tomato" values={prefs.allergies} onChange={(v) => set("allergies", v)} placeholder="peanuts, dairy, gluten…" hint="Matched against ingredient families (e.g. dairy → paneer, ghee)." />
             <TermInput id="avoid" label="Excluded or disliked foods" tone="tomato" values={prefs.avoid} onChange={(v) => set("avoid", v)} placeholder="mushrooms, eggplant…" />
           </div>
-          <p className="mt-4 text-xs text-ink-soft">
+          <p className="mt-2.5 text-[11px] text-ink-soft">
             BiteWise rejects recipes containing these, but can&apos;t guarantee allergen safety. Always check labels. Meal-planning help only, not medical advice.
           </p>
         </Section>
       </div>
 
-      <div className="sticky bottom-0 z-20 -mx-4 mt-6 border-t border-line bg-cream/90 px-4 py-4 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-line/80 bg-cream/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
         <div className="flex flex-col items-center gap-2 sm:flex-row sm:justify-end">
-          {noIngredients && <span className="text-sm text-ink-soft">Add at least one ingredient to start.</span>}
+          {noIngredients && <span className="text-xs text-ink-soft">Add at least one ingredient to start.</span>}
           <button
             type="submit"
+            aria-label="Cook up my menu"
             disabled={submitting || noIngredients}
-            className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-leaf px-8 py-4 font-display text-lg font-semibold text-white shadow-[var(--shadow-lift)] transition hover:-translate-y-0.5 hover:bg-leaf-dark disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-leaf px-6 py-2.5 sm:py-3 font-display text-sm sm:text-base font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-leaf-dark disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
-            <Sparkles className="size-5 transition group-hover:rotate-12" />
+            <Sparkles className="size-4 transition group-hover:rotate-12" />
             {plannerMode === "weekly" ? `Cook up my ${daysCount}-day weekly plan` : "Cook up 3 recipes"}
           </button>
         </div>

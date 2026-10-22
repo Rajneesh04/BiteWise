@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 
 export function Section({ title, kicker, children, className = "" }: { title: string; kicker?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[var(--radius-card)] border border-line bg-paper/90 p-5 shadow-[var(--shadow-card)] sm:p-6 ${className}`}>
-      <header className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
-        {kicker && <span className="text-xs font-medium uppercase tracking-wider text-ink-soft">{kicker}</span>}
+    <section className={`rounded-2xl border border-line bg-paper/90 p-4 sm:p-5 shadow-sm ${className}`}>
+      <header className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight">{title}</h2>
+        {kicker && <span className="text-[11px] font-medium uppercase tracking-wider text-ink-soft">{kicker}</span>}
       </header>
       {children}
     </section>
@@ -30,8 +30,8 @@ export function Segmented<T extends string | number>({
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-semibold">{label}</legend>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      <legend className="mb-1.5 text-xs sm:text-sm font-semibold">{label}</legend>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
         {options.map((o) => {
           const active = o.value === value;
           return (
@@ -42,7 +42,7 @@ export function Segmented<T extends string | number>({
               aria-checked={active}
               data-testid={`${name}-${o.value}`}
               onClick={() => onChange(o.value)}
-              className={`rounded-full border px-4 py-2 text-sm font-medium transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-carrot ${
+              className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-carrot ${
                 active ? "border-leaf bg-leaf text-white shadow-sm" : "border-line bg-white text-ink hover:border-leaf/60 hover:bg-leaf-soft/50"
               }`}
             >
@@ -81,13 +81,13 @@ export function RangeField({
   const fill = `${((value - min) / (max - min)) * 100}%`;
   return (
     <div className={disabled ? "opacity-60" : ""}>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-semibold">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-xs sm:text-sm font-semibold">
           {label}
         </label>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {trailing}
-          <output htmlFor={id} className="min-w-[5.5rem] rounded-full bg-cream-deep px-3 py-1 text-right font-display text-base font-semibold tabular-nums" data-testid={`${id}-value`}>
+          <output htmlFor={id} className="min-w-[4.8rem] rounded-full bg-cream-deep px-2.5 py-0.5 text-right font-display text-sm font-semibold tabular-nums" data-testid={`${id}-value`}>
             {disabled ? "—" : `${value} ${unit}`}
           </output>
         </div>
@@ -105,7 +105,7 @@ export function RangeField({
         className="w-full"
         aria-valuetext={`${value} ${unit}`}
       />
-      <div className="mt-1 flex justify-between text-[11px] text-ink-soft">
+      <div className="mt-0.5 flex justify-between text-[10px] text-ink-soft">
         <span>
           {min} {unit}
         </span>
@@ -120,18 +120,18 @@ export function RangeField({
 export function Stepper({ label, value, min, max, onChange, id }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; id: string }) {
   return (
     <div>
-      <span id={`${id}-label`} className="mb-2 block text-sm font-semibold">
+      <span id={`${id}-label`} className="mb-1.5 block text-xs sm:text-sm font-semibold">
         {label}
       </span>
-      <div className="inline-flex items-center gap-1 rounded-full border border-line bg-white p-1" role="group" aria-labelledby={`${id}-label`}>
-        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid size-9 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
-          <Minus className="size-4" />
+      <div className="inline-flex items-center gap-1 rounded-full border border-line bg-white p-0.5" role="group" aria-labelledby={`${id}-label`}>
+        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid size-7 sm:size-8 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
+          <Minus className="size-3.5" />
         </button>
-        <span className="w-10 text-center font-display text-lg font-semibold tabular-nums" data-testid={`${id}-value`} aria-live="polite">
+        <span className="w-8 text-center font-display text-base font-semibold tabular-nums" data-testid={`${id}-value`} aria-live="polite">
           {value}
         </span>
-        <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid size-9 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
-          <Plus className="size-4" />
+        <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid size-7 sm:size-8 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
+          <Plus className="size-3.5" />
         </button>
       </div>
     </div>
