@@ -18,6 +18,7 @@ Rules:\n\
 - Prefer ingredient names exactly as written in KNOWN_INGREDIENTS so nutrition can be verified; drop the parenthetical state.\n\
 - Units must be one of: g, kg, ml, l, tsp, tbsp, cup, piece, pinch. Use g for most solids.\n\
 - Total prep + cook time must not exceed `max_cook_minutes`.\n\
+- Keep recipe names creative, culinary and enticing (e.g. 'Golden Sun Shakshuka Bowl', 'Velvety Emerald Palak Paneer'). If the dish is an adaptation or interpretation of an established or traditional recipe (e.g. Shakshuka, Palak Paneer, Pad Thai, Dal Tadka, Chana Masala, Ratatouille, Fried Rice, Stir-Fry, Minestrone, etc.), set `traditional_name` to its authentic/common culinary name. If it is a completely novel invention, set `traditional_name` to null.\n\
 - 3 to 5 concise steps per recipe.\n\
 - Size portions so each serving lands near the calorie and protein targets. Your calorie estimate is only a rough cross-check; BiteWise computes nutrition itself.\n\
 - Do not make medical or health-outcome claims.\n\

@@ -41,6 +41,7 @@ pub struct DraftIngredient {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DraftRecipe {
     pub name: String,
+    pub traditional_name: Option<String>,
     pub description: String,
     pub cuisine: String,
     pub servings: u32,

@@ -21,6 +21,7 @@ type Item = (&'static str, f64, Unit);
 struct Template {
     key: &'static str,
     name: &'static str,
+    traditional_name: Option<&'static str>,
     description: &'static str,
     cuisine: Cuisine,
     prep: u32,
@@ -39,6 +40,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "palak-paneer-bowl",
         name: "Palak Paneer Power Bowl",
+        traditional_name: Some("Palak Paneer"),
         description: "Silky garlicky spinach wrapped around golden paneer cubes, spooned over fluffy basmati.",
         cuisine: Cuisine::Indian,
         prep: 5,
@@ -57,6 +59,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "masoor-dal-tadka",
         name: "Sunshine Masoor Dal Tadka",
+        traditional_name: Some("Dal Tadka"),
         description: "Creamy red lentils with a sizzling cumin-garlic tadka. Cosy, cheap and quietly high in protein.",
         cuisine: Cuisine::Indian,
         prep: 5,
@@ -75,6 +78,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "chana-masala",
         name: "Chana Masala Speed Run",
+        traditional_name: Some("Chana Masala"),
         description: "Punchy chickpeas in a tomato-onion masala, scooped up with warm roti.",
         cuisine: Cuisine::Indian,
         prep: 5,
@@ -93,6 +97,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "egg-bhurji",
         name: "Egg Bhurji Breakfast Blitz",
+        traditional_name: Some("Egg Bhurji"),
         description: "Masala-flecked soft scrambled eggs with tomato and green chili, rolled into a roti.",
         cuisine: Cuisine::Indian,
         prep: 3,
@@ -110,6 +115,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "tandoori-chicken-skillet",
         name: "Tandoori-ish Chicken Skillet",
+        traditional_name: Some("Tandoori Chicken"),
         description: "Yogurt-marinated chicken seared hard with peppers, smoky and tangy, over basmati.",
         cuisine: Cuisine::Indian,
         prep: 10,
@@ -128,6 +134,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "soya-keema",
         name: "Soya Keema Rocket Fuel",
+        traditional_name: Some("Soya Keema Matar"),
         description: "Spiced soy-chunk mince with peas: the vegan protein heavyweight of the kitchen.",
         cuisine: Cuisine::Indian,
         prep: 5,
@@ -146,6 +153,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "besan-chilla",
         name: "Besan Chilla Flip-Flops",
+        traditional_name: Some("Besan Chilla"),
         description: "Crispy chickpea-flour pancakes speckled with onion, tomato and greens.",
         cuisine: Cuisine::Indian,
         prep: 5,
@@ -163,6 +171,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "kachumber-chaat",
         name: "Kachumber Chickpea Chaat",
+        traditional_name: Some("Kachumber Salad"),
         description: "A crunchy, lemony, no-cook street-food salad that hits every flavour button.",
         cuisine: Cuisine::Indian,
         prep: 10,
@@ -180,6 +189,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "paneer-tikka-skillet",
         name: "Paneer Tikka Skillet Party",
+        traditional_name: Some("Paneer Tikka"),
         description: "Charred tikka-spiced paneer and peppers, no skewers required.",
         cuisine: Cuisine::Indian,
         prep: 8,
@@ -197,6 +207,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "tofu-stir-fry",
         name: "Garlic-Ginger Tofu Tornado",
+        traditional_name: Some("Tofu Stir-Fry"),
         description: "Crispy tofu and crunchy veg tossed in a glossy soy-ginger glaze over rice.",
         cuisine: Cuisine::Asian,
         prep: 7,
@@ -215,6 +226,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "egg-fried-rice",
         name: "Egg Fried Rice Rescue Mission",
+        traditional_name: Some("Egg Fried Rice"),
         description: "Smoky wok-style fried rice with ribbons of egg and sweet peas.",
         cuisine: Cuisine::Asian,
         prep: 5,
@@ -233,6 +245,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "peanut-noodles",
         name: "Slurpy Peanut Noodle Toss",
+        traditional_name: Some("Dan Dan Sesame Noodles"),
         description: "Springy noodles in a tangy peanut-lime dressing with crunchy cucumber and edamame.",
         cuisine: Cuisine::Asian,
         prep: 5,
@@ -250,6 +263,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "chicken-broccoli-wok",
         name: "Honey-Soy Chicken Wok Hop",
+        traditional_name: Some("Chicken & Broccoli Stir-Fry"),
         description: "Juicy chicken and broccoli in a sticky honey-soy glaze. Takeaway vibes, homemade speed.",
         cuisine: Cuisine::Asian,
         prep: 5,
@@ -268,6 +282,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "coconut-veg-curry",
         name: "Coconut Cloud Veggie Curry",
+        traditional_name: Some("Thai Coconut Vegetable Curry"),
         description: "A gentle Thai-style coconut curry bobbing with chickpeas and whatever veg you have.",
         cuisine: Cuisine::Asian,
         prep: 5,
@@ -286,6 +301,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "greek-chickpea-salad",
         name: "Crunchy Greek Chickpea Salad",
+        traditional_name: Some("Greek Chickpea Salad"),
         description: "Big, briny, lemony and done in ten minutes, with chickpeas for staying power.",
         cuisine: Cuisine::Mediterranean,
         prep: 10,
@@ -303,6 +319,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "shakshuka",
         name: "Shakshuka Sunrise Skillet",
+        traditional_name: Some("Shakshuka"),
         description: "Eggs poached in a spiced pepper-tomato sauce, with toast for dunking.",
         cuisine: Cuisine::Mediterranean,
         prep: 5,
@@ -321,6 +338,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "lemony-quinoa-bowl",
         name: "Lemony Quinoa Herb Bowl",
+        traditional_name: Some("Mediterranean Grain Bowl"),
         description: "Fluffy quinoa, chickpeas and crunchy veg in a bright mint-lemon dressing.",
         cuisine: Cuisine::Mediterranean,
         prep: 5,
@@ -338,6 +356,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "garlic-salmon-greens",
         name: "Garlic-Lemon Salmon & Greens",
+        traditional_name: Some("Pan-Seared Salmon"),
         description: "Crisp-skinned salmon, wilted garlicky spinach and roasted sweet potato.",
         cuisine: Cuisine::Mediterranean,
         prep: 5,
@@ -355,6 +374,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "spinach-feta-pasta",
         name: "Spinach-Feta Pasta Swirl",
+        traditional_name: Some("Feta & Spinach Pasta"),
         description: "Pasta tangled in a jammy tomato, spinach and salty feta sauce.",
         cuisine: Cuisine::Mediterranean,
         prep: 5,
@@ -373,6 +393,7 @@ const TEMPLATES: &[Template] = &[
     Template {
         key: "hummus-wrap",
         name: "Hummus Veggie Wrap Rocket",
+        traditional_name: Some("Mediterranean Hummus Wrap"),
         description: "A crunchy, creamy, ten-minute wrap loaded with raw veg and hummus.",
         cuisine: Cuisine::Mediterranean,
         prep: 10,
@@ -549,6 +570,7 @@ impl DemoGenerator {
 
         DraftRecipe {
             name: t.name.to_string(),
+            traditional_name: t.traditional_name.map(|s| s.to_string()),
             description: t.description.to_string(),
             cuisine: match t.cuisine {
                 Cuisine::Indian => "Indian",

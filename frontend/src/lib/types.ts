@@ -87,6 +87,7 @@ export interface GenerationSource {
 export interface Recipe {
   id: string;
   name: string;
+  traditional_name?: string | null;
   description: string;
   cuisine: string;
   servings: number;

@@ -60,6 +60,7 @@ impl RecipeGenerator for FakeGenerator {
 fn draft(name: &str, servings: u32, items: &[(&str, f64, Unit)]) -> DraftRecipe {
     DraftRecipe {
         name: name.into(),
+        traditional_name: None,
         description: "d".into(),
         cuisine: "Indian".into(),
         servings,
@@ -91,7 +92,7 @@ async fn demo_menu_has_three_distinct_verified_recipes() {
     let s = demo_service();
     let mut p = prefs(&["paneer", "spinach", "rice", "tomatoes", "yogurt"]);
     p.cuisine = Cuisine::Indian;
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     assert_eq!(m.recipes.len(), 3);
     assert_eq!(m.source.mode, GenerationMode::Demo);
     let mut n = names(&m);
@@ -134,7 +135,7 @@ async fn allergies_and_diet_are_strictly_excluded() {
     p.diet = DietPreference::Vegan;
     p.max_cook_minutes = 40;
     for variation in 0..5 {
-        let m = s.generate_menu(&p, vec![], variation).await.unwrap();
+        let m = s.generate_menu(&p, vec![], variation, 3).await.unwrap();
         for r in &m.recipes {
             for i in &r.ingredients {
                 let rec = StaticNutritionDb::builtin();
@@ -155,7 +156,7 @@ async fn allergies_and_diet_are_strictly_excluded() {
 async fn regenerating_avoids_kept_recipes() {
     let s = demo_service();
     let p = prefs(&["chickpeas", "tomatoes", "onion", "cucumber"]);
-    let m = s.generate_menu(&p, vec![], 1).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 1, 3).await.unwrap();
     let keep = names(&m);
     let r = s.regenerate_recipe(&p, keep.clone(), 2).await.unwrap();
     assert!(!keep.contains(&r.name), "{} repeats", r.name);
@@ -166,8 +167,8 @@ async fn another_menu_differs_from_current() {
     let s = demo_service();
     let mut p = prefs(&["chickpeas", "tomatoes", "onion"]);
     p.max_cook_minutes = 40;
-    let first = s.generate_menu(&p, vec![], 0).await.unwrap();
-    let second = s.generate_menu(&p, names(&first), 1).await.unwrap();
+    let first = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
+    let second = s.generate_menu(&p, names(&first), 1, 3).await.unwrap();
     for n in names(&second) {
         assert!(!names(&first).contains(&n));
     }
@@ -182,14 +183,14 @@ async fn unsafe_generated_recipe_is_replaced_not_returned() {
     let s = fake(vec![peanut, ok1, ok2], vec![ok3], vec![]);
     let mut p = prefs(&["rice"]);
     p.allergies = vec!["peanut".into()];
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     assert_eq!(names(&m), vec!["Safe One", "Safe Two", "Safe Three"]);
 }
 
 #[tokio::test]
 async fn reports_fewer_recipes_with_warning_when_replacements_fail() {
     let s = fake(vec![draft("Only", 2, &[("rice", 100.0, Unit::G)])], vec![], vec![]);
-    let m = s.generate_menu(&prefs(&["rice"]), vec![], 0).await.unwrap();
+    let m = s.generate_menu(&prefs(&["rice"]), vec![], 0, 3).await.unwrap();
     assert_eq!(m.recipes.len(), 1);
     assert!(m.warnings.iter().any(|w| w.contains("Only 1 recipe")));
 }
@@ -201,7 +202,7 @@ async fn too_slow_recipe_is_rejected() {
     let s = fake(vec![slow], vec![], vec![]);
     let mut p = prefs(&["rice"]);
     p.max_cook_minutes = 20;
-    assert!(matches!(s.generate_menu(&p, vec![], 0).await, Err(ServiceError::NoAcceptableRecipe(_))));
+    assert!(matches!(s.generate_menu(&p, vec![], 0, 3).await, Err(ServiceError::NoAcceptableRecipe(_))));
 }
 
 #[tokio::test]
@@ -209,7 +210,7 @@ async fn generator_quantities_are_normalized_to_requested_servings() {
     let s = fake(vec![draft("Four Person Dal", 4, &[("red lentils", 240.0, Unit::G), ("ghee", 4.0, Unit::Tsp)])], vec![], vec![]);
     let mut p = prefs(&["lentils"]);
     p.servings = 2;
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let r = &m.recipes[0];
     assert_eq!(r.servings, 2);
     assert_eq!(r.ingredients[0].quantity, 120.0);
@@ -219,7 +220,7 @@ async fn generator_quantities_are_normalized_to_requested_servings() {
 #[tokio::test]
 async fn shopping_flags_reflect_what_user_has() {
     let s = fake(vec![draft("Dal", 2, &[("red lentils", 120.0, Unit::G), ("salt", 0.5, Unit::Tsp), ("onion", 1.0, Unit::Piece)])], vec![], vec![]);
-    let m = s.generate_menu(&prefs(&["masoor dal"]), vec![], 0).await.unwrap();
+    let m = s.generate_menu(&prefs(&["masoor dal"]), vec![], 0, 3).await.unwrap();
     let ing = &m.recipes[0].ingredients;
     assert!(!ing[0].needs_shopping, "alias of user ingredient");
     assert!(ing[1].pantry_staple && !ing[1].needs_shopping);
@@ -231,7 +232,7 @@ async fn swap_recalculates_nutrition_and_updates_steps() {
     let s = demo_service();
     let mut p = prefs(&["paneer", "spinach", "rice"]);
     p.cuisine = Cuisine::Indian;
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let r = m.recipes.iter().find(|r| r.ingredients.iter().any(|i| i.name == "paneer")).expect("a paneer recipe").clone();
     let paneer = r.ingredients.iter().find(|i| i.name == "paneer").unwrap();
     let swapped = s
@@ -250,7 +251,7 @@ async fn swap_into_allergen_is_rejected() {
     let s = demo_service();
     let mut p = prefs(&["paneer", "spinach", "rice"]);
     p.allergies = vec!["soy".into()];
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let r = &m.recipes[0];
     let target = r.ingredients[0].name.clone();
     let err = s.swap_ingredient(&p, r, &target, DraftIngredient { name: "tofu".into(), quantity: 100.0, unit: Unit::G }).unwrap_err();
@@ -269,7 +270,7 @@ async fn substitutions_are_filtered_and_priced() {
     let s = fake(vec![draft("Paneer Thing", 2, &[("paneer", 200.0, Unit::G), ("spinach", 100.0, Unit::G)])], vec![], subs);
     let mut p = prefs(&["paneer"]);
     p.allergies = vec!["tree nuts".into()];
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let opts = s.suggest_substitutions(&p, &m.recipes[0], "paneer").await.unwrap();
     let opt_names: Vec<&str> = opts.iter().map(|o| o.name.as_str()).collect();
     assert_eq!(opt_names, vec!["tofu", "chickpeas"]);
@@ -287,7 +288,7 @@ async fn demo_substitutions_come_from_dataset() {
     let s = demo_service();
     let mut p = prefs(&["paneer", "spinach", "rice", "tofu"]);
     p.cuisine = Cuisine::Indian;
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let r = m.recipes.iter().find(|r| r.ingredients.iter().any(|i| i.name == "paneer")).unwrap();
     let opts = s.suggest_substitutions(&p, r, "paneer").await.unwrap();
     assert!(!opts.is_empty());
@@ -300,7 +301,7 @@ async fn infeasible_targets_are_reported_on_menu() {
     let mut p = prefs(&["chickpeas", "spinach"]);
     p.targets.calories = 250.0;
     p.targets.protein_g = 70.0;
-    let m = s.generate_menu(&p, vec![], 0).await.unwrap();
+    let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     assert!(!m.warnings.is_empty());
     assert!(m.recipes.iter().all(|r| r.target_check.status == bitewise_backend::recipes::model::TargetStatus::Infeasible));
 }
@@ -433,4 +434,13 @@ async fn api_maps_provider_failures_without_leaking_details() {
             assert_eq!(body["error"]["retry_after_secs"], 20);
         }
     }
+}
+
+#[tokio::test]
+async fn weekly_menu_generates_requested_count() {
+    let s = demo_service();
+    let p = prefs(&["tomatoes", "chickpeas", "rice"]);
+    let m = s.generate_menu(&p, vec![], 0, 7).await.unwrap();
+    assert_eq!(m.recipes.len(), 7, "returns 7 distinct recipes for the week");
+    assert!(m.recipes.iter().any(|r| r.traditional_name.is_some()), "recipes include traditional names");
 }

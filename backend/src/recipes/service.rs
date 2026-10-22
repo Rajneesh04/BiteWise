@@ -82,10 +82,11 @@ impl MenuService {
         GenerationContext { prefs: prefs.clone(), vocabulary, avoid_recipe_names: avoid, variation, retry_feedback: None }
     }
 
-    pub async fn generate_menu(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> Result<Menu, ServiceError> {
+    pub async fn generate_menu(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64, count: usize) -> Result<Menu, ServiceError> {
+        let count = count.clamp(1, 7);
         let c = self.check(prefs)?;
         let mut ctx = self.context(&c.prefs, avoid, variation);
-        let drafts = self.generator.generate_menu(&ctx, MENU_SIZE).await?;
+        let drafts = self.generator.generate_menu(&ctx, count).await?;
 
         let mut recipes: Vec<Recipe> = Vec::new();
         let mut rejections = Vec::new();
@@ -93,7 +94,7 @@ impl MenuService {
             self.accept(d, &c, &mut recipes, &mut rejections);
         }
         let mut attempts = 0;
-        while recipes.len() < MENU_SIZE && attempts < self.max_extra_attempts {
+        while recipes.len() < count && attempts < self.max_extra_attempts {
             attempts += 1;
             ctx.avoid_recipe_names.extend(recipes.iter().map(|r| r.name.clone()));
             ctx.avoid_recipe_names.dedup();
@@ -116,7 +117,7 @@ impl MenuService {
             )));
         }
         let mut warnings = c.assessment.warnings.clone();
-        if recipes.len() < MENU_SIZE {
+        if recipes.len() < count {
             warnings.push(format!(
                 "Only {} recipe{} passed the allergy, diet and time checks for these preferences.",
                 recipes.len(),
@@ -200,6 +201,7 @@ impl MenuService {
             id: uuid::Uuid::new_v4().to_string(),
             ingredients: self.annotate(&d.ingredients, p),
             name: d.name,
+            traditional_name: d.traditional_name,
             description: d.description,
             cuisine: d.cuisine,
             servings: d.servings,

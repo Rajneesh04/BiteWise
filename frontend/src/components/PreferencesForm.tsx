@@ -15,12 +15,20 @@ const GOAL_ICONS = {
 
 export default function PreferencesForm({
   prefs,
+  plannerMode,
+  daysCount,
+  onModeChange,
+  onDaysChange,
   onChange,
   onSubmit,
   submitting,
   fieldErrors,
 }: {
   prefs: Preferences;
+  plannerMode: "quick" | "weekly";
+  daysCount: 5 | 7;
+  onModeChange: (mode: "quick" | "weekly") => void;
+  onDaysChange: (days: 5 | 7) => void;
   onChange: (p: Preferences) => void;
   onSubmit: () => void;
   submitting: boolean;
@@ -34,13 +42,83 @@ export default function PreferencesForm({
   return (
     <form
       id="preferences"
-      className="relative"
+      className="relative space-y-6"
       onSubmit={(e) => {
         e.preventDefault();
         if (!noIngredients) onSubmit();
       }}
       noValidate
     >
+      {/* Mode Switcher Banner */}
+      <div className="rounded-[var(--radius-card)] border border-line bg-paper p-5 shadow-[var(--shadow-card)]">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-carrot-dark">Choose Planning Mode</span>
+            <h3 className="font-display text-xl font-bold text-ink">What are we cooking today?</h3>
+          </div>
+          {plannerMode === "weekly" && (
+            <div className="flex items-center gap-1.5 rounded-full border border-line bg-cream p-1">
+              <button
+                type="button"
+                onClick={() => onDaysChange(5)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  daysCount === 5 ? "bg-leaf text-white shadow-sm" : "text-ink-soft hover:text-ink"
+                }`}
+              >
+                5 Days (Mon–Fri)
+              </button>
+              <button
+                type="button"
+                onClick={() => onDaysChange(7)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  daysCount === 7 ? "bg-leaf text-white shadow-sm" : "text-ink-soft hover:text-ink"
+                }`}
+              >
+                7 Days (Full Week)
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onModeChange("quick")}
+            className={`flex flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+              plannerMode === "quick"
+                ? "border-leaf bg-leaf-soft/50 ring-2 ring-leaf/40 shadow-sm"
+                : "border-line bg-white/70 hover:border-leaf/50"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-xl">⚡</span>
+              <span className="font-display text-base font-bold text-ink">Quick 3 Meals</span>
+            </div>
+            <p className="text-xs leading-relaxed text-ink-soft">
+              Pantry Rescue: Generate 3 instant, macro-calculated dinner ideas from whatever is already in your fridge.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onModeChange("weekly")}
+            className={`flex flex-col items-start gap-1.5 rounded-2xl border p-4 text-left transition ${
+              plannerMode === "weekly"
+                ? "border-leaf bg-leaf-soft/50 ring-2 ring-leaf/40 shadow-sm"
+                : "border-line bg-white/70 hover:border-leaf/50"
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-xl">📅</span>
+              <span className="font-display text-base font-bold text-ink">Weekly Meal Architect</span>
+            </div>
+            <p className="text-xs leading-relaxed text-ink-soft">
+              Full Week Plan: Cohesive {daysCount}-day schedule with consolidated grocery list and zero ingredient waste.
+            </p>
+          </button>
+        </div>
+      </div>
+
       <div className="grid gap-5 lg:grid-cols-12">
         <Section title="What's in your kitchen?" kicker="Step 1" className="lg:col-span-7">
           <TermInput
@@ -211,7 +289,7 @@ export default function PreferencesForm({
             className="group inline-flex w-full items-center justify-center gap-2 rounded-full bg-leaf px-8 py-4 font-display text-lg font-semibold text-white shadow-[var(--shadow-lift)] transition hover:-translate-y-0.5 hover:bg-leaf-dark disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <Sparkles className="size-5 transition group-hover:rotate-12" />
-            Cook up my menu
+            {plannerMode === "weekly" ? `Cook up my ${daysCount}-day weekly plan` : "Cook up 3 recipes"}
           </button>
         </div>
       </div>

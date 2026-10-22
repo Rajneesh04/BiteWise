@@ -22,6 +22,7 @@ export default function RecipeCard({
   image,
   saved,
   busy,
+  dayLabel,
   onToggleSave,
   onRegenerate,
   onSwap,
@@ -31,6 +32,7 @@ export default function RecipeCard({
   image?: string;
   saved: boolean;
   busy: boolean;
+  dayLabel?: string;
   onToggleSave: () => void;
   onRegenerate: () => void;
   onSwap: () => void;
@@ -67,7 +69,14 @@ export default function RecipeCard({
           </div>
         )}
         <div className="absolute inset-x-0 top-0 flex items-start justify-between p-3">
-          <span className="rounded-full bg-paper/90 px-3 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur">{recipe.cuisine}</span>
+          <div className="flex items-center gap-2">
+            {dayLabel && (
+              <span className="rounded-full bg-ink px-3 py-1 text-xs font-bold text-cream shadow-md backdrop-blur">
+                {dayLabel}
+              </span>
+            )}
+            <span className="rounded-full bg-paper/90 px-3 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur">{recipe.cuisine}</span>
+          </div>
           <button
             type="button"
             onClick={onToggleSave}
@@ -94,6 +103,12 @@ export default function RecipeCard({
           <h3 className="font-display text-2xl font-semibold leading-tight tracking-tight" data-testid="recipe-name">
             {recipe.name}
           </h3>
+          {recipe.traditional_name && (
+            <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+              <span className="inline-block size-1.5 rounded-full bg-carrot"></span>
+              <span>Traditional inspiration: <strong className="font-semibold text-ink">{recipe.traditional_name}</strong></span>
+            </div>
+          )}
           <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{recipe.description}</p>
         </div>
 

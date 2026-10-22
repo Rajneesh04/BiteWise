@@ -70,8 +70,8 @@ export const api = {
     }
   },
 
-  createMenu(preferences: Preferences, avoidRecipeNames: string[] = [], variation = 0, signal?: AbortSignal) {
-    return post<Menu>("/api/menu", { preferences, avoid_recipe_names: avoidRecipeNames, variation }, signal);
+  createMenu(preferences: Preferences, avoidRecipeNames: string[] = [], variation = 0, count = 3, signal?: AbortSignal) {
+    return post<Menu>("/api/menu", { preferences, avoid_recipe_names: avoidRecipeNames, variation, count }, signal);
   },
 
   regenerate(recipeId: string, preferences: Preferences, avoidRecipeNames: string[], variation: number) {

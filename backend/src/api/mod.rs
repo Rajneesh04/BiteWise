@@ -46,6 +46,8 @@ pub struct MenuRequest {
     pub avoid_recipe_names: Vec<String>,
     #[serde(default)]
     pub variation: u64,
+    #[serde(default)]
+    pub count: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -206,7 +208,8 @@ async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
 
 async fn create_menu(State(s): State<AppState>, body: Result<Json<MenuRequest>, JsonRejection>) -> ApiResult<Menu> {
     let Json(req) = body?;
-    let menu = s.service.generate_menu(&req.preferences, req.avoid_recipe_names, req.variation).await?;
+    let count = req.count.unwrap_or(3);
+    let menu = s.service.generate_menu(&req.preferences, req.avoid_recipe_names, req.variation, count).await?;
     Ok(Json(menu))
 }
 

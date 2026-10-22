@@ -206,6 +206,8 @@ pub struct GenerationSource {
 pub struct Recipe {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traditional_name: Option<String>,
     pub description: String,
     pub cuisine: String,
     pub servings: u32,

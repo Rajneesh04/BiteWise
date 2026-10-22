@@ -9,6 +9,11 @@ export default function RecipeDetails({ recipe }: { recipe: Recipe }) {
   const { nutrition, safety, target_check } = recipe;
   return (
     <div className="space-y-5 text-sm" data-testid="recipe-details">
+      {recipe.traditional_name && (
+        <div className="rounded-xl border border-leaf/30 bg-leaf-soft/60 px-3.5 py-2 text-xs font-medium text-leaf-dark">
+          🥘 Authentic culinary inspiration: <strong className="font-semibold text-ink">{recipe.traditional_name}</strong>
+        </div>
+      )}
       <div>
         <h4 className="mb-2 font-display text-base font-semibold">
           Ingredients <span className="font-sans text-xs font-normal text-ink-soft">for {recipe.servings} serving{recipe.servings > 1 ? "s" : ""}</span>

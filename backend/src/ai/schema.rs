@@ -24,6 +24,9 @@ pub struct LlmMenu {
 pub struct LlmRecipe {
     /// Catchy, memorable dish name.
     pub name: String,
+    /// If this dish is inspired by an established or traditional recipe (e.g. Shakshuka, Palak Paneer, Pad Thai, Dal Tadka, Minestrone), provide its common traditional name. If completely original, leave null.
+    #[serde(default)]
+    pub traditional_name: Option<String>,
     /// One or two sentences.
     pub description: String,
     pub cuisine: String,
@@ -199,6 +202,7 @@ impl LlmRecipe {
         }
         Ok(DraftRecipe {
             name,
+            traditional_name: self.traditional_name.map(|s| clean(&s, 80)).filter(|s| !s.is_empty()),
             description: clean(&self.description, 300),
             cuisine: clean(&self.cuisine, 40),
             servings: self.servings,
