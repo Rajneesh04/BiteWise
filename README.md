@@ -52,9 +52,10 @@ docker compose up -d
 ## How a week is planned
 
 1. **Cadence.** Each slot has a weight: breakfast 25, lunch 35, snack 15, dinner 30. Shares are the weights normalized over the selected slots only, so Lunch + Snack + Dinner is 43.75% / 18.75% / 37.5%. The same share applies to calories, protein, carbs and fat. The weights live in `backend/src/recipes/model.rs` (`MealSlot::weight`) and are mirrored in `frontend/src/lib/mealPlan.ts`.
-2. **Generation.** `POST /api/week` runs one batch request per selected slot in parallel. Each asks for 7 distinct recipes sized to that slot's per-serving targets. The prompt passes `selected_meal_slots`, `slot_shares`, `daily_targets_per_person` and `this_slot_targets_per_serving`, and states that daily targets are divided proportionally across only those slots (`backend/src/ai/prompts.rs`).
-3. **Checks.** Every recipe goes through the existing pipeline: allergen/diet rejection, serving normalization, nutrition from the dataset, and target status against its slot target. Cross-slot duplicates are replaced. If too few distinct recipes fit (for example vegan + 10 minutes), recipes repeat, flagged `repeat: true`, with a warning.
-4. **Swap one dish.** `POST /api/week/meals/swap` regenerates one slot of one day. Its target is the daily target minus the other meals' actual macros, clamped to 70–130% of the slot's nominal share, so the day stays near target without one meal absorbing an extreme gap.
+2. **Generation.** `POST /api/week` makes one short planning call that returns only dish names for every slot and day, all distinct. Recipes for those names are then written 3 per call (`WEEK_CHUNK`), up to 8 calls at once (`WEEK_PARALLEL`). Every call passes `selected_meal_slots`, `slot_shares`, `daily_targets_per_person` and `this_slot_targets_per_serving`, and states that daily targets are divided proportionally across only those slots (`backend/src/ai/prompts.rs`). If the plan is invalid, generation falls back to one batch per slot. The demo generator always uses the batch path.
+3. **Checks.** Every recipe goes through the existing pipeline: allergen/diet rejection, serving normalization, nutrition from the dataset, and target status against its slot target. Only rejected dishes are regenerated, in parallel. If too few distinct recipes fit (for example vegan + 10 minutes), recipes repeat, flagged `repeat: true`, with a warning.
+4. **Real dishes.** The model must return established dishes under their standard names (e.g. "Paneer Bhurji", "Dal Tadka") cooked the standard way. Names longer than 6 words, or containing `:` or `!`, are rejected as invented titles and retried with feedback (`check_dish_name` in `backend/src/ai/schema.rs`).
+5. **Swap one dish.** `POST /api/week/meals/swap` regenerates one slot of one day. Its target is the daily target minus the other meals' actual macros, clamped to 70–130% of the slot's nominal share, so the day stays near target without one meal absorbing an extreme gap.
 
 Diets: Vegetarian and High-Protein Veg exclude meat, fish and eggs. Eggetarian is vegetarian plus eggs. Vegan excludes all animal products. Non-Veg allows everything. Egg exclusion is enforced as an internal exclusion term, so prompts, checks and demo templates all apply it.
 
@@ -161,7 +162,8 @@ Connect your repository on [Render](https://render.com) and deploy using [`rende
 ## Known limitations
 
 - **Live 7-day generation has not been run against a real provider from this change.** The prompt and request flow are covered by a recording mock backend (`backend/tests/week.rs`). Expect a live week to take roughly as long as the slowest slot's batch call, plus any retries.
-- **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks). Strict diets with short time limits run out of distinct dishes, and those slots repeat.
+- **The dish-name check is a heuristic.** It catches invented titles by length and punctuation; a short invented name would pass.
+- **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks), named by their standard dish names. Strict diets with short time limits run out of distinct dishes, and those slots repeat.
 - **Diet is single-choice.** Cuisine styles are multi-select; "High-Speed" sets a 20-minute limit per meal rather than acting as a cuisine.
 - **Nutrition data is approximate** (99 reference records). See the per-recipe status and notes.
 

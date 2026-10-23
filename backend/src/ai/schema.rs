@@ -22,12 +22,9 @@ pub struct LlmMenu {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(title = "recipe")]
 pub struct LlmRecipe {
-    /// Catchy, memorable dish name.
+    /// The dish's standard, widely used name, e.g. "Paneer Bhurji". Never an invented or descriptive title.
     pub name: String,
-    /// If this dish is inspired by an established or traditional recipe (e.g. Shakshuka, Palak Paneer, Pad Thai, Dal Tadka, Minestrone), provide its common traditional name. If completely original, leave null.
-    #[serde(default)]
-    pub traditional_name: Option<String>,
-    /// One or two sentences.
+    /// One short sentence.
     pub description: String,
     pub cuisine: String,
     #[serde(deserialize_with = "lenient_u32")]
@@ -40,8 +37,9 @@ pub struct LlmRecipe {
     pub ingredients: Vec<LlmIngredient>,
     /// Three to five concise steps.
     pub steps: Vec<String>,
-    /// How the recipe matches the user's preferences.
+    /// One or two short points on how it matches the person's preferences.
     pub why_it_fits: Vec<String>,
+    /// At most two.
     pub substitutions: Vec<LlmSubstitution>,
     #[serde(deserialize_with = "lenient_f64")]
     pub estimated_calories_per_serving: f64,
@@ -62,6 +60,43 @@ pub struct LlmSubstitution {
     pub ingredient: String,
     pub alternative: String,
     pub note: String,
+}
+
+/// Week planner output: dish names only, per meal slot, in day order.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(title = "week_plan")]
+pub struct LlmWeekPlan {
+    pub slots: Vec<LlmSlotDishes>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LlmSlotDishes {
+    /// One of the selected meal slots, e.g. "Lunch".
+    pub slot: String,
+    /// Standard dish names, Monday first, one per day.
+    pub dishes: Vec<String>,
+}
+
+/// Longest acceptable dish name. Real dish names are short ("Rajma Chawal",
+/// "Spinach and Mushroom Omelette"); longer ones are invented titles.
+pub const MAX_NAME_WORDS: usize = 6;
+
+/// Reject names that read as invented menu titles rather than a dish's standard name.
+pub fn check_dish_name(name: &str) -> Result<(), String> {
+    let words = name.split_whitespace().count();
+    if words == 0 {
+        return Err("dish name is empty".into());
+    }
+    if words > MAX_NAME_WORDS || name.contains(':') || name.contains('!') {
+        return Err(format!(
+            "\"{name}\" is not a standard dish name. Use the dish's common name as cooks use it, e.g. \"Paneer Bhurji\" or \"Dal Tadka\""
+        ));
+    }
+    Ok(())
+}
+
+pub fn clean_name(s: &str) -> String {
+    clean(s, 80)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -168,9 +203,7 @@ fn clean(s: &str, max: usize) -> String {
 impl LlmRecipe {
     pub fn into_draft(self) -> Result<DraftRecipe, String> {
         let name = clean(&self.name, 80);
-        if name.is_empty() {
-            return Err("recipe name is empty".into());
-        }
+        check_dish_name(&name)?;
         if !(1..=8).contains(&self.servings) {
             return Err(format!("{name}: servings {} out of range", self.servings));
         }
@@ -202,19 +235,19 @@ impl LlmRecipe {
         }
         Ok(DraftRecipe {
             name,
-            traditional_name: self.traditional_name.map(|s| clean(&s, 80)).filter(|s| !s.is_empty()),
-            description: clean(&self.description, 300),
+            traditional_name: None,
+            description: clean(&self.description, 240),
             cuisine: clean(&self.cuisine, 40),
             servings: self.servings,
             prep_minutes: self.prep_minutes,
             cook_minutes: self.cook_minutes,
             ingredients,
             steps,
-            match_reasons: self.why_it_fits.iter().map(|s| clean(s, 200)).filter(|s| !s.is_empty()).take(5).collect(),
+            match_reasons: self.why_it_fits.iter().map(|s| clean(s, 200)).filter(|s| !s.is_empty()).take(3).collect(),
             substitutions: self
                 .substitutions
                 .into_iter()
-                .take(4)
+                .take(3)
                 .map(|s| SubstitutionHint {
                     ingredient: clean(&s.ingredient, 60).to_lowercase(),
                     alternative: clean(&s.alternative, 60).to_lowercase(),

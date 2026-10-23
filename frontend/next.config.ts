@@ -22,10 +22,6 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  images: {
-    // Unsplash photo URLs carry sizing query params, so `search` is left open.
-    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com", pathname: "/photo-*" }],
-  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${backendUrl}/api/:path*` }];
   },

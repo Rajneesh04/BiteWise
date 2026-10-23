@@ -445,5 +445,7 @@ async fn weekly_menu_generates_requested_count() {
     let p = prefs(&["tomatoes", "chickpeas", "rice"]);
     let m = s.generate_menu(&p, vec![], 0, 7).await.unwrap();
     assert_eq!(m.recipes.len(), 7, "returns 7 distinct recipes for the week");
-    assert!(m.recipes.iter().any(|r| r.traditional_name.is_some()), "recipes include traditional names");
+    for r in &m.recipes {
+        assert!(bitewise_backend::ai::schema::check_dish_name(&r.name).is_ok(), "{} is not a standard dish name", r.name);
+    }
 }

@@ -1,9 +1,6 @@
 "use client";
 
-import Image from "next/image";
 import { Heart, RefreshCw, Replace } from "lucide-react";
-import { useState } from "react";
-import { recipeImage } from "@/lib/images";
 import { fmtInt } from "@/lib/mealPlan";
 import type { NutritionTargets, Recipe } from "@/lib/types";
 import { CloseButton, SlideOver, btnPrimary, btnQuiet, btnSecondary } from "./controls";
@@ -14,7 +11,6 @@ export default function MealDrawer({
   context,
   recipe,
   targets,
-  image,
   saved,
   swapBusy,
   onToggleSave,
@@ -25,7 +21,6 @@ export default function MealDrawer({
   context: string;
   recipe: Recipe;
   targets?: NutritionTargets;
-  image?: string;
   saved: boolean;
   swapBusy?: boolean;
   onToggleSave: () => void;
@@ -33,7 +28,6 @@ export default function MealDrawer({
   onSwapIngredient: () => void;
   onClose: () => void;
 }) {
-  const [imgOk, setImgOk] = useState(true);
   const m = recipe.nutrition.per_serving;
   const rows: [string, number, number | null | undefined, string, string][] = [
     ["Calories", m.calories, targets?.calories, "kcal", "text-ink"],
@@ -49,12 +43,7 @@ export default function MealDrawer({
       </div>
 
       <div className="flex-1 overflow-y-auto scroll-quiet">
-        {imgOk && (
-          <div className="relative aspect-[16/7] bg-line/50">
-            <Image src={image ?? recipeImage(recipe.name, recipe.cuisine)} alt="" fill sizes="34rem" className="object-cover" onError={() => setImgOk(false)} />
-          </div>
-        )}
-        <div className="px-5 pb-8 pt-5 sm:px-7">
+        <div className="px-5 pb-8 pt-6 sm:px-7">
           <h2 id="meal-drawer-title" className="display text-[2.35rem] text-ink">
             {recipe.name}
           </h2>

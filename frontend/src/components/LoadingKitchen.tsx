@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 
 const WEEK_MESSAGES = [
   "Splitting your daily macros across each meal",
-  "Writing seven days of dishes",
+  "Choosing seven days of dishes",
+  "Writing the recipes",
   "Weighing every ingredient in grams",
   "Checking each dish against your exclusions",
   "Adding up every day's totals",
@@ -52,7 +53,7 @@ export default function LoadingKitchen({ mode, rows }: { mode: "week" | "single"
         </div>
       )}
       {mode === "week" && secs > 20 && (
-        <p className="mt-4 text-[12px] text-stone">A full week is one request per meal slot to the model, so live generation can take a minute or more.</p>
+        <p className="mt-4 text-[12px] text-stone">A live week picks every dish first, then writes the recipes in small batches in parallel.</p>
       )}
     </div>
   );

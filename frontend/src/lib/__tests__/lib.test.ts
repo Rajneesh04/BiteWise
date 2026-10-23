@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ApiError, toApiError } from "../api";
 import { formatQuantity } from "../format";
-import { assignImages, recipeImage } from "../images";
 import { DEFAULT_PREFERENCES, addTerms, hydratePreferences, parseTerms } from "../preferences";
 import { STORAGE_KEYS, loadPreferences, loadSaved, removeSaved, saveRecipe, storePreferences, updateSaved } from "../storage";
 import type { Recipe } from "../types";
@@ -85,24 +84,6 @@ describe("saved recipe storage", () => {
   it("round-trips preferences", () => {
     storePreferences({ ...DEFAULT_PREFERENCES, ingredients: ["tofu"] });
     expect(loadPreferences()?.ingredients).toEqual(["tofu"]);
-  });
-});
-
-describe("images", () => {
-  it("never matches 'egg' inside 'veggie'", () => {
-    expect(recipeImage("Hummus Veggie Wrap", "Mediterranean")).not.toBe(recipeImage("Egg Bhurji", "Indian"));
-  });
-  it("assigns unique, stable images", () => {
-    const a = { id: "1", name: "Palak Paneer", cuisine: "Indian" };
-    const b = { id: "2", name: "Paneer Tikka", cuisine: "Indian" };
-    const c = { id: "3", name: "Chana Masala", cuisine: "Indian" };
-    const first = assignImages({}, [a, b, c]);
-    expect(new Set(Object.values(first)).size).toBe(3);
-    const d = { id: "4", name: "Soya Keema", cuisine: "Indian" };
-    const second = assignImages(first, [a, d, c]);
-    expect(second["1"]).toBe(first["1"]);
-    expect(second["3"]).toBe(first["3"]);
-    expect(new Set(Object.values(second)).size).toBe(3);
   });
 });
 

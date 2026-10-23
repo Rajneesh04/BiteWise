@@ -14,11 +14,11 @@ use rig_core::{DynModel, ErrorKind, ProviderError};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
-use super::prompts::{menu_prompt, single_recipe_prompt, substitution_prompt, SYSTEM_PREAMBLE};
+use super::prompts::{menu_prompt, named_recipes_prompt, single_recipe_prompt, substitution_prompt, week_plan_prompt, SYSTEM_PREAMBLE};
 use super::providers::ProviderProfile;
-use super::schema::{parse_response, response_schema, LlmMenu, LlmSubstitutes};
+use super::schema::{check_dish_name, clean_name, parse_response, response_schema, LlmMenu, LlmSubstitutes, LlmWeekPlan};
 use super::{DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
-use crate::recipes::model::{GenerationMode, GenerationSource, Recipe};
+use crate::recipes::model::{GenerationMode, GenerationSource, MealSlot, NutritionTargets, Recipe};
 
 /// One structured completion request, provider-neutral.
 #[derive(Debug, Clone)]
@@ -168,6 +168,57 @@ impl<B: CompletionBackend> LlmRecipeGenerator<B> {
     }
 }
 
+/// Validate a week plan: every requested slot has `days` distinct, standard dish names.
+fn valid_plan(plan: LlmWeekPlan, slots: &[(MealSlot, NutritionTargets)], days: usize) -> Result<Vec<(MealSlot, Vec<String>)>, String> {
+    let mut out = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    for (slot, _) in slots {
+        let Some(entry) = plan.slots.iter().find(|s| s.slot.trim().eq_ignore_ascii_case(slot.label())) else {
+            return Err(format!("missing slot {}", slot.label()));
+        };
+        let names: Vec<String> = entry.dishes.iter().map(|d| clean_name(d)).filter(|d| !d.is_empty()).collect();
+        if names.len() < days {
+            return Err(format!("{} needs {days} dishes, got {}", slot.label(), names.len()));
+        }
+        let names: Vec<String> = names.into_iter().take(days).collect();
+        for n in &names {
+            check_dish_name(n)?;
+            if seen.iter().any(|s| s.eq_ignore_ascii_case(n)) {
+                return Err(format!("{n} appears more than once; every dish in the week must be different"));
+            }
+            seen.push(n.clone());
+        }
+        out.push((*slot, names));
+    }
+    Ok(out)
+}
+
+/// Keep recipes for the requested names, forcing the planner's names.
+fn named_recipes(menu: LlmMenu, names: &[String]) -> Result<Vec<DraftRecipe>, String> {
+    let by_index = menu.recipes.len() == names.len();
+    let mut out = Vec::new();
+    let mut problems = Vec::new();
+    for (i, r) in menu.recipes.into_iter().enumerate() {
+        let target = if by_index {
+            Some(names[i].clone())
+        } else {
+            names.iter().find(|n| n.eq_ignore_ascii_case(r.name.trim())).cloned()
+        };
+        let Some(target) = target else { continue };
+        let mut r = r;
+        r.name = target;
+        match r.into_draft() {
+            Ok(d) => out.push(d),
+            Err(e) => problems.push(e),
+        }
+    }
+    if out.is_empty() {
+        Err(if problems.is_empty() { "none of the requested dishes were returned".into() } else { problems.join("; ") })
+    } else {
+        Ok(out)
+    }
+}
+
 fn valid_recipes(menu: LlmMenu, want: usize) -> Result<Vec<DraftRecipe>, String> {
     let mut ok = Vec::new();
     let mut problems = Vec::new();
@@ -202,6 +253,19 @@ impl<B: CompletionBackend> RecipeGenerator for LlmRecipeGenerator<B> {
 
     async fn regenerate_recipe(&self, ctx: &GenerationContext) -> Result<DraftRecipe, GenerationError> {
         self.run(ctx, single_recipe_prompt, |m: LlmMenu| valid_recipes(m, 1).map(|mut v| v.remove(0))).await
+    }
+
+    async fn plan_week(
+        &self,
+        ctx: &GenerationContext,
+        slots: &[(MealSlot, NutritionTargets)],
+        days: usize,
+    ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, GenerationError> {
+        self.run(ctx, |c| week_plan_prompt(c, slots, days), |p: LlmWeekPlan| valid_plan(p, slots, days)).await.map(Some)
+    }
+
+    async fn write_named(&self, ctx: &GenerationContext, names: &[String]) -> Result<Vec<DraftRecipe>, GenerationError> {
+        self.run(ctx, |c| named_recipes_prompt(c, names), |m: LlmMenu| named_recipes(m, names)).await
     }
 
     async fn suggest_substitutions(

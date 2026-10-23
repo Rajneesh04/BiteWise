@@ -458,21 +458,35 @@ impl MenuService {
     }
 }
 
+/// Recipes written per model call in a planned week. Small calls finish fast
+/// and run side by side; one huge call per slot was the slow path.
+pub const WEEK_CHUNK: usize = 3;
+/// Model calls in flight at once while writing a week.
+pub const WEEK_PARALLEL: usize = 8;
+
+struct SlotJob {
+    slot: MealSlot,
+    share: f64,
+    prefs: Preferences,
+    plan: MealPlanContext,
+}
+
+/// One meal cell while a week is being assembled.
+type Cell = Option<(Recipe, bool)>;
+/// Per-chunk result: each named dish either passed the checks or was rejected with a reason.
+type ChunkResult = (usize, Result<Vec<Result<Recipe, String>>, ServiceError>);
+
 impl MenuService {
-    /// Generate a multi-day plan: one batch of distinct recipes per selected
-    /// slot (slots run concurrently), each sized to that slot's share of the
-    /// daily targets, then assembled into days.
+    /// Generate a multi-day plan sized to each slot's share of the daily targets.
+    ///
+    /// With a planning-capable generator (the LLM): one short call picks every
+    /// dish name for the week, then recipes are written in small chunks in
+    /// parallel, and only rejected dishes are retried (also in parallel).
+    /// Otherwise (demo): one batch per slot, run concurrently.
     pub async fn generate_week(&self, req: &WeekRequest) -> Result<WeekPlan, ServiceError> {
         let slots = validate_cadence(&req.meal_slots, &req.daily_targets, req.days)?;
         let days = req.days;
         let shares = slot_shares(&slots);
-
-        struct SlotJob {
-            slot: MealSlot,
-            share: f64,
-            prefs: Preferences,
-            plan: MealPlanContext,
-        }
         let jobs: Vec<SlotJob> = shares
             .iter()
             .map(|&(slot, share)| {
@@ -490,14 +504,131 @@ impl MenuService {
             })
             .collect();
 
+        let base = self.check(&jobs[0].prefs)?;
+        let plan_ctx = self.context(&base.prefs, req.avoid_recipe_names.clone(), req.variation, None);
+        let slot_targets_list: Vec<(MealSlot, NutritionTargets)> = jobs.iter().map(|j| (j.slot, j.prefs.targets.clone())).collect();
+        let grid = match self.generator.plan_week(&plan_ctx, &slot_targets_list, days).await {
+            Ok(Some(names)) => self.week_from_names(req, &jobs, names, days).await?,
+            Ok(None) => self.week_by_batches(req, &jobs, days).await?,
+            Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => return Err(e.into()),
+            Err(e) => {
+                tracing::warn!(error = %e, "week planning failed; generating slot by slot");
+                self.week_by_batches(req, &jobs, days).await?
+            }
+        };
+        self.assemble_week(req, &slots, &jobs, grid, days)
+    }
+
+    async fn week_from_names(
+        &self,
+        req: &WeekRequest,
+        jobs: &[SlotJob],
+        names: Vec<(MealSlot, Vec<String>)>,
+        days: usize,
+    ) -> Result<Vec<Vec<Cell>>, ServiceError> {
+        use futures::StreamExt;
+
+        struct Chunk {
+            job: usize,
+            days: Vec<usize>,
+            names: Vec<String>,
+        }
+        let mut chunks = Vec::new();
+        for (j, job) in jobs.iter().enumerate() {
+            let list = names.iter().find(|(s, _)| *s == job.slot).map(|(_, n)| n.clone()).unwrap_or_default();
+            let idx: Vec<usize> = (0..days.min(list.len())).collect();
+            for part in idx.chunks(WEEK_CHUNK) {
+                chunks.push(Chunk { job: j, days: part.to_vec(), names: part.iter().map(|d| list[*d].clone()).collect() });
+            }
+        }
+
+        let chunks_ref = &chunks;
+        let results: Vec<ChunkResult> = futures::stream::iter(0..chunks.len())
+            .map(move |k| {
+                let ch = &chunks_ref[k];
+                let variation = req.variation.wrapping_add(k as u64 * 31);
+                async move { (k, self.write_chunk(&jobs[ch.job], &ch.names, variation).await) }
+            })
+            .buffer_unordered(WEEK_PARALLEL)
+        .collect()
+        .await;
+
+        let mut grid: Vec<Vec<Cell>> = jobs.iter().map(|_| vec![None; days]).collect();
+        let mut failed: Vec<(usize, usize)> = Vec::new();
+        for (k, result) in results {
+            let ch = &chunks[k];
+            match result {
+                Ok(recipes) => {
+                    for (d, r) in ch.days.iter().zip(recipes) {
+                        match r {
+                            Ok(recipe) => grid[ch.job][*d] = Some((recipe, false)),
+                            Err(reason) => {
+                                tracing::info!(%reason, "planned dish rejected");
+                                failed.push((ch.job, *d));
+                            }
+                        }
+                    }
+                }
+                Err(ServiceError::Generation(GenerationError::Authentication)) => return Err(GenerationError::Authentication.into()),
+                Err(e) => {
+                    tracing::warn!(error = %e, slot = jobs[ch.job].slot.label(), "chunk failed");
+                    failed.extend(ch.days.iter().map(|d| (ch.job, *d)));
+                }
+            }
+        }
+
+        if !failed.is_empty() {
+            // Replace only the failed cells, in parallel, avoiding every dish already in the week.
+            let mut taken: Vec<String> = names.iter().flat_map(|(_, n)| n.clone()).collect();
+            taken.extend(req.avoid_recipe_names.iter().cloned());
+            let taken_ref = &taken;
+            let retries: Vec<((usize, usize), Result<Recipe, ServiceError>)> = futures::stream::iter(failed.clone().into_iter().enumerate())
+                .map(move |(i, (j, d))| {
+                    let avoid = taken_ref.clone();
+                    let variation = req.variation.wrapping_add(5_000 + i as u64 * 104_729);
+                    async move { ((j, d), self.regen_inner(&jobs[j].prefs, avoid, variation, Some(jobs[j].plan.clone())).await) }
+                })
+                .buffer_unordered(WEEK_PARALLEL)
+            .collect()
+            .await;
+            for ((j, d), r) in retries {
+                match r {
+                    Ok(recipe) if !taken.iter().any(|n| n.eq_ignore_ascii_case(&recipe.name)) => {
+                        taken.push(recipe.name.clone());
+                        grid[j][d] = Some((recipe, false));
+                    }
+                    Ok(_) => {}
+                    Err(ServiceError::Generation(GenerationError::Authentication)) => return Err(GenerationError::Authentication.into()),
+                    Err(e) => tracing::warn!(error = %e, "replacement failed"),
+                }
+            }
+        }
+        Ok(grid)
+    }
+
+    /// Write one chunk of named dishes and run each through the usual checks.
+    async fn write_chunk(&self, job: &SlotJob, names: &[String], variation: u64) -> Result<Vec<Result<Recipe, String>>, ServiceError> {
+        let c = self.check(&job.prefs)?;
+        let ctx = self.context(&c.prefs, Vec::new(), variation, Some(job.plan.clone()));
+        let drafts = self.generator.write_named(&ctx, names).await?;
+        Ok(names
+            .iter()
+            .map(|n| match drafts.iter().find(|d| d.name.eq_ignore_ascii_case(n)) {
+                Some(d) => self.finalize(d.clone(), &c),
+                None => Err(format!("{n} was not returned")),
+            })
+            .collect())
+    }
+
+    /// Slot-by-slot generation for generators without a planning step.
+    async fn week_by_batches(&self, req: &WeekRequest, jobs: &[SlotJob], days: usize) -> Result<Vec<Vec<Cell>>, ServiceError> {
         let results = futures::future::join_all(jobs.iter().enumerate().map(|(i, job)| {
             self.menu_inner(&job.prefs, req.avoid_recipe_names.clone(), req.variation.wrapping_add(i as u64 * 7_919), days, Some(job.plan.clone()))
         }))
         .await;
 
-        let mut warnings = assess_targets(&req.daily_targets).warnings;
         let mut seen: Vec<String> = Vec::new();
-        let mut per_slot: Vec<(&SlotJob, Vec<Recipe>)> = Vec::new();
+        let mut grid: Vec<Vec<Cell>> = Vec::new();
         for (job, result) in jobs.iter().zip(results) {
             let menu = result.map_err(|e| label_slot(e, job.slot))?;
             let mut recipes: Vec<Recipe> = Vec::new();
@@ -525,47 +656,58 @@ impl MenuService {
                     Err(e) => return Err(label_slot(e, job.slot)),
                 }
             }
-            if recipes.is_empty() {
+            let mut row: Vec<Cell> = recipes.into_iter().map(|r| Some((r, false))).collect();
+            row.resize(days, None);
+            grid.push(row);
+        }
+        Ok(grid)
+    }
+
+    /// Fill empty cells by repeating the slot's other dishes, then build days.
+    fn assemble_week(&self, req: &WeekRequest, slots: &[MealSlot], jobs: &[SlotJob], mut grid: Vec<Vec<Cell>>, days: usize) -> Result<WeekPlan, ServiceError> {
+        let mut warnings = assess_targets(&req.daily_targets).warnings;
+        for (job, row) in jobs.iter().zip(grid.iter_mut()) {
+            let distinct: Vec<Recipe> = row.iter().flatten().map(|(r, _)| r.clone()).collect();
+            if distinct.is_empty() {
                 return Err(ServiceError::NoAcceptableRecipe(format!(
                     "No {} recipe passed the safety and preference checks.",
                     job.slot.label().to_lowercase()
                 )));
             }
-            if recipes.len() < days {
+            if distinct.len() < days {
                 warnings.push(format!(
                     "{}: only {} distinct recipe{} fit these preferences, so some repeat during the week.",
                     job.slot.label(),
-                    recipes.len(),
-                    if recipes.len() == 1 { "" } else { "s" }
+                    distinct.len(),
+                    if distinct.len() == 1 { "" } else { "s" }
                 ));
             }
-            per_slot.push((job, recipes));
+            for (k, cell) in row.iter_mut().filter(|c| c.is_none()).enumerate() {
+                let mut r = distinct[k % distinct.len()].clone();
+                r.id = uuid::Uuid::new_v4().to_string();
+                *cell = Some((r, true));
+            }
         }
-
         let day_plans = (0..days)
             .map(|d| DayPlan {
                 index: d,
                 name: DAY_NAMES[d].to_string(),
-                meals: per_slot
+                meals: jobs
                     .iter()
-                    .map(|(job, recipes)| {
-                        let repeat = d >= recipes.len();
-                        let mut recipe = recipes[d % recipes.len()].clone();
-                        if repeat {
-                            recipe.id = uuid::Uuid::new_v4().to_string();
-                        }
+                    .zip(grid.iter())
+                    .map(|(job, row)| {
+                        let (recipe, repeat) = row[d].clone().expect("every cell filled");
                         PlannedMeal { slot: job.slot, share: round3(job.share), targets: job.prefs.targets.clone(), recipe, repeat }
                     })
                     .collect(),
             })
             .collect();
         warnings.dedup();
-
         Ok(WeekPlan {
             id: uuid::Uuid::new_v4().to_string(),
             days: day_plans,
-            slot_shares: slot_share_table(&req.daily_targets, &slots),
-            meal_slots: slots,
+            slot_shares: slot_share_table(&req.daily_targets, slots),
+            meal_slots: slots.to_vec(),
             daily_targets: req.daily_targets.clone(),
             source: self.generator.source(),
             warnings,

@@ -4,7 +4,6 @@ import { Download, Heart, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } fr
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { batchPrepTips, buildGroceryList, mealsOf } from "@/lib/grocery";
-import { assignImages } from "@/lib/images";
 import { SLOT_LABEL, cadenceLabel, dayTotals, deviationTone, fmtInt, singleDishTargets } from "@/lib/mealPlan";
 import { DEFAULT_PREFERENCES, hydratePreferences } from "@/lib/preferences";
 import { DEFAULT_STUDIO, type SavedSingle, type SavedWeek, type StudioState } from "@/lib/studio";
@@ -59,7 +58,6 @@ export default function BiteWiseApp() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null | "loading">("loading");
-  const [images, setImages] = useState<Record<string, string>>({});
   const variation = useRef(0);
   const canvasRef = useRef<HTMLElement>(null);
 
@@ -95,10 +93,6 @@ export default function BiteWiseApp() {
   useEffect(() => {
     if (hydrated && single) storeSingle(single);
   }, [single, hydrated]);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived photo assignment for new recipes
-    if (single) setImages((prev) => assignImages(prev, single.menu.recipes));
-  }, [single]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3200);
@@ -395,12 +389,12 @@ export default function BiteWiseApp() {
                   <Notice tone="warn">{w}</Notice>
                 </div>
               ))}
-              <div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]" data-testid="menu-grid">
+              <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3" data-testid="menu-grid">
                 {single.menu.recipes.map((r) => (
                   <div key={r.id}>
                     <RecipeCard
                       recipe={r}
-                      image={images[r.id]}
+                      targets={single.prefs.targets}
                       saved={saved.some((s) => s.recipe.id === r.id)}
                       busy={busy.has(r.id)}
                       onOpen={() => setDrawer({ kind: "single", id: r.id })}
@@ -421,11 +415,7 @@ export default function BiteWiseApp() {
           )}
 
           <p className="mt-12 max-w-2xl text-[12px] leading-relaxed text-stone">
-            Nutrition values are calculated from ingredient weights and reference tables and are estimates. BiteWise offers meal-planning help, not medical or dietetic advice. Food photos from{" "}
-            <a className="underline" href="https://unsplash.com" target="_blank" rel="noreferrer">
-              Unsplash
-            </a>
-            .
+            Nutrition values are calculated from ingredient weights and reference tables and are estimates. BiteWise offers meal-planning help, not medical or dietetic advice.
           </p>
         </main>
       </div>
@@ -435,7 +425,6 @@ export default function BiteWiseApp() {
           context={drawerData.context}
           recipe={drawerData.recipe}
           targets={drawerData.targets}
-          image={drawer?.kind === "single" ? images[drawerData.recipe.id] : undefined}
           saved={saved.some((s) => s.recipe.id === drawerData.recipe.id)}
           swapBusy={drawer?.kind === "week" ? busy.has(mealKey(drawer.day, drawer.slot)) : busy.has(drawerData.recipe.id)}
           onToggleSave={() => toggleSave(drawerData.recipe)}

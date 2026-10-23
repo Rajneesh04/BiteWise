@@ -299,10 +299,21 @@ fn prompt_passes_selected_slots_and_proportional_split() {
     assert!(!prompt.contains("Breakfast"), "skipped slots are not mentioned");
 }
 
-/// Backend that records prompts and answers with seven valid recipes named
-/// after the slot it was asked for.
+/// Scripted model: answers planner, named-recipe, batch and single-recipe
+/// prompts, and records every prompt it sees.
 struct Recording {
     prompts: Mutex<Vec<String>>,
+    /// Planner replies with invalid output when set.
+    broken_planner: bool,
+    /// Dish whose recipe includes peanuts (to exercise rejection and retry).
+    peanut_dish: Option<String>,
+    singles: Mutex<u32>,
+}
+
+impl Recording {
+    fn new() -> Arc<Self> {
+        Arc::new(Self { prompts: Mutex::new(vec![]), broken_planner: false, peanut_dish: None, singles: Mutex::new(0) })
+    }
 }
 
 fn slot_in(prompt: &str) -> &'static str {
@@ -312,6 +323,24 @@ fn slot_in(prompt: &str) -> &'static str {
         }
     }
     "Meal"
+}
+
+fn rec(name: &str, i: usize, peanuts: bool) -> Value {
+    let mut ingredients = vec![
+        json!({"name": "red lentils", "quantity": 100 + i * 5, "unit": "g"}),
+        json!({"name": "basmati rice", "quantity": 120, "unit": "g"}),
+        json!({"name": "onion", "quantity": 1, "unit": "piece"}),
+    ];
+    if peanuts {
+        ingredients.push(json!({"name": "peanuts", "quantity": 30, "unit": "g"}));
+    }
+    json!({
+        "name": name, "description": "Simple.", "cuisine": "Indian",
+        "servings": 2, "prep_minutes": 5, "cook_minutes": 15,
+        "ingredients": ingredients,
+        "steps": ["Rinse.", "Simmer.", "Serve."], "why_it_fits": ["Fits."], "substitutions": [],
+        "estimated_calories_per_serving": 450
+    })
 }
 
 struct Handle(Arc<Recording>);
@@ -325,44 +354,98 @@ impl CompletionBackend for Handle {
         "fake-1"
     }
     async fn complete(&self, call: LlmCall) -> Result<String, GenerationError> {
-        let slot = slot_in(&call.prompt);
-        self.0.prompts.lock().unwrap().push(call.prompt);
-        let recipes: Vec<Value> = (1..=7)
-            .map(|i| {
-                json!({
-                    "name": format!("{slot} Dal {i}"), "traditional_name": null, "description": "Simple.", "cuisine": "Indian",
-                    "servings": 2, "prep_minutes": 5, "cook_minutes": 15,
-                    "ingredients": [
-                        {"name": "red lentils", "quantity": 100 + i * 5, "unit": "g"},
-                        {"name": "basmati rice", "quantity": 120, "unit": "g"},
-                        {"name": "onion", "quantity": 1, "unit": "piece"}
-                    ],
-                    "steps": ["Rinse.", "Simmer.", "Serve."], "why_it_fits": ["Fits."], "substitutions": [],
-                    "estimated_calories_per_serving": 450
-                })
-            })
-            .collect();
+        let r = &self.0;
+        let p = call.prompt.clone();
+        r.prompts.lock().unwrap().push(p.clone());
+        if p.contains("Plan the menu only") {
+            if r.broken_planner {
+                return Ok("no json here".into());
+            }
+            let slots: Vec<Value> = ["Breakfast", "Lunch", "Snack", "Dinner"]
+                .iter()
+                .filter(|s| p.contains(&format!("\"slot\": \"{s}\"")))
+                .map(|s| json!({"slot": s, "dishes": (1..=7).map(|i| format!("{s} Dal {i}")).collect::<Vec<_>>()}))
+                .collect();
+            return Ok(json!({ "slots": slots }).to_string());
+        }
+        if let Some(rest) = p.split("DISHES_TO_WRITE:\n").nth(1) {
+            let names: Vec<String> = rest
+                .lines()
+                .take_while(|l| !l.trim().is_empty())
+                .filter_map(|l| l.split_once(". ").map(|(_, n)| n.to_string()))
+                .collect();
+            let recipes: Vec<Value> = names.iter().enumerate().map(|(i, n)| rec(n, i, r.peanut_dish.as_deref() == Some(n))).collect();
+            return Ok(json!({ "recipes": recipes }).to_string());
+        }
+        if p.contains("Create ONE new") {
+            let mut n = r.singles.lock().unwrap();
+            *n += 1;
+            return Ok(json!({ "recipes": [rec(&format!("Replacement Dal {n}"), 0, false)] }).to_string());
+        }
+        let slot = slot_in(&p);
+        let recipes: Vec<Value> = (1..=7).map(|i| rec(&format!("{slot} Batch {i}"), i, false)).collect();
         Ok(json!({ "recipes": recipes }).to_string())
     }
 }
 
-#[tokio::test]
-async fn live_week_sends_one_slot_aware_prompt_per_selected_slot() {
-    let rec = Arc::new(Recording { prompts: Mutex::new(vec![]) });
+fn live(rec: &Arc<Recording>) -> MenuService {
     let generator = LlmRecipeGenerator::new(Handle(rec.clone()), Duration::from_secs(5), 1);
-    let s = MenuService::new(Arc::new(generator), db());
-    let plan = s.generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    MenuService::new(Arc::new(generator), db())
+}
+
+#[tokio::test]
+async fn live_week_plans_names_once_then_writes_small_chunks() {
+    let rec = Recording::new();
+    let plan = live(&rec).generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
     let prompts = rec.prompts.lock().unwrap().clone();
-    assert_eq!(prompts.len(), 3, "one batch call per selected slot");
-    let mut asked: Vec<&str> = prompts.iter().map(|p| slot_in(p)).collect();
-    asked.sort();
-    assert_eq!(asked, vec!["Dinner", "Lunch", "Snack"]);
-    for p in &prompts {
-        assert!(p.contains("\"selected_meal_slots\""));
-        assert!(p.contains("Create 7 clearly distinct"));
+    let planners: Vec<&String> = prompts.iter().filter(|p| p.contains("Plan the menu only")).collect();
+    let writers: Vec<&String> = prompts.iter().filter(|p| p.contains("DISHES_TO_WRITE:")).collect();
+    assert_eq!(planners.len(), 1, "one planning call for the whole week");
+    assert!(planners[0].contains("\"selected_meal_slots\""));
+    // 3 slots × ceil(7 / 3) chunks; nothing else needed.
+    assert_eq!(writers.len(), 9);
+    assert_eq!(prompts.len(), 10);
+    for w in &writers {
+        assert!(w.contains("\"selected_meal_slots\""), "every writer call carries the cadence");
+        assert!(w.matches(". ").count() >= 1);
     }
     assert_eq!(plan.days.len(), 7);
-    assert_eq!(plan.days[3].meals[1].recipe.name, "Snack Dal 4");
+    assert_eq!(plan.days[3].meals[1].recipe.name, "Snack Dal 4", "names come from the planner, in day order");
+    assert!(plan.days.iter().all(|d| d.meals.iter().all(|m| !m.repeat)));
+}
+
+#[tokio::test]
+async fn rejected_planned_dish_is_replaced_without_touching_the_rest() {
+    let rec = Arc::new(Recording { peanut_dish: Some("Dinner Dal 5".into()), ..Arc::try_unwrap(Recording::new()).ok().unwrap() });
+    let mut req = week_req(&[Lunch, Dinner]);
+    req.preferences.allergies = vec!["peanuts".into()];
+    let plan = live(&rec).generate_week(&req).await.unwrap();
+    let friday_dinner = &plan.days[4].meals[1].recipe;
+    assert_eq!(friday_dinner.name, "Replacement Dal 1");
+    assert!(friday_dinner.ingredients.iter().all(|i| i.name != "peanuts"));
+    assert_eq!(plan.days[3].meals[1].recipe.name, "Dinner Dal 4");
+}
+
+#[tokio::test]
+async fn invalid_plan_falls_back_to_slot_batches() {
+    let rec = Arc::new(Recording { broken_planner: true, ..Arc::try_unwrap(Recording::new()).ok().unwrap() });
+    let plan = live(&rec).generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    assert_eq!(plan.days.len(), 7);
+    assert_eq!(plan.days[0].meals[0].recipe.name, "Lunch Batch 1");
+}
+
+#[test]
+fn invented_titles_are_rejected_and_standard_names_pass() {
+    use bitewise_backend::ai::schema::check_dish_name;
+    for ok in ["Paneer Bhurji", "Dal Tadka", "Rajma Chawal", "Spinach and Mushroom Omelette", "Chicken and Broccoli Stir-Fry"] {
+        assert!(check_dish_name(ok).is_ok(), "{ok}");
+    }
+    for bad in ["Ember-Kissed Paneer Tikka Rice Bowl With Smoky Peppers", "Paneer Night: A Celebration", "Wow! Dal"] {
+        assert!(check_dish_name(bad).is_err(), "{bad}");
+    }
+    for name in bitewise_backend::ai::demo::template_names() {
+        assert!(check_dish_name(name).is_ok(), "demo template {name}");
+    }
 }
 
 // ---------- HTTP ----------

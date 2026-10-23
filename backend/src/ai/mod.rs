@@ -121,4 +121,26 @@ pub trait RecipeGenerator: Send + Sync {
         recipe: &Recipe,
         ingredient: &str,
     ) -> Result<Vec<DraftSubstitute>, GenerationError>;
+
+    /// Choose dish names for every slot and day (no recipes). `Ok(None)` means
+    /// the generator has no planning step and weeks are built slot by slot.
+    async fn plan_week(
+        &self,
+        _ctx: &GenerationContext,
+        _slots: &[(MealSlot, NutritionTargets)],
+        _days: usize,
+    ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, GenerationError> {
+        Ok(None)
+    }
+
+    /// Write the standard recipe for each named dish, in order.
+    async fn write_named(&self, ctx: &GenerationContext, names: &[String]) -> Result<Vec<DraftRecipe>, GenerationError> {
+        let mut out = Vec::new();
+        for n in names {
+            let mut c = ctx.clone();
+            c.retry_feedback = Some(format!("Write the standard recipe for {n}."));
+            out.push(self.regenerate_recipe(&c).await?);
+        }
+        Ok(out)
+    }
 }
