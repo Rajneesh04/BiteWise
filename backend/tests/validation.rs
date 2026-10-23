@@ -37,8 +37,8 @@ fn rejects_missing_ingredients() {
 #[test]
 fn reports_every_invalid_field() {
     let mut p = prefs(&["rice"]);
-    p.targets.calories = 100.0;
-    p.targets.protein_g = 90.0;
+    p.targets.calories = 50.0;
+    p.targets.protein_g = 300.0;
     p.targets.fat_g = Some(-1.0);
     p.servings = 0;
     p.max_cook_minutes = 15;

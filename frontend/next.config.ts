@@ -6,6 +6,12 @@ const backendUrl = process.env.BITEWISE_BACKEND_URL ?? process.env.MENUGOBLIN_BA
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  experimental: {
+    // Rewrites are proxied with a 30 s default timeout. A live 7-day plan is
+    // several model calls (one per meal slot, run in parallel, plus retries),
+    // so allow up to 5 minutes before the proxy gives up.
+    proxyTimeout: 300_000,
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

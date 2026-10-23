@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::nutrition::{Macros, NutritionReport, Unit};
+use crate::nutrition::{Category, Macros, NutritionReport, Unit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -15,6 +15,8 @@ pub enum HealthGoal {
     #[default]
     Balanced,
     UseItUp,
+    /// The person set their own macro targets.
+    Custom,
 }
 
 impl HealthGoal {
@@ -24,6 +26,7 @@ impl HealthGoal {
             HealthGoal::WeightManagement => "weight management (satisfying, moderate-calorie meals)",
             HealthGoal::Balanced => "balanced everyday eating",
             HealthGoal::UseItUp => "use up ingredients before they expire",
+            HealthGoal::Custom => "custom macro targets set by the person",
         }
     }
 }
@@ -43,6 +46,7 @@ pub enum Cuisine {
     Indian,
     Asian,
     Mediterranean,
+    Continental,
     #[default]
     Surprise,
 }
@@ -53,6 +57,7 @@ impl Cuisine {
             Cuisine::Indian => "Indian",
             Cuisine::Asian => "Asian",
             Cuisine::Mediterranean => "Mediterranean",
+            Cuisine::Continental => "Continental",
             Cuisine::Surprise => "any cuisine (surprise me)",
         }
     }
@@ -61,8 +66,14 @@ impl Cuisine {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DietPreference {
+    /// Lacto-vegetarian: no meat, fish or eggs.
     Vegetarian,
+    /// Lacto-vegetarian with protein-forward dishes.
+    HighProteinVeg,
+    /// Vegetarian plus eggs.
+    Eggetarian,
     Vegan,
+    /// Non-vegetarian: everything allowed.
     #[default]
     NoPreference,
 }
@@ -72,8 +83,71 @@ impl DietPreference {
         use crate::nutrition::DietClass;
         match self {
             DietPreference::Vegan => DietClass::Vegan,
-            DietPreference::Vegetarian => DietClass::Vegetarian,
+            DietPreference::Vegetarian | DietPreference::HighProteinVeg | DietPreference::Eggetarian => DietClass::Vegetarian,
             DietPreference::NoPreference => DietClass::Omnivore,
+        }
+    }
+
+    /// Vegetarian in the Indian sense excludes eggs; eggetarian allows them.
+    pub fn excludes_eggs(self) -> bool {
+        matches!(self, DietPreference::Vegetarian | DietPreference::HighProteinVeg | DietPreference::Vegan)
+    }
+
+    pub fn describe(self) -> &'static str {
+        match self {
+            DietPreference::Vegetarian => "vegetarian (no meat, fish or eggs; dairy is fine)",
+            DietPreference::HighProteinVeg => "high-protein vegetarian (no meat, fish or eggs; lean on paneer, tofu, soy, lentils, beans, greek yogurt)",
+            DietPreference::Eggetarian => "eggetarian (vegetarian plus eggs; no meat or fish)",
+            DietPreference::Vegan => "vegan (no meat, fish, eggs, dairy or honey)",
+            DietPreference::NoPreference => "non-vegetarian (meat, fish, eggs and dairy all allowed)",
+        }
+    }
+}
+
+/// A meal in the daily schedule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MealSlot {
+    #[serde(alias = "Breakfast")]
+    Breakfast,
+    #[serde(alias = "Lunch")]
+    Lunch,
+    /// Evening or pre-workout snack.
+    #[serde(alias = "Snack")]
+    Snack,
+    #[serde(alias = "Dinner")]
+    Dinner,
+}
+
+impl MealSlot {
+    pub const ALL: [MealSlot; 4] = [MealSlot::Breakfast, MealSlot::Lunch, MealSlot::Snack, MealSlot::Dinner];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MealSlot::Breakfast => "Breakfast",
+            MealSlot::Lunch => "Lunch",
+            MealSlot::Snack => "Snack",
+            MealSlot::Dinner => "Dinner",
+        }
+    }
+
+    /// Relative share of daily energy before normalizing across the chosen slots.
+    pub fn weight(self) -> f64 {
+        match self {
+            MealSlot::Breakfast => 25.0,
+            MealSlot::Lunch => 35.0,
+            MealSlot::Snack => 15.0,
+            MealSlot::Dinner => 30.0,
+        }
+    }
+
+    /// Guidance for the recipe writer about what suits this slot.
+    pub fn guidance(self) -> &'static str {
+        match self {
+            MealSlot::Breakfast => "a breakfast dish: quick morning food such as eggs, oats, chillas, toast, yogurt bowls or smoothies",
+            MealSlot::Lunch => "a full, satisfying lunch that packs or reheats well",
+            MealSlot::Snack => "a light evening or pre-workout snack: quick (ideally 10 minutes or less), easy to digest, can be no-cook",
+            MealSlot::Dinner => "a complete, comforting dinner",
         }
     }
 }
@@ -104,12 +178,25 @@ pub struct Preferences {
     pub targets: NutritionTargets,
     pub max_cook_minutes: u32,
     pub cuisine: Cuisine,
+    /// Several cuisine styles to mix. Takes precedence over `cuisine` when non-empty.
+    pub cuisines: Vec<Cuisine>,
     pub diet: DietPreference,
     /// Strict exclusions with allergy semantics.
     pub allergies: Vec<String>,
     /// Excluded or disliked foods. Also strictly excluded.
     pub avoid: Vec<String>,
     pub servings: u32,
+}
+
+impl Preferences {
+    /// The cuisines to draw from; empty means any.
+    pub fn effective_cuisines(&self) -> Vec<Cuisine> {
+        let mut out: Vec<Cuisine> = if self.cuisines.is_empty() { vec![self.cuisine] } else { self.cuisines.clone() };
+        out.retain(|c| *c != Cuisine::Surprise);
+        out.sort_by_key(|c| *c as u8);
+        out.dedup();
+        out
+    }
 }
 
 impl Default for Preferences {
@@ -121,6 +208,7 @@ impl Default for Preferences {
             targets: NutritionTargets::default(),
             max_cook_minutes: 20,
             cuisine: Cuisine::default(),
+            cuisines: Vec::new(),
             diet: DietPreference::default(),
             allergies: Vec::new(),
             avoid: Vec::new(),
@@ -141,6 +229,9 @@ pub struct RecipeIngredient {
     pub needs_shopping: bool,
     /// Name of the nutrition record used, if matched.
     pub nutrition_match: Option<String>,
+    /// Dataset category of the matched record (used for grocery grouping).
+    #[serde(default)]
+    pub category: Option<Category>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -243,3 +334,45 @@ pub struct SubstituteOption {
     pub calories_change_per_serving: Option<f64>,
     pub protein_change_per_serving: Option<f64>,
 }
+
+/// How a slot's share of the daily targets was derived.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SlotShare {
+    pub slot: MealSlot,
+    /// Fraction of the daily targets assigned to this slot (shares sum to 1).
+    pub share: f64,
+    /// Per-serving targets for this slot.
+    pub targets: NutritionTargets,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlannedMeal {
+    pub slot: MealSlot,
+    pub share: f64,
+    /// Per-serving targets this meal was generated and checked against.
+    pub targets: NutritionTargets,
+    pub recipe: Recipe,
+    /// True when this recipe repeats an earlier day because too few distinct recipes fit.
+    pub repeat: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DayPlan {
+    pub index: usize,
+    pub name: String,
+    pub meals: Vec<PlannedMeal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WeekPlan {
+    pub id: String,
+    pub days: Vec<DayPlan>,
+    pub meal_slots: Vec<MealSlot>,
+    pub slot_shares: Vec<SlotShare>,
+    /// Daily per-person targets as requested.
+    pub daily_targets: NutritionTargets,
+    pub source: GenerationSource,
+    pub warnings: Vec<String>,
+}
+
+pub const DAY_NAMES: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];

@@ -2,12 +2,21 @@
 
 use serde::Serialize;
 
-use crate::recipes::model::{Preferences, Recipe};
+use crate::recipes::model::{MealSlot, NutritionTargets, Preferences, Recipe};
+use crate::recipes::plan::{normalize_slots, MIN_SLOTS};
 
-pub const CALORIES_RANGE: (f64, f64) = (250.0, 1000.0);
-pub const PROTEIN_RANGE: (f64, f64) = (10.0, 70.0);
-pub const CARBS_RANGE: (f64, f64) = (0.0, 200.0);
-pub const FAT_RANGE: (f64, f64) = (0.0, 100.0);
+/// Per-serving limits for one meal. Wide enough for a single large meal in a
+/// two-meal day; the UI derives these from daily targets.
+pub const CALORIES_RANGE: (f64, f64) = (100.0, 3500.0);
+pub const PROTEIN_RANGE: (f64, f64) = (3.0, 250.0);
+pub const CARBS_RANGE: (f64, f64) = (0.0, 500.0);
+pub const FAT_RANGE: (f64, f64) = (0.0, 180.0);
+/// Per-person daily limits for the weekly planner.
+pub const DAILY_CALORIES_RANGE: (f64, f64) = (1000.0, 5000.0);
+pub const DAILY_PROTEIN_RANGE: (f64, f64) = (30.0, 350.0);
+pub const DAILY_CARBS_RANGE: (f64, f64) = (0.0, 700.0);
+pub const DAILY_FAT_RANGE: (f64, f64) = (0.0, 250.0);
+pub const MAX_DAYS: usize = 7;
 pub const SERVINGS_RANGE: (u32, u32) = (1, 8);
 pub const COOK_TIMES: [u32; 3] = [10, 20, 40];
 pub const MAX_INGREDIENTS: usize = 40;
@@ -90,7 +99,32 @@ pub fn validate_preferences(p: &Preferences) -> Result<Preferences, Vec<FieldErr
         errors.push(err("max_cook_minutes", "must be 10, 20 or 40"));
     }
 
+    if p.cuisines.len() > 6 {
+        errors.push(err("cuisines", "at most 6 cuisine styles"));
+    }
+
     if errors.is_empty() { Ok(out) } else { Err(errors) }
+}
+
+/// Validate a day plan's cadence and daily targets. Returns the ordered slots.
+pub fn validate_cadence(slots: &[MealSlot], daily: &NutritionTargets, days: usize) -> Result<Vec<MealSlot>, Vec<FieldError>> {
+    let mut errors = Vec::new();
+    let slots = normalize_slots(slots);
+    if slots.len() < MIN_SLOTS {
+        errors.push(err("meal_slots", format!("choose at least {MIN_SLOTS} meals per day")));
+    }
+    check_range(&mut errors, "daily_targets.calories", daily.calories, DAILY_CALORIES_RANGE, "kcal");
+    check_range(&mut errors, "daily_targets.protein_g", daily.protein_g, DAILY_PROTEIN_RANGE, "g");
+    if let Some(c) = daily.carbs_g {
+        check_range(&mut errors, "daily_targets.carbs_g", c, DAILY_CARBS_RANGE, "g");
+    }
+    if let Some(f) = daily.fat_g {
+        check_range(&mut errors, "daily_targets.fat_g", f, DAILY_FAT_RANGE, "g");
+    }
+    if !(1..=MAX_DAYS).contains(&days) {
+        errors.push(err("days", format!("must be between 1 and {MAX_DAYS}")));
+    }
+    if errors.is_empty() { Ok(slots) } else { Err(errors) }
 }
 
 /// Structural limits on a recipe sent back by the client (swap requests).

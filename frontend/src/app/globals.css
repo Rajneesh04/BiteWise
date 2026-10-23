@@ -1,43 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cream: #fff7e8;
-  --color-cream-deep: #fbebcf;
-  --color-paper: #fffcf6;
-  --color-ink: #2b2116;
-  --color-ink-soft: #6b5b4a;
-  --color-line: #eedfc6;
-  --color-leaf: #2f9e5b;
-  --color-leaf-dark: #1f6e3f;
-  --color-leaf-soft: #ddf2e3;
-  --color-carrot: #f0832a;
-  --color-carrot-dark: #c2601a;
-  --color-carrot-soft: #ffe8d1;
-  --color-tomato: #d64b36;
-  --color-tomato-soft: #fde3dd;
+  /* Editorial palette */
+  --color-canvas: #f7f5f0;
+  --color-surface: #ffffff;
+  --color-line: #e6e2d8;
+  --color-line-strong: #d3cdbf;
+  --color-ink: #1c1b18;
+  --color-stone: #6e6a63;
+  --color-terracotta: #c85a32;
+  /* Same hue, darkened so white button text meets WCAG AA (5.4:1). */
+  --color-terracotta-deep: #b04b27;
+  --color-terracotta-wash: #f6e8e0;
+  --color-sage: #4a6b53;
+  --color-sage-wash: #e8eee9;
+  --color-ochre: #d49a35;
+  /* Ochre for text: #d49a35 on white is only 2.5:1. */
+  --color-ochre-ink: #8a5d12;
+  --color-ochre-wash: #f7efdd;
+  --color-slate: #3b5266;
+  --color-slate-wash: #e6ebf0;
+  --color-brick: #9b2f1f;
+  --color-brick-wash: #f7e3de;
 
-  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-serif: var(--font-instrument), "Iowan Old Style", Georgia, serif;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", Menlo, monospace;
 
-  --radius-card: 1.5rem;
-  --shadow-card: 0 1px 0 rgb(43 33 22 / 0.04), 0 10px 30px -12px rgb(43 33 22 / 0.18);
-  --shadow-lift: 0 2px 0 rgb(43 33 22 / 0.05), 0 18px 40px -16px rgb(43 33 22 / 0.28);
-
-  --animate-wobble: wobble 1.6s ease-in-out infinite;
-  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-drawer: drawer 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.2s ease-out both;
   --animate-shimmer: shimmer 1.6s linear infinite;
 
-  @keyframes wobble {
-    0%, 100% { transform: rotate(-6deg) translateY(0); }
-    50% { transform: rotate(6deg) translateY(-6px); }
+  @keyframes drawer {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
   }
-  @keyframes rise {
-    from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: translateY(0); }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
   @keyframes shimmer {
-    from { background-position: -400px 0; }
-    to { background-position: 400px 0; }
+    from { background-position: -480px 0; }
+    to { background-position: 480px 0; }
   }
 }
 
@@ -46,61 +50,87 @@
 }
 
 html {
-  background: var(--color-cream);
+  background: var(--color-canvas);
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 85% -10%, rgb(240 131 42 / 0.10), transparent 60%),
-    radial-gradient(900px 500px at -10% 10%, rgb(47 158 91 / 0.10), transparent 60%),
-    var(--color-cream);
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: "ss01";
 }
 
 ::selection {
-  background: var(--color-carrot-soft);
+  background: var(--color-terracotta-wash);
 }
 
-/* Range inputs styled to the palette. */
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--color-leaf) var(--fill, 50%), var(--color-cream-deep) var(--fill, 50%));
-  outline: none;
+/* Numbers align in columns everywhere they appear. */
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 1.4rem;
-  height: 1.4rem;
-  border-radius: 999px;
-  background: white;
-  border: 3px solid var(--color-leaf);
-  box-shadow: 0 2px 6px rgb(43 33 22 / 0.2);
-  cursor: grab;
+
+.display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.02;
 }
-input[type="range"]::-moz-range-thumb {
-  width: 1.1rem;
-  height: 1.1rem;
-  border-radius: 999px;
-  background: white;
-  border: 3px solid var(--color-leaf);
-  cursor: grab;
-}
-input[type="range"]:focus-visible::-webkit-slider-thumb {
-  outline: 3px solid var(--color-carrot);
+
+:focus-visible {
+  outline: 2px solid var(--color-terracotta);
   outline-offset: 2px;
 }
-input[type="range"]:disabled {
-  opacity: 0.4;
+
+/* Slim range track under macro number inputs. */
+input[type="range"].track {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: linear-gradient(to right, var(--color-ink) var(--fill, 50%), var(--color-line-strong) var(--fill, 50%));
+  outline: none;
+  cursor: pointer;
+}
+input[type="range"].track::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-ink);
+}
+input[type="range"].track::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 2px solid var(--color-ink);
+}
+input[type="range"].track:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-terracotta);
+  outline-offset: 2px;
+}
+
+/* Hide number spinners; steppers are provided. */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--color-cream-deep) 0%, #fff4e1 50%, var(--color-cream-deep) 100%);
-  background-size: 800px 100%;
+  background: linear-gradient(90deg, #efebe2 0%, #f8f6f1 50%, #efebe2 100%);
+  background-size: 960px 100%;
   animation: var(--animate-shimmer);
+}
+
+.scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

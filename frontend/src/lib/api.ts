@@ -1,11 +1,17 @@
 import type {
+  DailyTargets,
   FieldError,
   HealthResponse,
+  Macros,
+  MealSlot,
   Menu,
+  PlannedMeal,
   Preferences,
   Recipe,
   SubstitutionResponse,
+  TargetPriority,
   Unit,
+  WeekPlan,
 } from "./types";
 
 export class ApiError extends Error {
@@ -70,15 +76,64 @@ export const api = {
     }
   },
 
-  createMenu(preferences: Preferences, avoidRecipeNames: string[] = [], variation = 0, count = 3, signal?: AbortSignal) {
-    return post<Menu>("/api/menu", { preferences, avoid_recipe_names: avoidRecipeNames, variation, count }, signal);
+  createMenu(
+    preferences: Preferences,
+    avoidRecipeNames: string[] = [],
+    variation = 0,
+    count = 3,
+    mealSlot: MealSlot | null = null,
+    signal?: AbortSignal,
+  ) {
+    return post<Menu>("/api/menu", { preferences, avoid_recipe_names: avoidRecipeNames, variation, count, meal_slot: mealSlot }, signal);
   },
 
-  regenerate(recipeId: string, preferences: Preferences, avoidRecipeNames: string[], variation: number) {
+  regenerate(recipeId: string, preferences: Preferences, avoidRecipeNames: string[], variation: number, mealSlot: MealSlot | null = null) {
     return post<Recipe>(`/api/recipes/${encodeURIComponent(recipeId)}/regenerate`, {
       preferences,
       avoid_recipe_names: avoidRecipeNames,
       variation,
+      meal_slot: mealSlot,
+    });
+  },
+
+  /** Full plan. `meal_slots` is passed through to the model prompt; daily targets are split across only those slots. */
+  createWeek(
+    req: { preferences: Preferences; daily: DailyTargets; priority: TargetPriority; mealSlots: MealSlot[]; variation: number; avoidRecipeNames?: string[] },
+    signal?: AbortSignal,
+  ) {
+    return post<WeekPlan>(
+      "/api/week",
+      {
+        preferences: req.preferences,
+        daily_targets: { ...req.daily, priority: req.priority },
+        meal_slots: req.mealSlots,
+        days: 7,
+        variation: req.variation,
+        avoid_recipe_names: req.avoidRecipeNames ?? [],
+      },
+      signal,
+    );
+  },
+
+  /** Regenerate one meal; the server sizes it to what the day still needs after `otherMeals`. */
+  swapWeekMeal(req: {
+    preferences: Preferences;
+    daily: DailyTargets;
+    priority: TargetPriority;
+    mealSlots: MealSlot[];
+    slot: MealSlot;
+    otherMeals: Macros[];
+    avoidRecipeNames: string[];
+    variation: number;
+  }) {
+    return post<PlannedMeal>("/api/week/meals/swap", {
+      preferences: req.preferences,
+      daily_targets: { ...req.daily, priority: req.priority },
+      meal_slots: req.mealSlots,
+      slot: req.slot,
+      other_meals: req.otherMeals,
+      avoid_recipe_names: req.avoidRecipeNames,
+      variation: req.variation,
     });
   },
 

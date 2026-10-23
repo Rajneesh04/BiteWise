@@ -14,7 +14,30 @@ pub mod schema;
 use async_trait::async_trait;
 
 use crate::nutrition::Unit;
-use crate::recipes::model::{GenerationSource, Preferences, Recipe, SubstitutionHint};
+use crate::recipes::model::{GenerationSource, MealSlot, NutritionTargets, Preferences, Recipe, SubstitutionHint};
+
+/// Where the requested recipes sit in the person's daily schedule.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MealPlanContext {
+    /// The slot these recipes are for.
+    pub slot: MealSlot,
+    /// Every slot the person eats each day, in time-of-day order.
+    pub selected_slots: Vec<MealSlot>,
+    /// Daily per-person targets, when the request is part of a day plan.
+    pub daily_targets: Option<NutritionTargets>,
+    /// This slot's share of the daily targets.
+    pub share: Option<f64>,
+    /// Shares of every selected slot, for the prompt.
+    pub all_shares: Vec<(MealSlot, f64)>,
+    /// Number of days being planned (1 for a single dish).
+    pub days: usize,
+}
+
+impl MealPlanContext {
+    pub fn single(slot: MealSlot) -> Self {
+        Self { slot, selected_slots: vec![slot], daily_targets: None, share: None, all_shares: Vec::new(), days: 1 }
+    }
+}
 
 /// Everything a generator needs for one request.
 #[derive(Debug, Clone)]
@@ -28,6 +51,8 @@ pub struct GenerationContext {
     pub variation: u64,
     /// Feedback from a rejected previous attempt, if any.
     pub retry_feedback: Option<String>,
+    /// Meal slot and daily-plan context; `None` for a classic three-recipe menu.
+    pub meal_plan: Option<MealPlanContext>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

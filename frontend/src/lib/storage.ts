@@ -1,7 +1,14 @@
+import { hydrateStudio, isMenu, isWeekPlan, type SavedSingle, type SavedWeek, type StudioState } from "./studio";
 import type { Preferences, Recipe, SavedRecipe } from "./types";
 
+// Saved recipes and preferences keep their original keys so existing users
+// keep their data after the BiteWise rename.
 const SAVED_KEY = "menugoblin.saved.v1";
 const PREFS_KEY = "menugoblin.preferences.v1";
+const STUDIO_KEY = "bitewise.studio.v1";
+const WEEK_KEY = "bitewise.week.v1";
+const SINGLE_KEY = "bitewise.single.v1";
+const GROCERY_KEY = "bitewise.grocery.v1";
 
 /** localStorage can be missing or throw (private mode, blocked storage). */
 function storage(): Storage | null {
@@ -75,4 +82,50 @@ export function storePreferences(p: Preferences): void {
   writeJson(PREFS_KEY, p);
 }
 
-export const STORAGE_KEYS = { SAVED_KEY, PREFS_KEY };
+export function loadStudio(): StudioState {
+  return hydrateStudio(readJson<unknown>(STUDIO_KEY));
+}
+
+export function storeStudio(s: StudioState): void {
+  writeJson(STUDIO_KEY, s);
+}
+
+export function loadWeek(): SavedWeek | null {
+  const w = readJson<SavedWeek>(WEEK_KEY);
+  if (!w || !isWeekPlan(w.plan) || !w.prefs) return null;
+  return { ...w, studio: hydrateStudio(w.studio) };
+}
+
+export function storeWeek(w: SavedWeek | null): void {
+  const s = storage();
+  if (!s) return;
+  if (w === null) {
+    try {
+      s.removeItem(WEEK_KEY);
+    } catch {
+      /* ignore */
+    }
+  } else writeJson(WEEK_KEY, w);
+}
+
+export function loadSingle(): SavedSingle | null {
+  const v = readJson<SavedSingle>(SINGLE_KEY);
+  return v && isMenu(v.menu) && v.prefs ? v : null;
+}
+
+export function storeSingle(v: SavedSingle): void {
+  writeJson(SINGLE_KEY, v);
+}
+
+/** Checked grocery items, scoped to one plan id so a new plan starts unchecked. */
+export function loadGroceryChecks(planId: string): string[] {
+  const v = readJson<{ planId?: string; checked?: unknown }>(GROCERY_KEY);
+  if (!v || v.planId !== planId || !Array.isArray(v.checked)) return [];
+  return v.checked.filter((x): x is string => typeof x === "string");
+}
+
+export function storeGroceryChecks(planId: string, checked: string[]): void {
+  writeJson(GROCERY_KEY, { planId, checked });
+}
+
+export const STORAGE_KEYS = { SAVED_KEY, PREFS_KEY, STUDIO_KEY, WEEK_KEY, SINGLE_KEY, GROCERY_KEY };

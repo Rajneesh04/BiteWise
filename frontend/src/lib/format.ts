@@ -18,9 +18,13 @@ export function formatQuantity(q: number, unit: Unit): string {
 
 const PIECE_NAMES: Record<string, string> = { garlic: "garlic cloves", lemon: "lemon", "spring onion": "spring onions" };
 
+/** Ingredient name as written next to its quantity ("2 garlic cloves", not "2 garlic"). */
+export function ingredientName(i: { name: string; unit: Unit }): string {
+  return i.unit === "piece" ? (PIECE_NAMES[i.name] ?? i.name) : i.name;
+}
+
 export function ingredientLine(i: { name: string; quantity: number; unit: Unit }): string {
-  const name = i.unit === "piece" ? (PIECE_NAMES[i.name] ?? i.name) : i.name;
-  return `${formatQuantity(i.quantity, i.unit)} ${name}`.trim();
+  return `${formatQuantity(i.quantity, i.unit)} ${ingredientName(i)}`.trim();
 }
 
 export const TARGET_LABEL: Record<TargetStatus, { label: string; tone: "good" | "ok" | "warn" | "muted" }> = {

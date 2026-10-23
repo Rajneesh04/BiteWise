@@ -47,7 +47,7 @@ describe("preferences hydration", () => {
       diet: "carnivore" as never,
     });
     expect(p.ingredients).toEqual(["rice"]);
-    expect(p.targets).toEqual({ calories: 1000, protein_g: 10, carbs_g: 80, fat_g: null, priority: "balance" });
+    expect(p.targets).toEqual({ calories: 3500, protein_g: 3, carbs_g: 80, fat_g: null, priority: "balance" });
     expect(p.max_cook_minutes).toBe(20);
     expect(p.servings).toBe(8);
     expect(p.diet).toBe("no_preference");

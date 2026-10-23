@@ -1,0 +1,407 @@
+//! Weekly planner: meal cadence, proportional target split, plan assembly,
+//! single-meal swap, prompt alignment and HTTP contract.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use bitewise_backend::ai::demo::{template_names_for, DemoGenerator};
+use bitewise_backend::ai::prompts::menu_prompt;
+use bitewise_backend::ai::rig_generator::{CompletionBackend, LlmCall, LlmRecipeGenerator};
+use bitewise_backend::ai::{GenerationContext, GenerationError, MealPlanContext};
+use bitewise_backend::api::{router, AppState};
+use bitewise_backend::nutrition::{Macros, NutritionSource, StaticNutritionDb};
+use bitewise_backend::recipes::model::{Cuisine, DietPreference, MealSlot, NutritionTargets, Preferences, TargetPriority, WeekPlan};
+use bitewise_backend::recipes::plan::{remaining_targets, slot_shares, slot_targets};
+use bitewise_backend::recipes::{MenuService, ServiceError, WeekRequest, WeekSwapRequest};
+use bitewise_backend::validation::validate_cadence;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+use MealSlot::{Breakfast, Dinner, Lunch, Snack};
+
+fn db() -> Arc<dyn NutritionSource> {
+    Arc::new(StaticNutritionDb::builtin())
+}
+
+fn demo_service() -> MenuService {
+    let db = db();
+    MenuService::new(Arc::new(DemoGenerator::new(db.clone())), db)
+}
+
+fn daily() -> NutritionTargets {
+    NutritionTargets { calories: 2100.0, protein_g: 110.0, carbs_g: Some(250.0), fat_g: Some(75.0), priority: TargetPriority::Balance }
+}
+
+fn base_prefs() -> Preferences {
+    Preferences {
+        ingredients: ["paneer", "spinach", "rice", "tomatoes", "onion", "chickpeas", "oats", "banana", "greek yogurt"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        max_cook_minutes: 40,
+        ..Default::default()
+    }
+}
+
+fn week_req(slots: &[MealSlot]) -> WeekRequest {
+    WeekRequest {
+        preferences: base_prefs(),
+        daily_targets: daily(),
+        meal_slots: slots.to_vec(),
+        days: 7,
+        variation: 1,
+        avoid_recipe_names: vec![],
+    }
+}
+
+// ---------- cadence math ----------
+
+#[test]
+fn shares_are_proportional_over_selected_slots_only() {
+    let shares = slot_shares(&[Dinner, Lunch, Snack, Lunch]);
+    let slots: Vec<MealSlot> = shares.iter().map(|(s, _)| *s).collect();
+    assert_eq!(slots, vec![Lunch, Snack, Dinner], "deduplicated and in time-of-day order");
+    let total: f64 = shares.iter().map(|(_, v)| v).sum();
+    assert!((total - 1.0).abs() < 1e-9);
+    // Weights 35 / 15 / 30 normalized over 80.
+    assert!((shares[0].1 - 35.0 / 80.0).abs() < 1e-9);
+    assert!((shares[1].1 - 15.0 / 80.0).abs() < 1e-9);
+    assert!((shares[2].1 - 30.0 / 80.0).abs() < 1e-9);
+
+    let two = slot_shares(&[Lunch, Dinner]);
+    assert!((two[0].1 - 35.0 / 65.0).abs() < 1e-9);
+}
+
+#[test]
+fn slot_targets_add_back_up_to_the_daily_targets() {
+    for slots in [vec![Lunch, Dinner], vec![Lunch, Snack, Dinner], MealSlot::ALL.to_vec(), vec![Breakfast, Snack]] {
+        let parts: Vec<NutritionTargets> = slot_shares(&slots).iter().map(|(_, s)| slot_targets(&daily(), *s)).collect();
+        let kcal: f64 = parts.iter().map(|t| t.calories).sum();
+        let protein: f64 = parts.iter().map(|t| t.protein_g).sum();
+        let carbs: f64 = parts.iter().map(|t| t.carbs_g.unwrap()).sum();
+        let fat: f64 = parts.iter().map(|t| t.fat_g.unwrap()).sum();
+        assert!((kcal - 2100.0).abs() <= 2.0, "{slots:?}: {kcal}");
+        assert!((protein - 110.0).abs() <= 0.3, "{slots:?}: {protein}");
+        assert!((carbs - 250.0).abs() <= 0.3);
+        assert!((fat - 75.0).abs() <= 0.3);
+    }
+}
+
+#[test]
+fn swap_target_absorbs_the_rest_of_the_day_within_a_band() {
+    let nominal = slot_targets(&daily(), 0.4);
+    // Other meals ate 1100 kcal / 70 g protein, so 1000 kcal remain, inside
+    // the 588–1092 kcal band around the 840 kcal nominal.
+    let others = [Macros { calories: 1100.0, protein_g: 70.0, carbs_g: 150.0, fat_g: 40.0 }];
+    let t = remaining_targets(&daily(), &nominal, &others);
+    assert_eq!(t.calories, 1000.0);
+    assert!((t.protein_g - 40.0).abs() < 0.11, "110 - 70 = 40 g is inside the band: {}", t.protein_g);
+    // Nothing eaten elsewhere: capped at 1.3× nominal, not the full day.
+    let t = remaining_targets(&daily(), &nominal, &[]);
+    assert_eq!(t.calories, (840.0f64 * 1.3).round());
+    // Others overshot: floored at 0.7× nominal.
+    let big = [Macros { calories: 2500.0, protein_g: 150.0, carbs_g: 300.0, fat_g: 100.0 }];
+    let t = remaining_targets(&daily(), &nominal, &big);
+    assert_eq!(t.calories, (840.0f64 * 0.7).round());
+}
+
+#[test]
+fn cadence_requires_two_meals_and_sane_daily_targets() {
+    let errs = validate_cadence(&[Lunch], &daily(), 7).unwrap_err();
+    assert!(errs.iter().any(|e| e.field == "meal_slots"), "{errs:?}");
+    let errs = validate_cadence(&[Lunch, Lunch], &daily(), 7).unwrap_err();
+    assert!(errs.iter().any(|e| e.field == "meal_slots"), "duplicates do not count twice");
+    let bad = NutritionTargets { calories: 600.0, protein_g: 400.0, ..daily() };
+    let fields: Vec<String> = validate_cadence(&[Lunch, Dinner], &bad, 9).unwrap_err().into_iter().map(|e| e.field).collect();
+    for f in ["daily_targets.calories", "daily_targets.protein_g", "days"] {
+        assert!(fields.contains(&f.to_string()), "missing {f}: {fields:?}");
+    }
+    assert_eq!(validate_cadence(&[Dinner, Lunch], &daily(), 7).unwrap(), vec![Lunch, Dinner]);
+}
+
+// ---------- plan assembly (demo generator) ----------
+
+fn all_names(plan: &WeekPlan) -> Vec<String> {
+    plan.days.iter().flat_map(|d| d.meals.iter().map(|m| m.recipe.name.clone())).collect()
+}
+
+#[tokio::test]
+async fn week_plan_renders_only_selected_slots_for_seven_days() {
+    let s = demo_service();
+    let plan = s.generate_week(&week_req(&[Dinner, Lunch, Snack])).await.unwrap();
+    assert_eq!(plan.days.len(), 7);
+    assert_eq!(plan.meal_slots, vec![Lunch, Snack, Dinner]);
+    assert_eq!(plan.days[0].name, "Monday");
+    assert_eq!(plan.days[6].name, "Sunday");
+    for day in &plan.days {
+        let slots: Vec<MealSlot> = day.meals.iter().map(|m| m.slot).collect();
+        assert_eq!(slots, vec![Lunch, Snack, Dinner], "{}", day.name);
+        for m in &day.meals {
+            let expected = plan.slot_shares.iter().find(|s| s.slot == m.slot).unwrap();
+            assert_eq!(m.targets, expected.targets);
+            if m.slot == Snack {
+                assert!(template_names_for(Snack).contains(&m.recipe.name.as_str()), "{} is not a snack", m.recipe.name);
+            }
+        }
+    }
+    // Recipe ids are unique so the client can address any single meal.
+    let mut ids: Vec<&str> = plan.days.iter().flat_map(|d| d.meals.iter().map(|m| m.recipe.id.as_str())).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 21);
+    // Within a slot, a name only recurs on days flagged as repeats.
+    for slot in [Lunch, Snack, Dinner] {
+        let fresh: Vec<&str> = plan
+            .days
+            .iter()
+            .flat_map(|d| d.meals.iter().filter(|m| m.slot == slot && !m.repeat).map(|m| m.recipe.name.as_str()))
+            .collect();
+        let mut dedup = fresh.clone();
+        dedup.sort();
+        dedup.dedup();
+        assert_eq!(dedup.len(), fresh.len(), "{slot:?} repeats without the repeat flag");
+    }
+    // Lunch and dinner draw from the same templates but never share a dish.
+    let lunch: Vec<String> = plan.days.iter().map(|d| d.meals[0].recipe.name.clone()).collect();
+    assert!(plan.days.iter().all(|d| !lunch.contains(&d.meals[2].recipe.name)));
+}
+
+#[tokio::test]
+async fn week_meals_are_sized_toward_their_share() {
+    let s = demo_service();
+    let plan = s.generate_week(&week_req(&[Breakfast, Lunch, Dinner])).await.unwrap();
+    for day in &plan.days {
+        let kcal: f64 = day.meals.iter().map(|m| m.recipe.nutrition.per_serving.calories).sum();
+        assert!((kcal - 2100.0).abs() / 2100.0 < 0.35, "{}: {kcal:.0} kcal is far from 2100", day.name);
+        for m in &day.meals {
+            assert!(m.recipe.nutrition.per_serving.calories > 0.0);
+            assert!(m.recipe.ingredients.iter().any(|i| i.category.is_some()), "grocery categories annotated");
+        }
+    }
+    let breakfasts: Vec<&str> = plan.days.iter().map(|d| d.meals[0].recipe.name.as_str()).collect();
+    assert!(breakfasts.iter().all(|b| template_names_for(Breakfast).contains(b)));
+}
+
+#[tokio::test]
+async fn vegetarian_weeks_exclude_eggs_and_eggetarian_allows_them() {
+    let s = demo_service();
+    let mut req = week_req(&[Breakfast, Snack, Dinner]);
+    req.preferences.ingredients.push("eggs".into());
+    req.preferences.diet = DietPreference::Vegetarian;
+    let plan = s.generate_week(&req).await.unwrap();
+    let egg_lines: Vec<String> = plan
+        .days
+        .iter()
+        .flat_map(|d| d.meals.iter().flat_map(|m| m.recipe.ingredients.iter().map(|i| i.name.clone())))
+        .filter(|n| n.contains("egg") && !n.contains("eggplant") || n.contains("mayo"))
+        .collect();
+    assert!(egg_lines.is_empty(), "vegetarian plan used {egg_lines:?}");
+
+    req.preferences.diet = DietPreference::Eggetarian;
+    let plan = s.generate_week(&req).await.unwrap();
+    let has_egg = plan.days.iter().any(|d| d.meals.iter().any(|m| m.recipe.ingredients.iter().any(|i| i.name == "eggs")));
+    assert!(has_egg, "eggetarian plan with eggs on hand should use them somewhere");
+}
+
+#[tokio::test]
+async fn too_few_distinct_recipes_repeat_with_a_warning() {
+    let s = demo_service();
+    let mut req = week_req(&[Breakfast, Lunch]);
+    req.preferences.diet = DietPreference::Vegan;
+    req.preferences.max_cook_minutes = 10;
+    let plan = s.generate_week(&req).await.unwrap();
+    assert!(plan.days.iter().any(|d| d.meals.iter().any(|m| m.repeat)));
+    assert!(plan.warnings.iter().any(|w| w.contains("repeat")), "{:?}", plan.warnings);
+}
+
+#[tokio::test]
+async fn whole_new_week_avoids_previous_dishes_where_possible() {
+    let s = demo_service();
+    let first = s.generate_week(&week_req(&[Breakfast, Snack])).await.unwrap();
+    let mut req = week_req(&[Breakfast, Snack]);
+    req.avoid_recipe_names = all_names(&first);
+    req.days = 3;
+    let second = s.generate_week(&req).await.unwrap();
+    assert_eq!(second.days.len(), 3);
+    let old = all_names(&first);
+    assert!(all_names(&second).iter().any(|n| !old.contains(n)));
+}
+
+#[tokio::test]
+async fn swapping_one_meal_targets_what_the_day_still_needs() {
+    let s = demo_service();
+    let plan = s.generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    let wed = &plan.days[2];
+    let others: Vec<Macros> = wed.meals.iter().filter(|m| m.slot != Lunch).map(|m| m.recipe.nutrition.per_serving).collect();
+    let req = WeekSwapRequest {
+        preferences: base_prefs(),
+        daily_targets: daily(),
+        meal_slots: plan.meal_slots.clone(),
+        slot: Lunch,
+        other_meals: others.clone(),
+        avoid_recipe_names: all_names(&plan),
+        variation: 9,
+    };
+    let meal = s.swap_week_meal(&req).await.unwrap();
+    assert_eq!(meal.slot, Lunch);
+    assert!(!all_names(&plan).contains(&meal.recipe.name), "{} already in the plan", meal.recipe.name);
+    let nominal = plan.slot_shares.iter().find(|x| x.slot == Lunch).unwrap().targets.clone();
+    assert_eq!(meal.targets, remaining_targets(&daily(), &nominal, &others));
+
+    let mut bad = req.clone();
+    bad.slot = Breakfast;
+    assert!(matches!(s.swap_week_meal(&bad).await, Err(ServiceError::Invalid(_))));
+    let mut bad = req;
+    bad.other_meals = vec![Macros { calories: f64::NAN, ..Macros::default() }];
+    assert!(matches!(s.swap_week_meal(&bad).await, Err(ServiceError::Invalid(_))));
+}
+
+// ---------- prompt alignment (live path) ----------
+
+fn plan_ctx(slot: MealSlot, slots: &[MealSlot]) -> GenerationContext {
+    let shares = slot_shares(slots);
+    let share = shares.iter().find(|(s, _)| *s == slot).unwrap().1;
+    let mut prefs = base_prefs();
+    prefs.targets = slot_targets(&daily(), share);
+    prefs.cuisines = vec![Cuisine::Indian, Cuisine::Continental];
+    GenerationContext {
+        prefs,
+        vocabulary: vec!["paneer".into()],
+        avoid_recipe_names: vec![],
+        variation: 0,
+        retry_feedback: None,
+        meal_plan: Some(MealPlanContext {
+            slot,
+            selected_slots: slots.to_vec(),
+            daily_targets: Some(daily()),
+            share: Some(share),
+            all_shares: shares,
+            days: 7,
+        }),
+    }
+}
+
+#[test]
+fn prompt_passes_selected_slots_and_proportional_split() {
+    let prompt = menu_prompt(&plan_ctx(Snack, &[Lunch, Snack, Dinner]), 7);
+    assert!(prompt.contains("\"selected_meal_slots\": [\n    \"Lunch\",\n    \"Snack\",\n    \"Dinner\"\n  ]"), "{prompt}");
+    assert!(prompt.contains("\"this_meal_slot\": \"Snack\""));
+    assert!(prompt.contains("divided proportionally across ONLY the selected meal slots"));
+    assert!(prompt.contains("\"slot_shares\""));
+    assert!(prompt.contains("\"daily_targets_per_person\""));
+    assert!(prompt.contains("one for each day of the week"));
+    assert!(prompt.contains("Lunch, Dinner"), "names the other meals of the day");
+    assert!(prompt.contains("\"Indian\"") && prompt.contains("\"Continental\""));
+    assert!(!prompt.contains("Breakfast"), "skipped slots are not mentioned");
+}
+
+/// Backend that records prompts and answers with seven valid recipes named
+/// after the slot it was asked for.
+struct Recording {
+    prompts: Mutex<Vec<String>>,
+}
+
+fn slot_in(prompt: &str) -> &'static str {
+    for s in ["Breakfast", "Lunch", "Snack", "Dinner"] {
+        if prompt.contains(&format!("\"this_meal_slot\": \"{s}\"")) {
+            return s;
+        }
+    }
+    "Meal"
+}
+
+struct Handle(Arc<Recording>);
+
+#[async_trait]
+impl CompletionBackend for Handle {
+    fn vendor(&self) -> &str {
+        "fake"
+    }
+    fn model(&self) -> &str {
+        "fake-1"
+    }
+    async fn complete(&self, call: LlmCall) -> Result<String, GenerationError> {
+        let slot = slot_in(&call.prompt);
+        self.0.prompts.lock().unwrap().push(call.prompt);
+        let recipes: Vec<Value> = (1..=7)
+            .map(|i| {
+                json!({
+                    "name": format!("{slot} Dal {i}"), "traditional_name": null, "description": "Simple.", "cuisine": "Indian",
+                    "servings": 2, "prep_minutes": 5, "cook_minutes": 15,
+                    "ingredients": [
+                        {"name": "red lentils", "quantity": 100 + i * 5, "unit": "g"},
+                        {"name": "basmati rice", "quantity": 120, "unit": "g"},
+                        {"name": "onion", "quantity": 1, "unit": "piece"}
+                    ],
+                    "steps": ["Rinse.", "Simmer.", "Serve."], "why_it_fits": ["Fits."], "substitutions": [],
+                    "estimated_calories_per_serving": 450
+                })
+            })
+            .collect();
+        Ok(json!({ "recipes": recipes }).to_string())
+    }
+}
+
+#[tokio::test]
+async fn live_week_sends_one_slot_aware_prompt_per_selected_slot() {
+    let rec = Arc::new(Recording { prompts: Mutex::new(vec![]) });
+    let generator = LlmRecipeGenerator::new(Handle(rec.clone()), Duration::from_secs(5), 1);
+    let s = MenuService::new(Arc::new(generator), db());
+    let plan = s.generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    let prompts = rec.prompts.lock().unwrap().clone();
+    assert_eq!(prompts.len(), 3, "one batch call per selected slot");
+    let mut asked: Vec<&str> = prompts.iter().map(|p| slot_in(p)).collect();
+    asked.sort();
+    assert_eq!(asked, vec!["Dinner", "Lunch", "Snack"]);
+    for p in &prompts {
+        assert!(p.contains("\"selected_meal_slots\""));
+        assert!(p.contains("Create 7 clearly distinct"));
+    }
+    assert_eq!(plan.days.len(), 7);
+    assert_eq!(plan.days[3].meals[1].recipe.name, "Snack Dal 4");
+}
+
+// ---------- HTTP ----------
+
+async fn call(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value) {
+    let req = Request::builder().method("POST").uri(path).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn api_week_and_meal_swap_round_trip() {
+    let app = router(AppState { service: Arc::new(demo_service()), demo_reason: None });
+    let prefs = json!({"ingredients": ["paneer", "spinach", "rice", "oats", "banana"], "servings": 2, "max_cook_minutes": 40, "diet": "high_protein_veg"});
+    let daily = json!({"calories": 2200, "protein_g": 140, "carbs_g": 240, "fat_g": 70});
+    let (st, plan) =
+        call(&app, "/api/week", json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["Lunch", "snack", "Dinner"]})).await;
+    assert_eq!(st, StatusCode::OK, "{plan}");
+    assert_eq!(plan["days"].as_array().unwrap().len(), 7);
+    assert_eq!(plan["meal_slots"], json!(["lunch", "snack", "dinner"]));
+    assert_eq!(plan["days"][0]["meals"][1]["slot"], "snack");
+    let share_sum: f64 = plan["slot_shares"].as_array().unwrap().iter().map(|s| s["share"].as_f64().unwrap()).sum();
+    assert!((share_sum - 1.0).abs() < 0.005);
+
+    let others: Vec<Value> = [0, 2].iter().map(|i| plan["days"][1]["meals"][*i]["recipe"]["nutrition"]["per_serving"].clone()).collect();
+    let (st, meal) = call(
+        &app,
+        "/api/week/meals/swap",
+        json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["lunch", "snack", "dinner"], "slot": "snack", "other_meals": others}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{meal}");
+    assert_eq!(meal["slot"], "snack");
+    assert!(meal["recipe"]["ingredients"].as_array().unwrap().len() >= 2);
+
+    let (st, err) = call(&app, "/api/week", json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["dinner"]})).await;
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(err["error"]["code"], "invalid_input");
+    assert_eq!(err["error"]["fields"][0]["field"], "meal_slots");
+}

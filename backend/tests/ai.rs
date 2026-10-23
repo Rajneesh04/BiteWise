@@ -41,6 +41,7 @@ fn ctx() -> GenerationContext {
         avoid_recipe_names: vec![],
         variation: 0,
         retry_feedback: None,
+        meal_plan: None,
     }
 }
 

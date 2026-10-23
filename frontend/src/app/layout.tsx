@@ -1,30 +1,38 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
+import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const fraunces = Fraunces({
-  variable: "--font-fraunces",
+const serif = Instrument_Serif({
+  variable: "--font-instrument",
   subsets: ["latin"],
-  axes: ["SOFT", "opsz"],
+  weight: "400",
+  style: ["normal", "italic"],
 });
 
-const jakarta = Plus_Jakarta_Sans({
+const sans = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
   subsets: ["latin"],
 });
 
+const mono = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+});
+
 export const metadata: Metadata = {
-  title: "BiteWise — What's cooking today?",
-  description: "Turn the ingredients you have into three recipes that fit your goals, with calculated nutrition estimates.",
+  title: "BiteWise — Weekly Menu Architect",
+  description:
+    "Plan seven days of meals from the ingredients you have, sized to your daily calories, protein, carbs and fat, with a grocery checklist and printable A4 plan.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fff7e8",
+  themeColor: "#f7f5f0",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${jakarta.variable} h-full antialiased`}>
+    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

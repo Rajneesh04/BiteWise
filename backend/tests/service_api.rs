@@ -5,12 +5,12 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
-use bitewise_backend::ai::demo::{template_names, DemoGenerator};
+use bitewise_backend::ai::demo::{template_names, template_names_for, DemoGenerator};
 use bitewise_backend::ai::{DraftIngredient, DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
 use bitewise_backend::api::{router, AppState};
 use bitewise_backend::nutrition::{NutritionSource, NutritionStatus, StaticNutritionDb, Unit};
 use bitewise_backend::recipes::model::{
-    AllergenStatus, Cuisine, DietPreference, GenerationMode, GenerationSource, Menu, Preferences, Recipe,
+    AllergenStatus, Cuisine, DietPreference, GenerationMode, GenerationSource, MealSlot, Menu, Preferences, Recipe,
 };
 use bitewise_backend::recipes::{MenuService, ServiceError};
 use serde_json::{json, Value};
@@ -112,16 +112,19 @@ async fn every_demo_template_is_fully_verifiable() {
     // Each template must resolve against the dataset; otherwise demo macros would be unverified.
     let s = demo_service();
     let mut seen = std::collections::HashSet::new();
-    for cuisine in [Cuisine::Indian, Cuisine::Asian, Cuisine::Mediterranean] {
-        let mut avoid: Vec<String> = vec![];
-        for _ in 0..12 {
-            let mut p = prefs(&["onion"]);
-            p.cuisine = cuisine;
-            p.max_cook_minutes = 40;
-            let Ok(r) = s.regenerate_recipe(&p, avoid.clone(), 0).await else { break };
-            assert_eq!(r.nutrition.status, NutritionStatus::Verified, "{}", r.name);
-            avoid.push(r.name.clone());
-            seen.insert(r.name);
+    for slot in MealSlot::ALL {
+        for cuisine in [Cuisine::Indian, Cuisine::Asian, Cuisine::Mediterranean, Cuisine::Continental] {
+            let mut avoid: Vec<String> = vec![];
+            for _ in 0..16 {
+                let mut p = prefs(&["onion"]);
+                p.cuisine = cuisine;
+                p.max_cook_minutes = 40;
+                let Ok(r) = s.regenerate_recipe_for_slot(&p, Some(slot), avoid.clone(), 0).await else { break };
+                assert_eq!(r.nutrition.status, NutritionStatus::Verified, "{}", r.name);
+                assert!(template_names_for(slot).contains(&r.name.as_str()), "{} is not a {slot:?} template", r.name);
+                avoid.push(r.name.clone());
+                seen.insert(r.name);
+            }
         }
     }
     assert_eq!(seen.len(), template_names().len(), "all templates reachable and valid");

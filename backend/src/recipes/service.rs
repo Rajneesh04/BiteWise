@@ -3,13 +3,18 @@
 
 use std::sync::Arc;
 
-use crate::ai::{DraftIngredient, DraftRecipe, GenerationContext, GenerationError, RecipeGenerator};
+use crate::ai::{DraftIngredient, DraftRecipe, GenerationContext, GenerationError, MealPlanContext, RecipeGenerator};
 use crate::nutrition::calc::compare_with_model_estimate;
-use crate::nutrition::{calculate, NutritionSource, QuantifiedIngredient};
-use crate::recipes::model::{Menu, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck};
+use crate::nutrition::{calculate, Macros, NutritionSource, QuantifiedIngredient};
+use crate::recipes::model::{
+    DayPlan, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck, WeekPlan,
+    DAY_NAMES,
+};
+use crate::recipes::plan::{remaining_targets, slot_share_table, slot_shares, slot_targets};
 use crate::recipes::scaling::scale_quantities;
 use crate::recipes::substitutes::{dataset_candidates, CandidateQuery};
 use crate::validation::safety::{check_ingredient, check_recipe, ExclusionSet, IngredientSafety};
+use crate::validation::input::validate_cadence;
 use crate::validation::{assess_targets, check_recipe_targets, validate_client_recipe, validate_preferences, FieldError, RequestAssessment};
 
 pub const MENU_SIZE: usize = 3;
@@ -34,6 +39,33 @@ impl From<Vec<FieldError>> for ServiceError {
     fn from(e: Vec<FieldError>) -> Self {
         ServiceError::Invalid(e)
     }
+}
+
+/// A request for a full multi-day plan.
+#[derive(Debug, Clone)]
+pub struct WeekRequest {
+    /// Ingredients, diet, cuisines, exclusions, servings and time. `targets` is ignored.
+    pub preferences: Preferences,
+    /// Per-person daily targets, divided across `meal_slots`.
+    pub daily_targets: NutritionTargets,
+    pub meal_slots: Vec<MealSlot>,
+    pub days: usize,
+    pub variation: u64,
+    pub avoid_recipe_names: Vec<String>,
+}
+
+/// Replace one meal in a day while keeping the day near its targets.
+#[derive(Debug, Clone)]
+pub struct WeekSwapRequest {
+    pub preferences: Preferences,
+    pub daily_targets: NutritionTargets,
+    pub meal_slots: Vec<MealSlot>,
+    pub slot: MealSlot,
+    /// Per-serving macros of the day's other meals.
+    pub other_meals: Vec<Macros>,
+    /// Every dish name in the current plan, so the replacement is new.
+    pub avoid_recipe_names: Vec<String>,
+    pub variation: u64,
 }
 
 pub struct MenuService {
@@ -62,13 +94,20 @@ impl MenuService {
     }
 
     fn check(&self, prefs: &Preferences) -> Result<Checked, ServiceError> {
-        let prefs = validate_preferences(prefs)?;
+        let mut prefs = validate_preferences(prefs)?;
+        // Vegetarian (lacto) and vegan diets exclude eggs, which the dataset
+        // classes as vegetarian. Enforce it as an exclusion so every check,
+        // prompt and demo template sees it.
+        let mentions_egg = |t: &String| t.split_whitespace().any(|w| w.eq_ignore_ascii_case("egg") || w.eq_ignore_ascii_case("eggs"));
+        if prefs.diet.excludes_eggs() && !prefs.avoid.iter().any(mentions_egg) {
+            prefs.avoid.push("eggs".into());
+        }
         let assessment = assess_targets(&prefs.targets);
         let exclusions = ExclusionSet::new(&prefs.allergies, &prefs.avoid);
         Ok(Checked { prefs, assessment, exclusions })
     }
 
-    fn context(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> GenerationContext {
+    fn context(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64, meal_plan: Option<MealPlanContext>) -> GenerationContext {
         let vocabulary = self
             .db
             .records()
@@ -79,13 +118,36 @@ impl MenuService {
                 _ => r.name.clone(),
             })
             .collect();
-        GenerationContext { prefs: prefs.clone(), vocabulary, avoid_recipe_names: avoid, variation, retry_feedback: None }
+        GenerationContext { prefs: prefs.clone(), vocabulary, avoid_recipe_names: avoid, variation, retry_feedback: None, meal_plan }
     }
 
     pub async fn generate_menu(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64, count: usize) -> Result<Menu, ServiceError> {
+        self.menu_inner(prefs, avoid, variation, count, None).await
+    }
+
+    /// Recipes for one meal slot (single-dish mode).
+    pub async fn generate_menu_for_slot(
+        &self,
+        prefs: &Preferences,
+        slot: Option<MealSlot>,
+        avoid: Vec<String>,
+        variation: u64,
+        count: usize,
+    ) -> Result<Menu, ServiceError> {
+        self.menu_inner(prefs, avoid, variation, count, slot.map(MealPlanContext::single)).await
+    }
+
+    async fn menu_inner(
+        &self,
+        prefs: &Preferences,
+        avoid: Vec<String>,
+        variation: u64,
+        count: usize,
+        plan: Option<MealPlanContext>,
+    ) -> Result<Menu, ServiceError> {
         let count = count.clamp(1, 7);
         let c = self.check(prefs)?;
-        let mut ctx = self.context(&c.prefs, avoid, variation);
+        let mut ctx = self.context(&c.prefs, avoid, variation, plan);
         let drafts = self.generator.generate_menu(&ctx, count).await?;
 
         let mut recipes: Vec<Recipe> = Vec::new();
@@ -142,8 +204,22 @@ impl MenuService {
     }
 
     pub async fn regenerate_recipe(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64) -> Result<Recipe, ServiceError> {
+        self.regen_inner(prefs, avoid, variation, None).await
+    }
+
+    pub async fn regenerate_recipe_for_slot(
+        &self,
+        prefs: &Preferences,
+        slot: Option<MealSlot>,
+        avoid: Vec<String>,
+        variation: u64,
+    ) -> Result<Recipe, ServiceError> {
+        self.regen_inner(prefs, avoid, variation, slot.map(MealPlanContext::single)).await
+    }
+
+    async fn regen_inner(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64, plan: Option<MealPlanContext>) -> Result<Recipe, ServiceError> {
         let c = self.check(prefs)?;
-        let mut ctx = self.context(&c.prefs, avoid, variation);
+        let mut ctx = self.context(&c.prefs, avoid, variation, plan);
         let mut last = String::new();
         for attempt in 0..=self.max_extra_attempts {
             ctx.variation = variation.wrapping_add(attempt as u64 * 104729);
@@ -242,6 +318,7 @@ impl MenuService {
                     pantry_staple: staple,
                     needs_shopping: !user_has && !(staple && p.include_pantry_staples),
                     nutrition_match: record.map(|r| r.name.clone()),
+                    category: record.map(|r| r.category),
                 }
             })
             .collect()
@@ -273,7 +350,7 @@ impl MenuService {
         let Some(line) = recipe.ingredients.iter().find(|i| i.name.eq_ignore_ascii_case(ingredient)) else {
             return Err(ServiceError::NotFound(format!("{ingredient} is not in this recipe")));
         };
-        let ctx = self.context(&c.prefs, Vec::new(), 0);
+        let ctx = self.context(&c.prefs, Vec::new(), 0, None);
         let mut drafts = match self.generator.suggest_substitutions(&ctx, recipe, &line.name).await {
             Ok(d) => d,
             Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. })) => return Err(e.into()),
@@ -378,6 +455,166 @@ impl MenuService {
         updated.match_reasons.retain(|r| !r.starts_with("Swapped "));
         updated.match_reasons.push(format!("Swapped {old_name} for {}.", replacement.name));
         Ok(updated)
+    }
+}
+
+impl MenuService {
+    /// Generate a multi-day plan: one batch of distinct recipes per selected
+    /// slot (slots run concurrently), each sized to that slot's share of the
+    /// daily targets, then assembled into days.
+    pub async fn generate_week(&self, req: &WeekRequest) -> Result<WeekPlan, ServiceError> {
+        let slots = validate_cadence(&req.meal_slots, &req.daily_targets, req.days)?;
+        let days = req.days;
+        let shares = slot_shares(&slots);
+
+        struct SlotJob {
+            slot: MealSlot,
+            share: f64,
+            prefs: Preferences,
+            plan: MealPlanContext,
+        }
+        let jobs: Vec<SlotJob> = shares
+            .iter()
+            .map(|&(slot, share)| {
+                let mut prefs = req.preferences.clone();
+                prefs.targets = slot_targets(&req.daily_targets, share);
+                let plan = MealPlanContext {
+                    slot,
+                    selected_slots: slots.clone(),
+                    daily_targets: Some(req.daily_targets.clone()),
+                    share: Some(share),
+                    all_shares: shares.clone(),
+                    days,
+                };
+                SlotJob { slot, share, prefs, plan }
+            })
+            .collect();
+
+        let results = futures::future::join_all(jobs.iter().enumerate().map(|(i, job)| {
+            self.menu_inner(&job.prefs, req.avoid_recipe_names.clone(), req.variation.wrapping_add(i as u64 * 7_919), days, Some(job.plan.clone()))
+        }))
+        .await;
+
+        let mut warnings = assess_targets(&req.daily_targets).warnings;
+        let mut seen: Vec<String> = Vec::new();
+        let mut per_slot: Vec<(&SlotJob, Vec<Recipe>)> = Vec::new();
+        for (job, result) in jobs.iter().zip(results) {
+            let menu = result.map_err(|e| label_slot(e, job.slot))?;
+            let mut recipes: Vec<Recipe> = Vec::new();
+            for r in menu.recipes {
+                if !seen.iter().any(|n| n.eq_ignore_ascii_case(&r.name)) {
+                    seen.push(r.name.clone());
+                    recipes.push(r);
+                }
+            }
+            // Fill gaps left by cross-slot duplicates or rejected drafts.
+            let mut attempt = 0;
+            while recipes.len() < days && attempt < days {
+                attempt += 1;
+                let variation = req.variation.wrapping_add(1_000 + attempt as u64 * 104_729);
+                match self.regen_inner(&job.prefs, seen.clone(), variation, Some(job.plan.clone())).await {
+                    Ok(r) => {
+                        seen.push(r.name.clone());
+                        recipes.push(r);
+                    }
+                    Err(ServiceError::NoAcceptableRecipe(_)) => break,
+                    Err(ServiceError::Generation(e)) if !recipes.is_empty() => {
+                        tracing::warn!(error = %e, slot = job.slot.label(), "could not top up slot");
+                        break;
+                    }
+                    Err(e) => return Err(label_slot(e, job.slot)),
+                }
+            }
+            if recipes.is_empty() {
+                return Err(ServiceError::NoAcceptableRecipe(format!(
+                    "No {} recipe passed the safety and preference checks.",
+                    job.slot.label().to_lowercase()
+                )));
+            }
+            if recipes.len() < days {
+                warnings.push(format!(
+                    "{}: only {} distinct recipe{} fit these preferences, so some repeat during the week.",
+                    job.slot.label(),
+                    recipes.len(),
+                    if recipes.len() == 1 { "" } else { "s" }
+                ));
+            }
+            per_slot.push((job, recipes));
+        }
+
+        let day_plans = (0..days)
+            .map(|d| DayPlan {
+                index: d,
+                name: DAY_NAMES[d].to_string(),
+                meals: per_slot
+                    .iter()
+                    .map(|(job, recipes)| {
+                        let repeat = d >= recipes.len();
+                        let mut recipe = recipes[d % recipes.len()].clone();
+                        if repeat {
+                            recipe.id = uuid::Uuid::new_v4().to_string();
+                        }
+                        PlannedMeal { slot: job.slot, share: round3(job.share), targets: job.prefs.targets.clone(), recipe, repeat }
+                    })
+                    .collect(),
+            })
+            .collect();
+        warnings.dedup();
+
+        Ok(WeekPlan {
+            id: uuid::Uuid::new_v4().to_string(),
+            days: day_plans,
+            slot_shares: slot_share_table(&req.daily_targets, &slots),
+            meal_slots: slots,
+            daily_targets: req.daily_targets.clone(),
+            source: self.generator.source(),
+            warnings,
+        })
+    }
+
+    /// Regenerate one meal of a day. Its target is what the day still needs
+    /// after the other meals, kept within a band around the slot's share.
+    pub async fn swap_week_meal(&self, req: &WeekSwapRequest) -> Result<PlannedMeal, ServiceError> {
+        let slots = validate_cadence(&req.meal_slots, &req.daily_targets, 1)?;
+        if !slots.contains(&req.slot) {
+            return Err(ServiceError::Invalid(vec![FieldError { field: "slot".into(), message: "must be one of the selected meal slots".into() }]));
+        }
+        let valid = |m: &Macros| {
+            [m.calories, m.protein_g, m.carbs_g, m.fat_g].iter().all(|v| v.is_finite() && *v >= 0.0) && m.calories <= 10_000.0
+        };
+        if req.other_meals.len() >= slots.len() || !req.other_meals.iter().all(valid) {
+            return Err(ServiceError::Invalid(vec![FieldError {
+                field: "other_meals".into(),
+                message: "must list the per-serving macros of the day's other meals".into(),
+            }]));
+        }
+        let shares = slot_shares(&slots);
+        let share = shares.iter().find(|(s, _)| *s == req.slot).map(|(_, v)| *v).unwrap_or(0.0);
+        let nominal = slot_targets(&req.daily_targets, share);
+        let targets = remaining_targets(&req.daily_targets, &nominal, &req.other_meals);
+        let mut prefs = req.preferences.clone();
+        prefs.targets = targets.clone();
+        let plan = MealPlanContext {
+            slot: req.slot,
+            selected_slots: slots.clone(),
+            daily_targets: Some(req.daily_targets.clone()),
+            share: Some(share),
+            all_shares: shares,
+            days: 1,
+        };
+        let recipe = self.regen_inner(&prefs, req.avoid_recipe_names.clone(), req.variation, Some(plan)).await?;
+        Ok(PlannedMeal { slot: req.slot, share: round3(share), targets, recipe, repeat: false })
+    }
+}
+
+fn round3(v: f64) -> f64 {
+    (v * 1000.0).round() / 1000.0
+}
+
+fn label_slot(e: ServiceError, slot: MealSlot) -> ServiceError {
+    match e {
+        ServiceError::NoAcceptableRecipe(m) => ServiceError::NoAcceptableRecipe(format!("{}: {m}", slot.label())),
+        other => other,
     }
 }
 

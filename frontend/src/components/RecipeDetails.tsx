@@ -1,94 +1,96 @@
 "use client";
 
-import { AlertTriangle, ShieldCheck, ShoppingBasket } from "lucide-react";
+import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { formatQuantity, ingredientName } from "@/lib/format";
 import type { Recipe } from "@/lib/types";
-import { ingredientLine } from "@/lib/format";
 
-/** Full recipe body: ingredients, steps, substitutions and the fine print. */
+/** Full recipe body: exact quantities, method, fit notes, substitutions and the fine print. */
 export default function RecipeDetails({ recipe }: { recipe: Recipe }) {
   const { nutrition, safety, target_check } = recipe;
   return (
-    <div className="space-y-5 text-sm" data-testid="recipe-details">
-      {recipe.traditional_name && (
-        <div className="rounded-xl border border-leaf/30 bg-leaf-soft/60 px-3.5 py-2 text-xs font-medium text-leaf-dark">
-          🥘 Authentic culinary inspiration: <strong className="font-semibold text-ink">{recipe.traditional_name}</strong>
+    <div className="space-y-7 text-[14px]" data-testid="recipe-details">
+      <section>
+        <div className="mb-2 flex items-baseline justify-between">
+          <h3 className="display text-[1.35rem]">Ingredients</h3>
+          <span className="num text-[12px] text-stone">
+            for {recipe.servings} serving{recipe.servings > 1 ? "s" : ""}
+          </span>
         </div>
-      )}
-      <div>
-        <h4 className="mb-2 font-display text-base font-semibold">
-          Ingredients <span className="font-sans text-xs font-normal text-ink-soft">for {recipe.servings} serving{recipe.servings > 1 ? "s" : ""}</span>
-        </h4>
-        <ul className="divide-y divide-line/70 rounded-2xl border border-line bg-white/70">
-          {recipe.ingredients.map((i) => (
-            <li key={i.name} className="flex items-center justify-between gap-3 px-3 py-2">
-              <span>{ingredientLine(i)}</span>
-              {i.needs_shopping ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-carrot-soft px-2 py-0.5 text-[11px] font-semibold text-carrot-dark">
-                  <ShoppingBasket className="size-3" /> need
-                </span>
-              ) : i.pantry_staple ? (
-                <span className="shrink-0 text-[11px] text-ink-soft">pantry</span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </div>
+        <table className="w-full text-[13px]">
+          <tbody>
+            {recipe.ingredients.map((i) => (
+              <tr key={i.name} className="border-b border-line last:border-0">
+                <td className="num w-[6.5rem] py-1.5 pr-3 text-right align-top text-ink">{formatQuantity(i.quantity, i.unit)}</td>
+                <td className="py-1.5 align-top">
+                  {ingredientName(i)}
+                  {i.needs_shopping && <span className="ml-2 text-[11px] font-semibold text-terracotta-deep">to buy</span>}
+                  {!i.needs_shopping && i.pantry_staple && <span className="ml-2 text-[11px] text-stone">pantry</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
 
-      <div>
-        <h4 className="mb-2 font-display text-base font-semibold">Method</h4>
-        <ol className="space-y-2">
+      <section>
+        <h3 className="display mb-2 text-[1.35rem]">Method</h3>
+        <ol className="space-y-3">
           {recipe.steps.map((s, idx) => (
             <li key={idx} className="flex gap-3">
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-leaf text-xs font-bold text-white">{idx + 1}</span>
-              <span className="pt-0.5 leading-relaxed">{s}</span>
+              <span className="num w-5 shrink-0 pt-px text-right text-[13px] font-semibold text-terracotta-deep">{idx + 1}</span>
+              <span className="leading-relaxed">{s}</span>
             </li>
           ))}
         </ol>
-      </div>
+      </section>
 
       {recipe.match_reasons.length > 0 && (
-        <div>
-          <h4 className="mb-2 font-display text-base font-semibold">Why it fits</h4>
-          <ul className="list-disc space-y-1 pl-5 text-ink-soft">
+        <section>
+          <h3 className="display mb-2 text-[1.35rem]">Why it fits</h3>
+          <ul className="list-disc space-y-1 pl-5 text-stone marker:text-line-strong">
             {recipe.match_reasons.map((m) => (
               <li key={m}>{m}</li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {recipe.substitutions.length > 0 && (
-        <div>
-          <h4 className="mb-2 font-display text-base font-semibold">Handy swaps</h4>
-          <ul className="space-y-1 text-ink-soft">
+        <section>
+          <h3 className="display mb-2 text-[1.35rem]">Handy swaps</h3>
+          <ul className="space-y-1 text-stone">
             {recipe.substitutions.map((s) => (
               <li key={`${s.ingredient}-${s.alternative}`}>
-                <span className="font-medium text-ink">{s.ingredient}</span> → <span className="font-medium text-ink">{s.alternative}</span>
-                {s.note && <> · {s.note}</>}
+                <span className="font-medium text-ink">{s.ingredient}</span> for <span className="font-medium text-ink">{s.alternative}</span>
+                {s.note && <>: {s.note}</>}
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
-      <div className="space-y-2 rounded-2xl bg-cream-deep/60 p-3 text-xs leading-relaxed text-ink-soft">
+      <section className="space-y-2 border-t border-line pt-4 text-[12px] leading-relaxed text-stone">
         <p>
-          <strong className="text-ink">Nutrition is an estimate</strong> calculated from ingredient quantities and reference tables, not lab analysis.
+          <strong className="font-semibold text-ink">Nutrition is an estimate</strong> calculated from ingredient weights and reference tables, not lab analysis.
           {nutrition.status !== "verified" && <> Status: {nutrition.status}.</>}
         </p>
         {[...target_check.explanations, ...nutrition.notes].map((n) => (
           <p key={n} className="flex gap-1.5">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-carrot" />
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ochre-ink" aria-hidden />
             {n}
           </p>
         ))}
         {safety.notes.map((n) => (
           <p key={n} className="flex gap-1.5">
-            {safety.allergen_status === "uncertain" ? <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-tomato" /> : <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-leaf" />}
+            {safety.allergen_status === "uncertain" ? (
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-brick" aria-hidden />
+            ) : (
+              <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-sage" aria-hidden />
+            )}
             {n}
           </p>
         ))}
-      </div>
+      </section>
     </div>
   );
 }

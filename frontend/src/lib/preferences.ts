@@ -1,4 +1,4 @@
-import type { Preferences } from "./types";
+import type { Cuisine, DietPreference, Preferences } from "./types";
 
 export const DEFAULT_PREFERENCES: Preferences = {
   ingredients: [],
@@ -7,25 +7,39 @@ export const DEFAULT_PREFERENCES: Preferences = {
   targets: { calories: 550, protein_g: 30, carbs_g: null, fat_g: null, priority: "balance" },
   max_cook_minutes: 20,
   cuisine: "surprise",
+  cuisines: [],
   diet: "no_preference",
   allergies: [],
   avoid: [],
   servings: 2,
 };
 
-export const EXAMPLE_SETS: { label: string; emoji: string; ingredients: string[] }[] = [
-  { label: "Paneer night", emoji: "🧀", ingredients: ["paneer", "spinach", "rice", "tomatoes", "yogurt"] },
-  { label: "Pantry rescue", emoji: "🥫", ingredients: ["chickpeas", "red lentils", "onion", "tomatoes", "garlic"] },
-  { label: "Tofu stir-fry", emoji: "🥢", ingredients: ["tofu", "broccoli", "carrot", "rice", "soy sauce", "ginger"] },
-  { label: "Eggs & greens", emoji: "🍳", ingredients: ["eggs", "spinach", "bell pepper", "bread", "feta"] },
+/** Quick-select staples. Names match the backend nutrition dataset so macros verify. */
+export const STAPLE_GROUPS: { id: string; label: string; items: string[] }[] = [
+  { id: "proteins", label: "Proteins", items: ["paneer", "tofu", "eggs", "chicken breast", "chickpeas", "red lentils", "moong dal", "soy chunks", "greek yogurt"] },
+  { id: "grains", label: "Grains", items: ["basmati rice", "rolled oats", "quinoa", "whole wheat bread", "wheat tortilla", "pasta", "brown rice"] },
+  { id: "produce", label: "Produce", items: ["spinach", "tomatoes", "onion", "bell pepper", "broccoli", "carrot", "cucumber", "mushrooms", "banana", "apple"] },
+  { id: "spices", label: "Spices", items: ["cumin seeds", "turmeric", "garam masala", "chili powder", "black pepper", "mustard seeds"] },
 ];
 
-export const GOALS: { value: Preferences["goal"]; label: string; hint: string }[] = [
-  { value: "high_protein", label: "Build muscle", hint: "High protein" },
-  { value: "weight_management", label: "Weight management", hint: "Filling, moderate calories" },
-  { value: "balanced", label: "Balanced", hint: "Everyday eating" },
-  { value: "use_it_up", label: "Use it up", hint: "Before it expires" },
+export const DIETS: { value: DietPreference; label: string }[] = [
+  { value: "vegetarian", label: "Vegetarian" },
+  { value: "high_protein_veg", label: "High-Protein Veg" },
+  { value: "vegan", label: "Vegan" },
+  { value: "eggetarian", label: "Eggetarian" },
+  { value: "no_preference", label: "Non-Veg" },
 ];
+
+export const CUISINES: { value: Cuisine; label: string }[] = [
+  { value: "indian", label: "Indian Home Style" },
+  { value: "mediterranean", label: "Mediterranean" },
+  { value: "asian", label: "Pan-Asian" },
+  { value: "continental", label: "Continental" },
+];
+
+/** "High-Speed" is a time limit rather than a cuisine; it maps to max_cook_minutes. */
+export const HIGH_SPEED_MINUTES = 20;
+export const RELAXED_MINUTES = 40;
 
 /** Split comma/newline separated text into clean, de-duplicated terms. */
 export function parseTerms(text: string): string[] {
@@ -45,6 +59,8 @@ export function addTerms(list: string[], text: string): string[] {
   return next;
 }
 
+const CUISINE_VALUES = ["indian", "asian", "mediterranean", "continental", "surprise"] as const;
+
 const clamp = (v: unknown, lo: number, hi: number, d: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 
@@ -58,17 +74,20 @@ export function hydratePreferences(stored: Partial<Preferences> | null): Prefere
   return {
     ingredients: strings(stored.ingredients),
     include_pantry_staples: typeof stored.include_pantry_staples === "boolean" ? stored.include_pantry_staples : d.include_pantry_staples,
-    goal: oneOf(stored.goal, ["high_protein", "weight_management", "balanced", "use_it_up"] as const, d.goal),
+    goal: oneOf(stored.goal, ["high_protein", "weight_management", "balanced", "use_it_up", "custom"] as const, d.goal),
     targets: {
-      calories: clamp(t.calories, 250, 1000, d.targets.calories),
-      protein_g: clamp(t.protein_g, 10, 70, d.targets.protein_g),
-      carbs_g: t.carbs_g == null ? null : clamp(t.carbs_g, 0, 200, 60),
-      fat_g: t.fat_g == null ? null : clamp(t.fat_g, 0, 100, 20),
+      calories: clamp(t.calories, 100, 3500, d.targets.calories),
+      protein_g: clamp(t.protein_g, 3, 250, d.targets.protein_g),
+      carbs_g: t.carbs_g == null ? null : clamp(t.carbs_g, 0, 500, 60),
+      fat_g: t.fat_g == null ? null : clamp(t.fat_g, 0, 180, 20),
       priority: oneOf(t.priority, ["calories", "protein", "balance"] as const, d.targets.priority),
     },
     max_cook_minutes: ([10, 20, 40] as const).includes(stored.max_cook_minutes as 10) ? (stored.max_cook_minutes as 10 | 20 | 40) : d.max_cook_minutes,
-    cuisine: oneOf(stored.cuisine, ["indian", "asian", "mediterranean", "surprise"] as const, d.cuisine),
-    diet: oneOf(stored.diet, ["vegetarian", "vegan", "no_preference"] as const, d.diet),
+    cuisine: oneOf(stored.cuisine, CUISINE_VALUES, d.cuisine),
+    cuisines: (Array.isArray(stored.cuisines) ? stored.cuisines : [])
+      .filter((c): c is Preferences["cuisine"] => CUISINE_VALUES.includes(c as Preferences["cuisine"]) && c !== "surprise")
+      .filter((c, i, a) => a.indexOf(c) === i),
+    diet: oneOf(stored.diet, ["vegetarian", "high_protein_veg", "eggetarian", "vegan", "no_preference"] as const, d.diet),
     allergies: strings(stored.allergies),
     avoid: strings(stored.avoid),
     servings: clamp(stored.servings, 1, 8, d.servings),

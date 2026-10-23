@@ -150,6 +150,7 @@ dependencies = [
  "async-trait",
  "axum",
  "dotenvy",
+ "futures",
  "http",
  "http-body-util",
  "rig-core",

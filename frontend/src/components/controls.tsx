@@ -1,136 +1,198 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { Minus, Plus, X } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
 
-export function Section({ title, kicker, children, className = "" }: { title: string; kicker?: string; children: ReactNode; className?: string }) {
+export const btnPrimary =
+  "inline-flex items-center justify-center gap-2 rounded-md bg-terracotta-deep px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9a3f1f] disabled:cursor-not-allowed disabled:opacity-45";
+export const btnSecondary =
+  "inline-flex items-center justify-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-45";
+export const btnQuiet =
+  "inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-stone transition-colors hover:bg-line/50 hover:text-ink disabled:opacity-45";
+export const iconBtn =
+  "grid size-8 shrink-0 place-items-center rounded-md text-stone transition-colors hover:bg-line/60 hover:text-ink disabled:opacity-40";
+
+/** A labelled group in the input studio. */
+export function Group({ title, aside, children, id }: { title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className={`rounded-2xl border border-line bg-paper/90 p-4 sm:p-5 shadow-sm ${className}`}>
-      <header className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="font-display text-base sm:text-lg font-semibold tracking-tight">{title}</h2>
-        {kicker && <span className="text-[11px] font-medium uppercase tracking-wider text-ink-soft">{kicker}</span>}
-      </header>
+    <section aria-labelledby={id} className="border-t border-line py-5 first:border-t-0 first:pt-0">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 id={id} className="display text-[1.45rem] text-ink">
+          {title}
+        </h2>
+        {aside}
+      </div>
       {children}
     </section>
   );
 }
 
-export function Segmented<T extends string | number>({
+/** Multi-select toggle pill. */
+export function Pill({
+  pressed,
+  onClick,
+  children,
+  disabled,
+  title,
+  testId,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  disabled?: boolean;
+  title?: string;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      data-testid={testId}
+      className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed ${
+        pressed
+          ? "border-terracotta bg-terracotta-wash text-terracotta-deep"
+          : "border-line-strong bg-surface text-ink hover:border-ink"
+      } ${disabled && pressed ? "opacity-80" : disabled ? "opacity-45" : ""}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Single-choice segmented control. */
+export function Segmented<T extends string>({
   label,
   value,
   options,
   onChange,
   name,
+  size = "md",
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; hint?: string }[];
   onChange: (v: T) => void;
   name: string;
+  size?: "md" | "lg";
 }) {
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-xs sm:text-sm font-semibold">{label}</legend>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-        {options.map((o) => {
-          const active = o.value === value;
-          return (
-            <button
-              key={String(o.value)}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              data-testid={`${name}-${o.value}`}
-              onClick={() => onChange(o.value)}
-              className={`rounded-full border px-3 py-1.5 text-xs sm:text-sm font-medium transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-carrot ${
-                active ? "border-leaf bg-leaf text-white shadow-sm" : "border-line bg-white text-ink hover:border-leaf/60 hover:bg-leaf-soft/50"
-              }`}
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
+    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-line-strong bg-surface p-0.5">
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            data-testid={`${name}-${o.value}`}
+            onClick={() => onChange(o.value)}
+            className={`flex flex-1 flex-col items-center justify-center rounded-[5px] px-2 text-center transition-colors ${
+              size === "lg" ? "py-2" : "py-1.5"
+            } ${active ? "bg-ink text-canvas" : "text-ink hover:bg-canvas"}`}
+          >
+            <span className="text-[13px] font-semibold leading-tight">{o.label}</span>
+            {o.hint && <span className={`mt-0.5 text-[11px] leading-tight ${active ? "text-canvas/70" : "text-stone"}`}>{o.hint}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
-export function RangeField({
+/** Monospace number input with steppers and a slim range track. */
+export function NumberField({
   id,
   label,
   value,
+  unit,
   min,
   max,
   step,
-  unit,
   onChange,
-  disabled,
-  trailing,
+  swatch,
+  note,
 }: {
   id: string;
   label: string;
   value: number;
+  unit: string;
   min: number;
   max: number;
   step: number;
-  unit: string;
   onChange: (v: number) => void;
-  disabled?: boolean;
-  trailing?: ReactNode;
+  swatch?: string;
+  note?: ReactNode;
 }) {
+  const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
   const fill = `${((value - min) / (max - min)) * 100}%`;
   return (
-    <div className={disabled ? "opacity-60" : ""}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-xs sm:text-sm font-semibold">
+    <div>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+          {swatch && <span aria-hidden className="size-2 rounded-full" style={{ background: swatch }} />}
           {label}
         </label>
-        <div className="flex items-center gap-1.5">
-          {trailing}
-          <output htmlFor={id} className="min-w-[4.8rem] rounded-full bg-cream-deep px-2.5 py-0.5 text-right font-display text-sm font-semibold tabular-nums" data-testid={`${id}-value`}>
-            {disabled ? "—" : `${value} ${unit}`}
-          </output>
+        <div className="flex items-center rounded-md border border-line-strong bg-surface">
+          <button type="button" aria-label={`Decrease ${label}`} onClick={() => onChange(clamp(value - step))} disabled={value <= min} className="grid size-8 place-items-center text-stone hover:text-ink disabled:opacity-30">
+            <Minus className="size-3.5" />
+          </button>
+          <input
+            id={id}
+            data-testid={`${id}-input`}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+            }}
+            className="num w-[4.6rem] border-x border-line bg-transparent py-1 text-right text-[15px] font-medium text-ink outline-none focus:bg-canvas"
+          />
+          <span className="num w-9 pl-1.5 text-[12px] text-stone">{unit}</span>
+          <button type="button" aria-label={`Increase ${label}`} onClick={() => onChange(clamp(value + step))} disabled={value >= max} className="grid size-8 place-items-center border-l border-line text-stone hover:text-ink disabled:opacity-30">
+            <Plus className="size-3.5" />
+          </button>
         </div>
       </div>
       <input
-        id={id}
+        aria-label={`${label} slider`}
         type="range"
         min={min}
         max={max}
         step={step}
         value={value}
-        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ ["--fill" as string]: fill }}
-        className="w-full"
-        aria-valuetext={`${value} ${unit}`}
+        className="track mt-3 w-full"
+        tabIndex={-1}
       />
-      <div className="mt-0.5 flex justify-between text-[10px] text-ink-soft">
-        <span>
-          {min} {unit}
-        </span>
-        <span>
-          {max} {unit}
-        </span>
-      </div>
+      {note}
     </div>
   );
 }
 
-export function Stepper({ label, value, min, max, onChange, id }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; id: string }) {
+export function Stepper({ label, value, min, max, onChange, id, suffix }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void; id: string; suffix?: string }) {
   return (
-    <div>
-      <span id={`${id}-label`} className="mb-1.5 block text-xs sm:text-sm font-semibold">
+    <div className="flex items-center justify-between gap-3">
+      <span id={`${id}-label`} className="text-[13px] font-semibold">
         {label}
       </span>
-      <div className="inline-flex items-center gap-1 rounded-full border border-line bg-white p-0.5" role="group" aria-labelledby={`${id}-label`}>
-        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid size-7 sm:size-8 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
+      <div className="inline-flex items-center rounded-md border border-line-strong bg-surface" role="group" aria-labelledby={`${id}-label`}>
+        <button type="button" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)} className="grid size-8 place-items-center text-stone hover:text-ink disabled:opacity-30">
           <Minus className="size-3.5" />
         </button>
-        <span className="w-8 text-center font-display text-base font-semibold tabular-nums" data-testid={`${id}-value`} aria-live="polite">
+        <span className="num w-24 whitespace-nowrap border-x border-line text-center text-[13px]" data-testid={`${id}-value`} aria-live="polite">
           {value}
+          {suffix && <span className="text-stone"> {suffix}</span>}
         </span>
-        <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid size-7 sm:size-8 place-items-center rounded-full hover:bg-cream-deep disabled:opacity-30">
+        <button type="button" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)} className="grid size-8 place-items-center text-stone hover:text-ink disabled:opacity-30">
           <Plus className="size-3.5" />
         </button>
       </div>
@@ -138,15 +200,74 @@ export function Stepper({ label, value, min, max, onChange, id }: { label: strin
   );
 }
 
-export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; id: string }) {
+/** Right-hand slide-over panel with Escape to close and focus on open. */
+export function SlideOver({
+  labelledBy,
+  onClose,
+  children,
+  width = "max-w-[34rem]",
+  testId,
+}: {
+  labelledBy: string;
+  onClose: () => void;
+  children: ReactNode;
+  width?: string;
+  testId?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      prev?.focus?.();
+    };
+  }, [onClose]);
   return (
-    <label htmlFor={id} className="inline-flex cursor-pointer select-none items-center gap-3 text-sm font-medium">
-      <span className="relative inline-flex">
-        <input id={id} type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className="h-6 w-11 rounded-full bg-cream-deep transition peer-checked:bg-leaf peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-carrot" />
-        <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
-      </span>
-      {label}
-    </label>
+    <div className="fixed inset-0 z-50 flex justify-end bg-ink/35 motion-safe:animate-fade" onClick={onClose}>
+      <div
+        ref={ref}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        data-testid={testId}
+        onClick={(e) => e.stopPropagation()}
+        className={`flex h-full w-full ${width} flex-col border-l border-line bg-surface outline-none motion-safe:animate-drawer`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function CloseButton({ onClick, label = "Close" }: { onClick: () => void; label?: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} className={iconBtn}>
+      <X className="size-4" />
+    </button>
+  );
+}
+
+export function Notice({ tone, children, onDismiss }: { tone: "error" | "warn" | "info"; children: ReactNode; onDismiss?: () => void }) {
+  const styles = {
+    error: "border-brick/30 bg-brick-wash text-brick",
+    warn: "border-ochre/40 bg-ochre-wash text-ochre-ink",
+    info: "border-slate/25 bg-slate-wash text-slate",
+  }[tone];
+  return (
+    <div role={tone === "error" ? "alert" : "status"} data-testid={`banner-${tone}`} className={`flex items-start gap-3 rounded-md border px-3.5 py-2.5 text-[13px] leading-relaxed ${styles}`}>
+      <div className="flex-1">{children}</div>
+      {onDismiss && (
+        <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-mr-1 grid size-6 place-items-center rounded hover:bg-white/60">
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
   );
 }

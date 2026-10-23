@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { ingredientLine } from "@/lib/format";
 import type { Preferences, Recipe, SubstituteOption } from "@/lib/types";
-import Goblin from "./Goblin";
 
 type Phase = { kind: "pick" } | { kind: "loading"; ingredient: string } | { kind: "options"; ingredient: string; options: SubstituteOption[] } | { kind: "error"; ingredient: string; message: string };
 
@@ -57,7 +56,7 @@ export default function SwapDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/35 motion-safe:animate-fade sm:items-center sm:p-6" onClick={onClose}>
       <div
         ref={dialogRef}
         tabIndex={-1}
@@ -65,23 +64,23 @@ export default function SwapDialog({
         aria-modal="true"
         aria-labelledby="swap-title"
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] bg-paper p-6 shadow-[var(--shadow-lift)] outline-none motion-safe:animate-rise sm:rounded-[2rem]"
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-lg border border-line bg-surface p-6 outline-none sm:rounded-lg"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-carrot-dark">Swap an ingredient</p>
-            <h2 id="swap-title" className="font-display text-2xl font-semibold leading-tight">
+            <p className="text-[13px] font-medium text-stone">Swap an ingredient</p>
+            <h2 id="swap-title" className="display text-[1.9rem]">
               {recipe.name}
             </h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-cream-deep">
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-md text-stone hover:bg-line/60 hover:text-ink">
             <X className="size-5" />
           </button>
         </div>
 
         {phase.kind === "pick" && (
           <>
-            <p className="mb-3 text-sm text-ink-soft">Which ingredient should the goblin replace?</p>
+            <p className="mb-3 text-sm text-stone">Which ingredient should be replaced?</p>
             <ul className="grid gap-2">
               {recipe.ingredients.map((i) => (
                 <li key={i.name}>
@@ -89,10 +88,10 @@ export default function SwapDialog({
                     type="button"
                     data-testid="swap-pick"
                     onClick={() => load(i.name)}
-                    className="flex w-full items-center justify-between rounded-2xl border border-line bg-white px-4 py-3 text-left text-sm font-medium transition hover:border-carrot hover:bg-carrot-soft/40"
+                    className="flex w-full items-center justify-between rounded-md border border-line bg-surface px-4 py-2.5 text-left text-sm font-medium transition-colors hover:border-terracotta hover:bg-terracotta-wash/50"
                   >
                     {ingredientLine(i)}
-                    <ArrowRight className="size-4 text-ink-soft" />
+                    <ArrowRight className="size-4 text-stone" />
                   </button>
                 </li>
               ))}
@@ -102,21 +101,21 @@ export default function SwapDialog({
 
         {phase.kind === "loading" && (
           <div className="flex flex-col items-center gap-3 py-10" role="status">
-            <Goblin className="size-16 animate-wobble" mood="think" />
-            <p className="font-display font-semibold">Rummaging for {phase.ingredient} substitutes…</p>
+            <div className="skeleton h-3 w-40 rounded-sm" />
+            <p className="display text-[1.3rem]">Finding substitutes for {phase.ingredient}…</p>
           </div>
         )}
 
         {phase.kind === "error" && (
           <div className="space-y-4 py-4">
-            <p className="rounded-2xl bg-tomato-soft p-3 text-sm text-tomato" role="alert">
+            <p className="rounded-md bg-brick-wash p-3 text-sm text-brick" role="alert">
               {phase.message}
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={() => setPhase({ kind: "pick" })} className="rounded-full border border-line px-4 py-2 text-sm font-semibold">
+              <button type="button" onClick={() => setPhase({ kind: "pick" })} className="rounded-md border border-line-strong px-4 py-2 text-sm font-semibold">
                 Back
               </button>
-              <button type="button" onClick={() => load(phase.ingredient)} className="rounded-full bg-ink px-4 py-2 text-sm font-semibold text-cream">
+              <button type="button" onClick={() => load(phase.ingredient)} className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-canvas">
                 Try again
               </button>
             </div>
@@ -125,22 +124,22 @@ export default function SwapDialog({
 
         {phase.kind === "options" && (
           <div>
-            <button type="button" onClick={() => setPhase({ kind: "pick" })} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-ink-soft hover:text-ink">
+            <button type="button" onClick={() => setPhase({ kind: "pick" })} className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-stone hover:text-ink">
               <ArrowLeft className="size-4" /> Pick a different ingredient
             </button>
             <p className="mb-3 text-sm">
               Replacing <strong>{phase.ingredient}</strong>. Nutrition is recalculated when you swap.
             </p>
             {phase.options.length === 0 ? (
-              <p className="rounded-2xl bg-cream-deep p-4 text-sm text-ink-soft">No safe substitutes found that fit your diet and exclusions.</p>
+              <p className="rounded-md bg-canvas p-4 text-sm text-stone">No safe substitutes fit your diet and exclusions.</p>
             ) : (
               <ul className="grid gap-2">
                 {phase.options.map((o) => (
-                  <li key={o.name} className="rounded-2xl border border-line bg-white p-4" data-testid="swap-option">
+                  <li key={o.name} className="rounded-md border border-line bg-surface p-4" data-testid="swap-option">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold">{ingredientLine(o)}</p>
-                        <p className="mt-0.5 text-xs text-ink-soft">{o.reason}</p>
+                        <p className="mt-0.5 text-xs text-stone">{o.reason}</p>
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
                           {o.calories_change_per_serving != null ? (
                             <>
@@ -148,16 +147,16 @@ export default function SwapDialog({
                               <Delta value={o.protein_change_per_serving ?? 0} unit=" g protein" positiveGood />
                             </>
                           ) : (
-                            <span className="rounded-full bg-cream-deep px-2 py-0.5 text-ink-soft">nutrition unverified</span>
+                            <span className="rounded-sm bg-canvas px-2 py-0.5 text-stone">nutrition unverified</span>
                           )}
-                          <span className="text-ink-soft">per serving</span>
+                          <span className="text-stone">per serving</span>
                         </div>
                       </div>
                       <button
                         type="button"
                         disabled={applying !== null}
                         onClick={() => apply(phase.ingredient, o)}
-                        className="shrink-0 rounded-full bg-carrot px-4 py-2 text-sm font-semibold text-white transition hover:bg-carrot-dark disabled:opacity-50"
+                        className="shrink-0 rounded-md bg-terracotta-deep px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#9a3f1f] disabled:opacity-50"
                       >
                         {applying === o.name ? "Swapping…" : "Swap it"}
                       </button>
@@ -167,7 +166,7 @@ export default function SwapDialog({
               </ul>
             )}
             {applyError && (
-              <p className="mt-3 rounded-2xl bg-tomato-soft p-3 text-sm text-tomato" role="alert">
+              <p className="mt-3 rounded-md bg-brick-wash p-3 text-sm text-brick" role="alert">
                 {applyError}
               </p>
             )}
@@ -181,7 +180,7 @@ export default function SwapDialog({
 function Delta({ value, unit, positiveGood = false }: { value: number; unit: string; positiveGood?: boolean }) {
   const good = positiveGood ? value >= 0 : value <= 0;
   return (
-    <span className={`rounded-full px-2 py-0.5 ${value === 0 ? "bg-cream-deep text-ink-soft" : good ? "bg-leaf-soft text-leaf-dark" : "bg-carrot-soft text-carrot-dark"}`}>
+    <span className={`num rounded-sm px-2 py-0.5 ${value === 0 ? "bg-canvas text-stone" : good ? "bg-sage-wash text-sage" : "bg-ochre-wash text-ochre-ink"}`}>
       {value > 0 ? "+" : ""}
       {Math.round(value * 10) / 10}
       {unit}

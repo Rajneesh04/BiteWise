@@ -12,9 +12,9 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::{DraftIngredient, GenerationError};
-use crate::nutrition::Unit;
-use crate::recipes::model::{GenerationSource, Menu, Preferences, Recipe, SubstituteOption};
-use crate::recipes::{MenuService, ServiceError};
+use crate::nutrition::{Macros, Unit};
+use crate::recipes::model::{GenerationSource, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, SubstituteOption, WeekPlan};
+use crate::recipes::{MenuService, ServiceError, WeekRequest, WeekSwapRequest};
 use crate::validation::FieldError;
 
 #[derive(Clone)]
@@ -29,6 +29,8 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .route("/api/health", get(health))
         .route("/api/menu", post(create_menu))
+        .route("/api/week", post(create_week))
+        .route("/api/week/meals/swap", post(swap_week_meal))
         .route("/api/recipes/{id}/regenerate", post(regenerate))
         .route("/api/recipes/{id}/substitutions", post(substitutions))
         .route("/api/recipes/{id}/swap", post(swap))
@@ -48,6 +50,9 @@ pub struct MenuRequest {
     pub variation: u64,
     #[serde(default)]
     pub count: Option<usize>,
+    /// Which meal these recipes are for (single-dish mode).
+    #[serde(default)]
+    pub meal_slot: Option<MealSlot>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -55,6 +60,43 @@ pub struct RegenerateRequest {
     #[serde(default)]
     pub preferences: Preferences,
     /// Names of the recipes being kept plus the one being replaced.
+    #[serde(default)]
+    pub avoid_recipe_names: Vec<String>,
+    #[serde(default)]
+    pub variation: u64,
+    #[serde(default)]
+    pub meal_slot: Option<MealSlot>,
+}
+
+fn seven() -> usize {
+    7
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WeekBody {
+    #[serde(default)]
+    pub preferences: Preferences,
+    pub daily_targets: NutritionTargets,
+    /// The meals eaten each day, e.g. `["lunch", "snack", "dinner"]`. At least two.
+    pub meal_slots: Vec<MealSlot>,
+    #[serde(default = "seven")]
+    pub days: usize,
+    #[serde(default)]
+    pub variation: u64,
+    #[serde(default)]
+    pub avoid_recipe_names: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WeekSwapBody {
+    #[serde(default)]
+    pub preferences: Preferences,
+    pub daily_targets: NutritionTargets,
+    pub meal_slots: Vec<MealSlot>,
+    pub slot: MealSlot,
+    /// Per-serving macros of the other meals that day.
+    #[serde(default)]
+    pub other_meals: Vec<Macros>,
     #[serde(default)]
     pub avoid_recipe_names: Vec<String>,
     #[serde(default)]
@@ -209,8 +251,43 @@ async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
 async fn create_menu(State(s): State<AppState>, body: Result<Json<MenuRequest>, JsonRejection>) -> ApiResult<Menu> {
     let Json(req) = body?;
     let count = req.count.unwrap_or(3);
-    let menu = s.service.generate_menu(&req.preferences, req.avoid_recipe_names, req.variation, count).await?;
+    let menu = s.service.generate_menu_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation, count).await?;
     Ok(Json(menu))
+}
+
+async fn create_week(State(s): State<AppState>, body: Result<Json<WeekBody>, JsonRejection>) -> ApiResult<WeekPlan> {
+    let Json(b) = body?;
+    tracing::info!(slots = ?b.meal_slots, days = b.days, "generate week plan");
+    let plan = s
+        .service
+        .generate_week(&WeekRequest {
+            preferences: b.preferences,
+            daily_targets: b.daily_targets,
+            meal_slots: b.meal_slots,
+            days: b.days,
+            variation: b.variation,
+            avoid_recipe_names: b.avoid_recipe_names,
+        })
+        .await?;
+    Ok(Json(plan))
+}
+
+async fn swap_week_meal(State(s): State<AppState>, body: Result<Json<WeekSwapBody>, JsonRejection>) -> ApiResult<PlannedMeal> {
+    let Json(b) = body?;
+    tracing::info!(slot = ?b.slot, "swap week meal");
+    let meal = s
+        .service
+        .swap_week_meal(&WeekSwapRequest {
+            preferences: b.preferences,
+            daily_targets: b.daily_targets,
+            meal_slots: b.meal_slots,
+            slot: b.slot,
+            other_meals: b.other_meals,
+            avoid_recipe_names: b.avoid_recipe_names,
+            variation: b.variation,
+        })
+        .await?;
+    Ok(Json(meal))
 }
 
 async fn regenerate(
@@ -220,7 +297,7 @@ async fn regenerate(
 ) -> ApiResult<Recipe> {
     let Json(req) = body?;
     tracing::info!(replacing = %id, "regenerate recipe");
-    let recipe = s.service.regenerate_recipe(&req.preferences, req.avoid_recipe_names, req.variation).await?;
+    let recipe = s.service.regenerate_recipe_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation).await?;
     Ok(Json(recipe))
 }
 

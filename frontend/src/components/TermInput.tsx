@@ -11,7 +11,7 @@ export default function TermInput({
   values,
   onChange,
   placeholder,
-  tone = "leaf",
+  tone = "pantry",
   hint,
 }: {
   id: string;
@@ -19,7 +19,7 @@ export default function TermInput({
   values: string[];
   onChange: (v: string[]) => void;
   placeholder: string;
-  tone?: "leaf" | "tomato";
+  tone?: "pantry" | "exclude";
   hint?: string;
 }) {
   const [draft, setDraft] = useState("");
@@ -40,11 +40,11 @@ export default function TermInput({
     setEditing(null);
   };
 
-  const chip = tone === "leaf" ? "bg-leaf-soft text-leaf-dark border-leaf/25" : "bg-tomato-soft text-tomato border-tomato/25";
+  const chip = tone === "pantry" ? "bg-sage-wash text-sage border-sage/25" : "bg-brick-wash text-brick border-brick/25";
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs sm:text-sm font-semibold">
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold">
         {label}
       </label>
       <div className="flex gap-2">
@@ -69,14 +69,14 @@ export default function TermInput({
           }}
           onBlur={commit}
           placeholder={placeholder}
-          className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3.5 py-2 text-sm outline-none transition placeholder:text-ink-soft/60 focus:border-leaf focus:ring-3 focus:ring-leaf/15"
+          className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-stone/70 focus:border-ink"
           autoComplete="off"
         />
-        <button type="button" onClick={commit} aria-label={`Add to ${label}`} className="grid size-9 sm:size-10 shrink-0 place-items-center rounded-xl bg-ink text-cream transition hover:bg-leaf-dark">
+        <button type="button" onClick={commit} aria-label={`Add to ${label}`} className="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-canvas transition-colors hover:bg-terracotta-deep">
           <Plus className="size-4" />
         </button>
       </div>
-      {hint && <p className="mt-1 text-[11px] text-ink-soft">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[12px] text-stone">{hint}</p>}
       {values.length > 0 && (
         <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={`${label} list`}>
           {values.map((v, i) => (

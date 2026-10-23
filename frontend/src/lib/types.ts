@@ -1,10 +1,25 @@
 // Mirrors the Rust API schema (backend/src/recipes/model.rs).
 
 export type Unit = "g" | "kg" | "ml" | "l" | "tsp" | "tbsp" | "cup" | "piece" | "pinch";
-export type HealthGoal = "high_protein" | "weight_management" | "balanced" | "use_it_up";
+export type HealthGoal = "high_protein" | "weight_management" | "balanced" | "use_it_up" | "custom";
 export type TargetPriority = "calories" | "protein" | "balance";
-export type Cuisine = "indian" | "asian" | "mediterranean" | "surprise";
-export type DietPreference = "vegetarian" | "vegan" | "no_preference";
+export type Cuisine = "indian" | "asian" | "mediterranean" | "continental" | "surprise";
+export type DietPreference = "vegetarian" | "high_protein_veg" | "eggetarian" | "vegan" | "no_preference";
+export type MealSlot = "breakfast" | "lunch" | "snack" | "dinner";
+export type IngredientCategory =
+  | "grain"
+  | "legume"
+  | "protein"
+  | "dairy"
+  | "fat"
+  | "vegetable"
+  | "aromatic"
+  | "fruit"
+  | "herb"
+  | "nut"
+  | "seed"
+  | "condiment"
+  | "spice";
 
 export interface NutritionTargets {
   calories: number;
@@ -21,6 +36,8 @@ export interface Preferences {
   targets: NutritionTargets;
   max_cook_minutes: 10 | 20 | 40;
   cuisine: Cuisine;
+  /** Several cuisine styles; takes precedence over `cuisine` when non-empty. */
+  cuisines: Cuisine[];
   diet: DietPreference;
   allergies: string[];
   avoid: string[];
@@ -53,6 +70,7 @@ export interface RecipeIngredient {
   pantry_staple: boolean;
   needs_shopping: boolean;
   nutrition_match: string | null;
+  category?: IngredientCategory | null;
 }
 
 export interface SubstitutionHint {
@@ -141,4 +159,42 @@ export interface FieldError {
 export interface SavedRecipe {
   recipe: Recipe;
   savedAt: string;
+}
+
+/** Daily per-person macro targets used by the weekly planner. All four are set. */
+export interface DailyTargets {
+  calories: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+}
+
+export interface SlotShare {
+  slot: MealSlot;
+  share: number;
+  targets: NutritionTargets;
+}
+
+export interface PlannedMeal {
+  slot: MealSlot;
+  share: number;
+  targets: NutritionTargets;
+  recipe: Recipe;
+  repeat: boolean;
+}
+
+export interface DayPlan {
+  index: number;
+  name: string;
+  meals: PlannedMeal[];
+}
+
+export interface WeekPlan {
+  id: string;
+  days: DayPlan[];
+  meal_slots: MealSlot[];
+  slot_shares: SlotShare[];
+  daily_targets: NutritionTargets;
+  source: GenerationSource;
+  warnings: string[];
 }
