@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 // Runs against the Rust backend in demo mode (see playwright.config.ts).
@@ -162,7 +163,7 @@ test("saved recipes persist across a reload", async ({ page }) => {
 });
 
 test("shows a clear error when generation fails", async ({ page }) => {
-  await page.route("**/api/week", (route) => route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "provider_error", message: "The model provider had a problem. Please try again." } }) }));
+  await page.route("**/api/week/stream", (route) => route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "provider_error", message: "The model provider had a problem. Please try again." } }) }));
   await addIngredients(page);
   await page.getByTestId("generate").click();
   await expect(page.getByTestId("banner-error")).toContainText("model provider had a problem");
@@ -172,4 +173,107 @@ test("layout has no horizontal page overflow", async ({ page }) => {
   await planWeek(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+});
+
+// ---------- launch readiness ----------
+
+test("shows streamed progress and can cancel a week", async ({ page }) => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/week/stream", async (route) => {
+    await held;
+    await route.abort().catch(() => {});
+  });
+  await addIngredients(page);
+  await page.getByTestId("generate").click();
+  await expect(page.getByTestId("loading")).toBeVisible();
+  await page.getByTestId("cancel-generation").click();
+  await expect(page.getByTestId("loading")).toBeHidden();
+  await expect(page.getByText("Stopped. Your inputs are still here.")).toBeVisible();
+  await expect(page.getByTestId("empty-week")).toBeVisible();
+  release();
+});
+
+test("reports an error event from the week stream", async ({ page }) => {
+  const body = [
+    JSON.stringify({ type: "progress", stage: "planning", attempt: 1 }),
+    JSON.stringify({ type: "error", status: 504, error: { code: "week_timeout", message: "Your week took too long to cook. Try again, or pick fewer meal slots." } }),
+  ].join("\n");
+  await page.route("**/api/week/stream", (route) => route.fulfill({ status: 200, contentType: "application/x-ndjson", body }));
+  await addIngredients(page);
+  await page.getByTestId("generate").click();
+  await expect(page.getByTestId("banner-error")).toContainText("took too long to cook");
+});
+
+test("exports a plan and imports it into a fresh browser", async ({ page }, testInfo) => {
+  await planWeek(page);
+  const first = await cell(page, 0, "lunch").getByTestId("meal-title").textContent();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-plan").click()]);
+  expect(download.suggestedFilename()).toMatch(/^bitewise-week-\d{4}-\d{2}-\d{2}\.json$/);
+  const file = testInfo.outputPath("plan.json");
+  await download.saveAs(file);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByTestId("empty-week")).toBeVisible();
+  await page.getByTestId("import-plan-input").setInputFiles(file);
+  await expect(page.getByTestId("meal-cell")).toHaveCount(21);
+  await expect(cell(page, 0, "lunch").getByTestId("meal-title")).toHaveText(first ?? "");
+
+  await page.getByTestId("import-plan-input").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await expect(page.getByTestId("banner-error")).toContainText("isn't a BiteWise plan");
+});
+
+test("dialogs trap focus and Escape closes only the top one", async ({ page }) => {
+  await planWeek(page);
+  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  const drawer = page.getByTestId("meal-drawer");
+  await expect(drawer).toBeVisible();
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.press("Tab");
+    expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  }
+  await drawer.getByTestId("drawer-swap-ingredient").click();
+  const dialog = page.locator('[aria-labelledby="swap-title"]');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+});
+
+test("legal pages, robots and the API allowlist", async ({ page, request }) => {
+  for (const [path, heading] of [
+    ["/terms", "Terms of use"],
+    ["/privacy", "Privacy"],
+    ["/disclaimer", "Health disclaimer"],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  }
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+
+  const robots = await request.get("/robots.txt");
+  expect(await robots.text()).toContain("Disallow: /api/");
+  expect((await request.post("/api/metrics")).status()).toBe(404);
+  expect((await request.get("/api/week")).status()).toBe(404);
+  const cfg = await request.get("/api/client-config");
+  expect(await cfg.json()).toEqual({ turnstileSiteKey: null });
+});
+
+test("no serious accessibility violations", async ({ page }) => {
+  const scan = async () => {
+    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`);
+  };
+  expect(await scan()).toEqual([]);
+  await planWeek(page);
+  expect(await scan()).toEqual([]);
+  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await expect(page.getByTestId("meal-drawer")).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.goto("/privacy");
+  expect(await scan()).toEqual([]);
 });

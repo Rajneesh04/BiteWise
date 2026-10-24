@@ -134,11 +134,18 @@ pub struct LlmRecipeGenerator<B: CompletionBackend> {
     max_attempts: u32,
     prompts: Arc<PromptSet>,
     meter: Option<Arc<UsageMeter>>,
+    limiter: Option<Arc<tokio::sync::Semaphore>>,
 }
 
 impl<B: CompletionBackend> LlmRecipeGenerator<B> {
     pub fn new(backend: B, timeout: Duration, max_attempts: u32) -> Self {
-        Self { backend, timeout, max_attempts: max_attempts.max(1), prompts: Arc::new(PromptSet::default()), meter: None }
+        Self { backend, timeout, max_attempts: max_attempts.max(1), prompts: Arc::new(PromptSet::default()), meter: None, limiter: None }
+    }
+
+    /// Cap concurrent provider calls across all requests at `max` (0 = no cap).
+    pub fn with_max_inflight(mut self, max: usize) -> Self {
+        self.limiter = (max > 0).then(|| Arc::new(tokio::sync::Semaphore::new(max)));
+        self
     }
 
     pub fn with_prompts(mut self, prompts: PromptSet) -> Self {
@@ -172,10 +179,16 @@ impl<B: CompletionBackend> LlmRecipeGenerator<B> {
         let mut last = GenerationError::Provider("no attempt made".into());
         for attempt in 1..=self.max_attempts {
             let call = LlmCall { preamble: self.prompts.system.clone(), prompt: build_prompt(&ctx), schema: schema.clone() };
+            // Wait for a provider slot first; the per-call timeout starts once the call is sent.
+            let _permit = match &self.limiter {
+                Some(l) => Some(l.acquire().await.map_err(|_| GenerationError::Provider("shutting down".into()))?),
+                None => None,
+            };
             let response = match tokio::time::timeout(self.timeout, self.backend.complete(call)).await {
                 Err(_) => Err(GenerationError::Timeout),
                 Ok(r) => r,
             };
+            drop(_permit);
             if let Some(m) = &self.meter {
                 m.record_call(response.is_ok());
             }

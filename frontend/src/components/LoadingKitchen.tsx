@@ -1,6 +1,9 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { WeekProgress } from "@/lib/types";
+import { btnQuiet } from "./controls";
 
 const WEEK_MESSAGES = [
   "Splitting your daily macros across each meal",
@@ -12,20 +15,69 @@ const WEEK_MESSAGES = [
 ];
 const SINGLE_MESSAGES = ["Reading your pantry", "Sizing the portions", "Checking exclusions", "Calculating nutrition"];
 
-/** Skeleton shaped like the result, with a quiet progress line and elapsed time. */
-export default function LoadingKitchen({ mode, rows }: { mode: "week" | "single"; rows: number }) {
+/** The headline and optional fraction for a progress event. */
+export function progressLabel(p: WeekProgress): { text: string; done?: number; total?: number } {
+  switch (p.stage) {
+    case "planning":
+      return { text: p.attempt > 1 ? "Rebalancing proteins across the week" : "Choosing seven days of dishes" };
+    case "writing":
+      return { text: "Writing the recipes", done: p.done, total: p.total };
+    case "checking":
+      return { text: "Checking variety across the week" };
+    case "fixing":
+      return { text: "Swapping out repeats", done: p.done, total: p.total };
+  }
+}
+
+/** Skeleton shaped like the result, with live progress (when streamed), elapsed time and Cancel. */
+export default function LoadingKitchen({
+  mode,
+  rows,
+  progress,
+  onCancel,
+}: {
+  mode: "week" | "single";
+  rows: number;
+  progress?: WeekProgress | null;
+  onCancel?: () => void;
+}) {
   const messages = mode === "week" ? WEEK_MESSAGES : SINGLE_MESSAGES;
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setSecs((n) => n + 1), 1000);
     return () => clearInterval(t);
   }, []);
-  const msg = messages[Math.floor(secs / 3) % messages.length];
+  const label = progress ? progressLabel(progress) : { text: messages[Math.floor(secs / 3) % messages.length] };
+  const pct = label.total ? Math.round(((label.done ?? 0) / label.total) * 100) : null;
+
   return (
     <div role="status" aria-live="polite" data-testid="loading">
-      <div className="mb-6 flex items-baseline justify-between gap-4 border-b border-line pb-3">
-        <p className="display text-[1.6rem]">{msg}…</p>
-        <p className="num text-[12px] text-stone">{secs}s</p>
+      <div className="mb-6 border-b border-line pb-3">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="display text-[1.6rem]" data-testid="loading-message">
+            {label.text}
+            {label.total ? (
+              <span className="num ml-2 align-middle text-[13px] text-stone">
+                {label.done} of {label.total}
+              </span>
+            ) : (
+              "…"
+            )}
+          </p>
+          <div className="flex items-center gap-3">
+            <p className="num text-[12px] text-stone">{secs}s</p>
+            {onCancel && (
+              <button type="button" onClick={onCancel} className={btnQuiet} data-testid="cancel-generation">
+                <X className="size-4" /> Cancel
+              </button>
+            )}
+          </div>
+        </div>
+        {pct != null && (
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Recipes written" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <div className="h-full bg-terracotta transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          </div>
+        )}
       </div>
       {mode === "week" ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2" aria-hidden>
@@ -52,8 +104,8 @@ export default function LoadingKitchen({ mode, rows }: { mode: "week" | "single"
           ))}
         </div>
       )}
-      {mode === "week" && secs > 20 && (
-        <p className="mt-4 text-[12px] text-stone">A live week picks every dish first, then writes the recipes in small batches in parallel.</p>
+      {mode === "week" && secs > 25 && (
+        <p className="mt-4 text-[12px] text-stone">A full week is around twenty recipes, written in parallel. You can cancel at any time.</p>
       )}
     </div>
   );

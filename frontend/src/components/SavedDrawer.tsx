@@ -17,7 +17,7 @@ export default function SavedDrawer({ saved, onClose, onRemove }: { saved: Saved
         </h2>
         <CloseButton onClick={onClose} label="Close saved recipes" />
       </header>
-      <div className="flex-1 overflow-y-auto scroll-quiet p-5">
+      <div className="flex-1 overflow-y-auto scroll-quiet p-5" tabIndex={0} role="region" aria-label="Saved recipes list">
         {saved.length === 0 ? (
           <div className="py-16 text-center">
             <p className="display text-[1.6rem]">Nothing saved yet</p>

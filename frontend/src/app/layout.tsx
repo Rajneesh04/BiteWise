@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const serif = Instrument_Serif({
@@ -21,9 +22,12 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BiteWise — Weekly Menu Architect",
-  description:
-    "Plan seven days of meals from the ingredients you have, sized to your daily calories, protein, carbs and fat, with a grocery checklist and printable A4 plan.",
+  ...(SITE_URL ? { metadataBase: new URL(SITE_URL), alternates: { canonical: "/" } } : {}),
+  title: { default: "BiteWise — Weekly Menu Architect", template: "%s · BiteWise" },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: { type: "website", siteName: SITE_NAME, title: "BiteWise — Weekly Menu Architect", description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: "BiteWise — Weekly Menu Architect", description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {

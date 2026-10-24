@@ -14,7 +14,7 @@ docker-compose.yml
 render.yaml
 ```
 
-The browser only talks to the Next.js origin. `/api/*` is proxied to the Rust backend (see `frontend/next.config.ts`), so provider credentials never reach the browser.
+The browser only talks to the Next.js origin. `/api/*` is handled by a route handler (`frontend/src/app/api/[...path]/route.ts`) that forwards an allowlist of routes to the Rust backend, adding a shared secret and the visitor's IP. Provider credentials and the backend address never reach the browser.
 
 ---
 
@@ -37,25 +37,30 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The header pill shows **Live · <model>** or **Demo mode**. It shows **Backend offline** if the API isn't reachable.
+Open http://localhost:3000. The header shows **Kitchen open** (live model), **Demo mode**, or **Offline** if the API isn't reachable.
 
 Production frontend build: `npm run build && npm run start`.
 
 ### Docker / Production Run
 
 ```bash
-docker compose up -d
+export BITEWISE_INTERNAL_KEY=$(openssl rand -hex 32)   # shared by both containers
+docker compose up -d --build
 ```
+
+Only the frontend port (3000) is published; the backend is reachable only from the frontend container.
 
 ---
 
 ## How a week is planned
 
 1. **Cadence.** Each slot has a weight: breakfast 25, lunch 35, snack 15, dinner 30. Shares are the weights normalized over the selected slots only, so Lunch + Snack + Dinner is 43.75% / 18.75% / 37.5%. The same share applies to calories, protein, carbs and fat. The weights live in `backend/src/recipes/model.rs` (`MealSlot::weight`) and are mirrored in `frontend/src/lib/mealPlan.ts`.
-2. **Generation.** `POST /api/week` makes one short planning call that returns only dish names for every slot and day, all distinct. Recipes for those names are then written 3 per call (`WEEK_CHUNK`), up to 8 calls at once (`WEEK_PARALLEL`). Every call passes `selected_meal_slots`, `slot_shares`, `daily_targets_per_person` and `this_slot_targets_per_serving`, and states that daily targets are divided proportionally across only those slots (`backend/src/ai/prompts.rs`). If the plan is invalid, generation falls back to one batch per slot. The demo generator always uses the batch path.
+2. **Generation.** `POST /api/week/stream` (or the non-streaming `POST /api/week`) makes one short planning call that returns dish names and each dish's main protein for every slot and day. Recipes for those names are then written 3 per call (`WEEK_CHUNK`), up to 8 calls at once (`WEEK_PARALLEL`). Every call passes `selected_meal_slots`, `slot_shares`, `daily_targets_per_person` and `this_slot_targets_per_serving`, and states that daily targets are divided proportionally across only those slots. If planning fails, generation falls back to one batch per slot. The demo generator always uses the batch path.
 3. **Checks.** Every recipe goes through the existing pipeline: allergen/diet rejection, serving normalization, nutrition from the dataset, and target status against its slot target. Only rejected dishes are regenerated, in parallel. If too few distinct recipes fit (for example vegan + 10 minutes), recipes repeat, flagged `repeat: true`, with a warning.
 4. **Real dishes.** The model must return established dishes under their standard names (e.g. "Paneer Bhurji", "Dal Tadka") cooked the standard way. Names longer than 6 words, or containing `:` or `!`, are rejected as invented titles and retried with feedback (`check_dish_name` in `backend/src/ai/schema.rs`).
-5. **Swap one dish.** `POST /api/week/meals/swap` regenerates one slot of one day. Its target is the daily target minus the other meals' actual macros, clamped to 70–130% of the slot's nominal share, so the day stays near target without one meal absorbing an extreme gap.
+5. **Variety.** A main protein (paneer, chana, chicken, …) appears at most once per day and at most `ceil(meals / 6)` times a week (minimum 2). The planner is told the rules; if its plan breaks them, it is asked again with the specific violations, up to 3 times (`PLAN_ATTEMPTS`). After the recipes are written, each dish's main protein is recomputed from its ingredient weights (the ingredient with the most protein per serving, at least 6 g, from the protein, legume, dairy, nut or seed groups), and violating dishes are rewritten with those proteins excluded, up to 2 rounds (`VARIETY_ROUNDS`). Code: `backend/src/recipes/variety.rs`.
+6. **Swap one dish.** `POST /api/week/meals/swap` regenerates one slot of one day. Its target is the daily target minus the other meals' actual macros, clamped to 70–130% of the slot's nominal share. The day's other recipes are sent along, and their main proteins are excluded from the replacement.
+7. **Progress and cancellation.** The stream sends `progress` events (`planning`, `writing` with done/total, `checking`, `fixing`), a `ping` every 10 s, then one `result` or `error` event. Closing the connection stops generation and cancels in-flight model calls. The whole week has a server deadline (`BITEWISE_WEEK_DEADLINE_SECS`).
 
 Diets: Vegetarian and High-Protein Veg exclude meat, fish and eggs. Eggetarian is vegetarian plus eggs. Vegan excludes all animal products. Non-Veg allows everything. Egg exclusion is enforced as an internal exclusion term, so prompts, checks and demo templates all apply it.
 
@@ -65,29 +70,78 @@ Goal presets (Hypertrophy 2,600 kcal / 180 P / 290 C / 78 F, Fat Loss 1,700 / 15
 
 **Download A4 PDF** builds a vector PDF in the browser with `@react-pdf/renderer` (loaded on first use). Page 1 is A4 landscape: daily targets, cadence, the 7-day matrix with key ingredient weights per dish, and daily totals. Page 2 is A4 portrait: the grocery checklist grouped by category, with checkboxes, plus batch-prep tips derived from the list. Fonts are embedded from `frontend/public/fonts` (SIL Open Font License; licenses alongside).
 
-The `/api/*` rewrite is proxied by Next.js with a 30 s default timeout; `next.config.ts` raises `experimental.proxyTimeout` to 5 minutes because a live week is several model calls.
+### Plan files
+
+**Export** saves the current week (plan, inputs, settings) as `bitewise-week-YYYY-MM-DD.json`; **Import** loads one, for moving a plan to another browser or device. Files are validated before use (`frontend/src/lib/planFile.ts`).
+
+---
+
+## Iterating on the prompt
+
+Prompts are versioned files in `backend/prompts/<version>/` (`system.md`, `planner.md`) and compiled into the binary. `v3` (default) adds the variety rules; `v2` is the previous prompt, kept as a baseline. Select with `BITEWISE_PROMPT_VERSION`; to edit without recompiling, point `BITEWISE_PROMPTS_DIR` at a directory containing `<version>/system.md` and `<version>/planner.md`.
+
+The eval runner generates weeks for 12 scenarios (`backend/eval/scenarios.json`: paneer-heavy vegetarian, vegan, dairy allergy, strict pantry, 20-minute meals, …) and scores them:
+
+```bash
+cd backend
+cargo run --release --bin eval -- list                                  # previous runs
+cargo run --release --bin eval -- run --judge                            # live model + LLM judge
+cargo run --release --bin eval -- run --prompt v2 --no-variety-check     # baseline: old prompt, no server checks
+cargo run --release --bin eval -- run --only paneer-heavy-veg --repeat 3
+cargo run --release --bin eval -- compare eval/runs/<a> eval/runs/<b>    # side by side, shared scenarios only
+cargo run --release --bin eval -- run --demo                             # no API calls (smoke test)
+```
+
+Each run writes `eval/runs/<timestamp>-<prompt>/` with `results.jsonl` (one record per week: stats, metrics, every dish), `plans/*.json` and `scorecard.md`. Metrics: protein repeats per day and per week, variety violations, distinct proteins, daily kcal and protein error, meals on target, pantry use, items to buy, unverified ingredients, non-standard dish names, latency, model calls and exact provider-reported tokens. `--judge` adds a second model's 1–5 scores for real dishes, coherence, variety and practicality, with listed issues. The scorecard also lists ingredients without nutrition data, which is the to-do list for `backend/data/ingredients.json`.
+
+Workflow: copy `prompts/v3` to `prompts/v4`, edit, run `eval run --prompt v4 --judge` and `compare` against the last v3 run, then switch the default in `backend/src/ai/prompt_set.rs` once v4 wins.
 
 ---
 
 ## Configuration
 
-The backend loads `backend/.env`, then `../.env`. Real environment variables take precedence over both files.
+The backend loads `backend/.env`, then `../.env`. Real environment variables take precedence over both files. The frontend reads its variables at request time unless marked *build*.
+
+**Backend**
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `BITEWISE_MODE` | `auto` | `auto`: live if credential exists, else demo. `live`: fail at startup without it. `demo`: deterministic sample recipes. |
+| `BITEWISE_MODE` | `auto` | `auto`: live if credential exists, else demo. `live`: fail at startup without it (use in production). `demo`: deterministic sample recipes. |
 | `BITEWISE_MODEL` | `anthropic:claude-haiku-5-5` | Provider and model in Rig's `vendor[/format]:model` syntax |
-| `ANTHROPIC_API_KEY` | — | Credential for `anthropic:*` |
-| `OPENAI_API_KEY` | — | Credential for `openai:*` (`GEMINI_API_KEY`, … for other vendors) |
+| `ANTHROPIC_API_KEY` | — | Credential for `anthropic:*` (`OPENAI_API_KEY`, `GEMINI_API_KEY`, … for other vendors) |
 | `OPENAI_BASE_URL` | — | Optional OpenAI-compatible endpoint |
-| `BITEWISE_LLM_TIMEOUT_SECS` | `90` | Per-attempt timeout |
-| `BITEWISE_LLM_MAX_ATTEMPTS` | `2` | Attempts per request (retries on invalid output and 5xx errors) |
-| `BITEWISE_BIND` | `0.0.0.0:8080` (or `PORT`) | Listen address |
-| `BITEWISE_CORS_ORIGIN` | `*` | Allowed origin for direct browser calls |
+| `BITEWISE_PROMPT_VERSION` | `v3` | Prompt files to use |
+| `BITEWISE_PROMPTS_DIR` | — | Load prompts from disk instead of the compiled-in copies |
+| `BITEWISE_LLM_TIMEOUT_SECS` | `90` | Per-call timeout |
+| `BITEWISE_LLM_MAX_ATTEMPTS` | `2` | Attempts per call (retries on invalid output and transient errors) |
+| `BITEWISE_MAX_INFLIGHT_LLM` | `16` | Concurrent provider calls across all users (0 = no cap); extra calls queue |
+| `BITEWISE_INTERNAL_KEY` | — | Shared secret (16+ characters). When set, `/api/*` and `/metrics` require it in `x-bitewise-key`, and the proxy's `x-bitewise-client-ip` is trusted for rate limits. **Required in production.** |
+| `BITEWISE_RATE_WEEK_PER_HOUR` | `10` | Weeks per visitor per hour (0 = unlimited) |
+| `BITEWISE_RATE_AI_PER_HOUR` | `60` | Swaps, dish ideas and substitutions per visitor per hour |
+| `BITEWISE_RATE_CHEAP_PER_HOUR` | `300` | Other API calls per visitor per hour |
+| `BITEWISE_DAILY_TOKEN_BUDGET` | `0` | Provider tokens per UTC day before model routes return `503 daily_limit` (0 = unlimited) |
+| `BITEWISE_WEEK_DEADLINE_SECS` | `150` | Whole-week deadline (`504 week_timeout`) |
+| `BITEWISE_BODY_LIMIT_KB` | `512` | Maximum request body |
+| `BITEWISE_BIND` | `0.0.0.0:$PORT`, else `127.0.0.1:8080` | Listen address |
+| `BITEWISE_CORS_ORIGIN` | unset (no CORS) | Only needed if browsers call the backend directly: `*` or a comma-separated origin list |
+| `BITEWISE_LOG_FORMAT` | `text` | `json` for one JSON object per log line |
 | `RUST_LOG` | `bitewise_backend=info,tower_http=info` | Tracing filter |
-| `BITEWISE_BACKEND_URL` | `http://127.0.0.1:8080` | (frontend) proxy target for `/api/*` |
 
-*(Note: Legacy `MENUGOBLIN_*` variable names remain supported as fallbacks).*
+Rate limits, the token budget and metrics are kept in memory per backend instance and reset on restart. Calls whose provider response has no token counts are not counted against the budget.
+
+**Frontend**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BITEWISE_BACKEND_URL` | `http://127.0.0.1:8080` | Backend URL, or `host:port` |
+| `BITEWISE_INTERNAL_KEY` | — | Same value as the backend's |
+| `BITEWISE_CLIENT_IP_HEADER` | — | Header holding the visitor IP, if a CDN sets one (e.g. `cf-connecting-ip`). Otherwise the right-most `X-Forwarded-For` entry is used. |
+| `BITEWISE_TRUSTED_PROXY_HOPS` | `1` | Proxies in front of Next.js that append to `X-Forwarded-For` |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | — | Optional Cloudflare Turnstile check before each week generation. Both or neither. |
+| `BITEWISE_CONTACT_EMAIL` | — | Shown on the privacy and terms pages |
+| `BITEWISE_SITE_URL` | — | *build*: public URL for canonical links, `sitemap.xml` and social cards (Docker build argument) |
+
+Without a proxy in front of Next.js (e.g. plain `docker compose`), there is no `X-Forwarded-For`, so all visitors share one rate-limit bucket.
 
 ---
 
@@ -105,9 +159,10 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 
 | Module | Responsibility |
 |---|---|
-| `backend/src/api/` | Axum routes (`/health`, `/api/health`, `/api/menu`, `/api/week`, `/api/week/meals/swap`, `/api/recipes/*`), typed request/response bodies, error mapping |
-| `backend/src/ai/` | `RecipeGenerator` trait, Rig backend, provider profiles, prompts, response schemas, demo generator |
-| `backend/src/recipes/` | App schema (`Recipe`, `Menu`, `Preferences`, `MealSlot`, `WeekPlan`), `MenuService` (menus, weeks, slot swaps), cadence math (`plan.rs`), serving scaling, dataset substitute candidates |
+| `backend/src/api/` | Axum routes, typed request/response bodies, error mapping, week streaming; `guard.rs`: internal key, rate limits, token budget, metrics |
+| `backend/src/ai/` | `RecipeGenerator` trait, Rig backend, provider profiles, prompts and prompt versions, response schemas, usage meter, demo generator |
+| `backend/src/recipes/` | App schema (`Recipe`, `Menu`, `Preferences`, `MealSlot`, `WeekPlan`), `MenuService` (menus, weeks, slot swaps), cadence math (`plan.rs`), variety rules (`variety.rs`), serving scaling, dataset substitute candidates |
+| `backend/src/eval/`, `src/bin/eval.rs` | Prompt evaluation: scenarios, metrics, judge, scorecards |
 | `backend/src/nutrition/` | Ingredient records, unit conversion, deterministic macro calculation |
 | `backend/src/validation/` | Preference limits, allergen and exclusion matching, diet checks, target feasibility |
 | `backend/data/ingredients.json` | 99 ingredient records embedded directly into the binary |
@@ -116,13 +171,16 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `GET /api/health` | — | mode, provider, model, demo reason, dataset size |
+| `GET /api/health` | — | status, generator mode/provider/model, `demo`, dataset size |
+| `POST /api/week/stream` | same as `/api/week` | NDJSON: `progress` / `ping` events, then `result` (`plan`) or `error` (`status`, `error`) |
 | `POST /api/week` | `{ preferences, daily_targets, meal_slots, days?, variation?, avoid_recipe_names? }` | `WeekPlan`: `days[]` of `meals[]` (`slot`, `share`, `targets`, `recipe`, `repeat`), `slot_shares`, `warnings` |
-| `POST /api/week/meals/swap` | `{ preferences, daily_targets, meal_slots, slot, other_meals, avoid_recipe_names, variation? }` | one `PlannedMeal` |
+| `POST /api/week/meals/swap` | `{ preferences, daily_targets, meal_slots, slot, other_meals, other_recipes?, avoid_recipe_names, variation? }` | one `PlannedMeal` |
 | `POST /api/menu` | `{ preferences, meal_slot?, avoid_recipe_names?, variation?, count? }` | `Menu` (single-dish mode) |
 | `POST /api/recipes/{id}/regenerate` | `{ preferences, meal_slot?, avoid_recipe_names, variation? }` | one `Recipe` |
 | `POST /api/recipes/{id}/substitutions` | `{ preferences, recipe, ingredient }` | substitute options with per-serving deltas |
 | `POST /api/recipes/{id}/swap` | `{ preferences, recipe, ingredient, replacement }` | updated `Recipe`, nutrition recalculated |
+
+Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`. Launch-related codes: `unauthorized` (401), `too_many_requests` (429, with `Retry-After`), `daily_limit` (503), `week_timeout` (504), `payload_too_large` (413); from the frontend proxy: `not_found` (route not allowlisted), `challenge_failed` (403, Turnstile), `backend_unavailable` (503), `proxy_timeout` (504).
 
 `meal_slots` accepts `breakfast`, `lunch`, `snack`, `dinner` (capitalized names are accepted too). Daily limits: 1,000–5,000 kcal, 30–350 g protein, 0–700 g carbs, 0–250 g fat. Per-meal limits: 100–3,500 kcal, 3–250 g protein, 0–500 g carbs, 0–180 g fat.
 
@@ -131,41 +189,55 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 ## Tests
 
 ```bash
-# Backend: 76 tests (unit + integration, no network, no server needed)
+# Backend: 106 tests (unit + integration, no network, no server needed)
 cd backend && cargo test
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
 
 # Frontend unit tests (Vitest + jsdom): cadence math, macro checks, grocery aggregation,
-# storage and persistence, preferences, images, API errors
+# storage, week stream reader, plan files, proxy allowlist and client IP
 cd frontend && npm test
 npx next typegen && npm run lint && npm run typecheck
 
-# End-to-end (Playwright, desktop + mobile; starts the backend in demo mode if needed)
+# End-to-end (Playwright, desktop + mobile, 17 tests each, including an axe accessibility scan;
+# starts the backend in demo mode if needed)
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:e2e
 ```
 
+CI (`.github/workflows/ci.yml`) runs all of the above plus an eval smoke test, `npm audit`, `cargo audit` and both Docker builds.
+
 ---
 
-## Deployment
+## Deploying
 
-### 1. Render Blueprint
-Connect your repository on [Render](https://render.com) and deploy using [`render.yaml`](render.yaml). It automatically sets up:
-- `bitewise-backend`: Web service running the Rust Docker container with health check on `/health`.
-- `bitewise-frontend`: Web service running Next.js standalone container connected to the backend.
+### Render Blueprint
 
-### 2. Vercel + Railway
-- Deploy `frontend/` to **Vercel** with `BITEWISE_BACKEND_URL` pointing to your backend URL.
-- Deploy `backend/` to **Railway** using its Dockerfile.
+[`render.yaml`](render.yaml) creates:
+- `bitewise-backend`: a **private service** (no public URL) running the Rust container with `BITEWISE_MODE=live`, JSON logs and a generated `BITEWISE_INTERNAL_KEY`.
+- `bitewise-frontend`: a web service running the Next.js container. `BITEWISE_BACKEND_URL` is the backend's private `host:port`; the internal key is copied from the backend.
+
+Render prompts for `ANTHROPIC_API_KEY`, `BITEWISE_SITE_URL`, `BITEWISE_CONTACT_EMAIL` and the optional Turnstile keys on first deploy. Private services can't use Render's free instance type, so the backend runs on a paid instance. The frontend is on the free plan in the blueprint; free web services spin down after 15 minutes idle, so use a paid plan for launch.
+
+Free-tier alternative: make the backend a `web` service on the free plan (it gets a public URL, protected by the internal key), set the same `BITEWISE_INTERNAL_KEY` on both services, and set the frontend's `BITEWISE_BACKEND_URL` to the backend's public `https://` URL.
+
+### Operations
+
+- **Health:** `GET /health` on the backend (open), `GET /` on the frontend.
+- **Metrics:** `GET /metrics` on the backend (Prometheus text, requires `x-bitewise-key`): requests by route class, unauthorized, rate-limited and budget-rejected requests, weeks by outcome (ok, failed, timeout, cancelled), week seconds, variety cells left, rejected dishes, model calls, invalid responses, tokens total and today.
+- **Logs:** `BITEWISE_LOG_FORMAT=json`. Every request has an `x-request-id` (set by the frontend proxy, returned to the browser, included in backend log spans). IP addresses are not logged.
+- **Cost control:** `BITEWISE_DAILY_TOKEN_BUDGET`, the per-visitor rate limits and `BITEWISE_MAX_INFLIGHT_LLM`. Also set a spend limit in the model provider's console.
 
 ---
 
 ## Known limitations
 
-- **Live 7-day generation has not been run against a real provider from this change.** The prompt and request flow are covered by a recording mock backend (`backend/tests/week.rs`). Expect a live week to take roughly as long as the slowest slot's batch call, plus any retries.
+- **Live generation has only been exercised against mock providers in tests.** Run `cargo run --release --bin eval -- run --judge` with a real key before launch and review `scorecard.md`.
+- **Limits are per instance.** Rate limits, the token budget and metrics live in memory. With more than one backend instance, or after a restart, they start over.
+- **Turnstile is untested against Cloudflare from this environment.** The verification code follows Cloudflare's documented Siteverify API; test with your keys before enabling it.
+- **Legal pages are drafts** written from the app's actual behaviour. Have them reviewed for your jurisdiction; they name no governing law.
 - **The dish-name check is a heuristic.** It catches invented titles by length and punctuation; a short invented name would pass.
-- **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks), named by their standard dish names. Strict diets with short time limits run out of distinct dishes, and those slots repeat.
-- **Diet is single-choice.** Cuisine styles are multi-select; "High-Speed" sets a 20-minute limit per meal rather than acting as a cuisine.
+- **Main protein detection** uses the bundled nutrition data; ingredients without a record don't count towards variety.
+- **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks). Strict diets with short time limits run out of distinct dishes, and those slots repeat.
 - **Nutrition data is approximate** (99 reference records). See the per-recipe status and notes.
 
 ## Disclaimer
-BiteWise provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice.
+BiteWise provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice. See `/disclaimer`, `/privacy` and `/terms` in the app.

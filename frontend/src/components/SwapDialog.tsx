@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { ingredientLine } from "@/lib/format";
 import type { Preferences, Recipe, SubstituteOption } from "@/lib/types";
+import { useModal } from "./controls";
 
 type Phase = { kind: "pick" } | { kind: "loading"; ingredient: string } | { kind: "options"; ingredient: string; options: SubstituteOption[] } | { kind: "error"; ingredient: string; message: string };
 
@@ -24,12 +25,7 @@ export default function SwapDialog({
   const [applyError, setApplyError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    dialogRef.current?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useModal(dialogRef, onClose);
 
   const load = async (ingredient: string) => {
     setApplyError(null);

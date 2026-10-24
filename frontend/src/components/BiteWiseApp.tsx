@@ -1,8 +1,11 @@
 "use client";
 
-import { Download, Heart, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
+import { Download, FileDown, FileUp, Heart, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
+import { downloadPlan, parsePlan } from "@/lib/planFile";
+import { useTurnstile } from "@/lib/turnstile";
 import { batchPrepTips, buildGroceryList, mealsOf } from "@/lib/grocery";
 import { SLOT_LABEL, cadenceLabel, dayTotals, deviationTone, fmtInt, singleDishTargets } from "@/lib/mealPlan";
 import { DEFAULT_PREFERENCES, hydratePreferences } from "@/lib/preferences";
@@ -23,7 +26,7 @@ import {
   storeWeek,
   updateSaved,
 } from "@/lib/storage";
-import type { FieldError, HealthResponse, MealSlot, Preferences, Recipe, SavedRecipe } from "@/lib/types";
+import type { FieldError, HealthResponse, MealSlot, Preferences, Recipe, SavedRecipe, WeekProgress } from "@/lib/types";
 import { Notice, btnPrimary, btnQuiet, btnSecondary } from "./controls";
 import GroceryChecklist from "./GroceryChecklist";
 import InputStudio from "./InputStudio";
@@ -58,6 +61,10 @@ export default function BiteWiseApp() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null | "loading">("loading");
+  const [progress, setProgress] = useState<WeekProgress | null>(null);
+  const [siteKey, setSiteKey] = useState<string | null>(null);
+  const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile(siteKey);
+  const abortRef = useRef<AbortController | null>(null);
   const variation = useRef(0);
   const canvasRef = useRef<HTMLElement>(null);
 
@@ -79,6 +86,7 @@ export default function BiteWiseApp() {
     variation.current = Date.now() % 997;
     /* eslint-enable react-hooks/set-state-in-effect */
     api.health().then(setHealth);
+    api.clientConfig().then((c) => setSiteKey(c.turnstileSiteKey));
   }, []);
 
   useEffect(() => {
@@ -104,21 +112,35 @@ export default function BiteWiseApp() {
 
   const generate = useCallback(
     async (avoid: string[] = []) => {
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
       setLoading(true);
+      setProgress(null);
       setError(null);
       setFieldErrors([]);
       variation.current += 1;
       if (window.matchMedia("(max-width: 1023px)").matches) canvasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       try {
         if (studio.mode === "week") {
-          const plan = await api.createWeek({
-            preferences: prefs,
-            daily: studio.daily,
-            priority: studio.priority,
-            mealSlots: studio.mealSlots,
-            variation: variation.current,
-            avoidRecipeNames: avoid,
-          });
+          let token: string | null = null;
+          try {
+            token = await getTurnstileToken();
+          } catch {
+            throw new ApiError("We couldn't confirm you're a person. Please reload the page and try again.", 403, "challenge_failed");
+          }
+          if (ctrl.signal.aborted) return;
+          const plan = await api.createWeek(
+            {
+              preferences: prefs,
+              daily: studio.daily,
+              priority: studio.priority,
+              mealSlots: studio.mealSlots,
+              variation: variation.current,
+              avoidRecipeNames: avoid,
+            },
+            { signal: ctrl.signal, onProgress: setProgress, turnstileToken: token },
+          );
           setWeek({ plan, prefs, studio, savedAt: new Date().toISOString() });
           setChecks(new Set());
           setCellErrors({});
@@ -127,21 +149,34 @@ export default function BiteWiseApp() {
         } else {
           const targets = singleDishTargets(studio.daily, studio.mealSlots, studio.singleSlot, studio.priority);
           const p = { ...prefs, targets };
-          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot);
+          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot, ctrl.signal);
           setSingle({ menu, prefs: p, slot: studio.singleSlot });
           setCellErrors({});
         }
       } catch (e) {
+        if ((e as Error)?.name === "AbortError") return;
         const err = fail(e);
         setError(err.message);
         setFieldErrors(err.fields);
         if (err.fields.length) setRailOpen(true);
       } finally {
-        setLoading(false);
+        if (abortRef.current === ctrl) {
+          abortRef.current = null;
+          setLoading(false);
+          setProgress(null);
+        }
       }
     },
-    [prefs, studio],
+    [prefs, studio, getTurnstileToken],
   );
+
+  const cancel = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setProgress(null);
+    setToast("Stopped. Your inputs are still here.");
+  };
 
   const markBusy = (key: string, on: boolean) =>
     setBusy((s) => {
@@ -176,6 +211,7 @@ export default function BiteWiseApp() {
         mealSlots: week.plan.meal_slots,
         slot,
         otherMeals: day.meals.filter((m) => m.slot !== slot).map((m) => m.recipe.nutrition.per_serving),
+        otherRecipes: day.meals.filter((m) => m.slot !== slot).map((m) => m.recipe),
         avoidRecipeNames: mealsOf(week.plan).map((m) => m.recipe.name),
         variation: variation.current,
       });
@@ -232,6 +268,28 @@ export default function BiteWiseApp() {
     } finally {
       setPdfBusy(false);
     }
+  };
+
+  const exportPlan = () => {
+    if (!week) return;
+    downloadPlan(week);
+    setToast("Plan exported as a JSON file");
+  };
+
+  const importPlan = async (file: File) => {
+    const result = parsePlan(await file.text());
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setError(null);
+    setWeek(result.week);
+    setChecks(new Set(loadGroceryChecks(result.week.plan.id)));
+    setCellErrors({});
+    setTab("matrix");
+    setStudio((s) => ({ ...s, mode: "week" }));
+    setRailOpen(false);
+    setToast("Plan imported");
   };
 
   // ----- single-dish actions -----
@@ -336,13 +394,13 @@ export default function BiteWiseApp() {
           {demo && !loading && (shown || !week) && (
             <div className="mb-4">
               <Notice tone="info">
-                Demo mode: dishes come from built-in templates sized to your targets. Set ANTHROPIC_API_KEY or OPENAI_API_KEY on the backend for generated menus.
+                Demo mode: dishes come from a small built-in sample set, sized to your targets.
               </Notice>
             </div>
           )}
 
           {loading ? (
-            <LoadingKitchen mode={mode} rows={mode === "week" ? studio.mealSlots.length : 1} />
+            <LoadingKitchen mode={mode} rows={mode === "week" ? studio.mealSlots.length : 1} progress={progress} onCancel={cancel} />
           ) : mode === "week" ? (
             week ? (
               <WeekCanvas
@@ -364,10 +422,12 @@ export default function BiteWiseApp() {
                 onNewWeek={() => generate(mealsOf(week.plan).map((m) => m.recipe.name))}
                 onPdf={downloadPdf}
                 pdfBusy={pdfBusy}
+                onExport={exportPlan}
+                onImport={importPlan}
                 onEditInputs={() => setRailOpen(true)}
               />
             ) : (
-              <EmptyWeek slots={studio.mealSlots} />
+              <EmptyWeek slots={studio.mealSlots} onImport={importPlan} />
             )
           ) : single ? (
             <section aria-labelledby="single-title">
@@ -414,9 +474,16 @@ export default function BiteWiseApp() {
             <EmptySingle slot={studio.singleSlot} />
           )}
 
+          <div ref={turnstileRef} className="mt-4 empty:hidden" data-testid="turnstile" />
+
           <p className="mt-12 max-w-2xl text-[12px] leading-relaxed text-stone">
             Nutrition values are calculated from ingredient weights and reference tables and are estimates. BiteWise offers meal-planning help, not medical or dietetic advice.
           </p>
+          <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-stone">
+            <Link href="/terms" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Terms</Link>
+            <Link href="/privacy" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Privacy</Link>
+            <Link href="/disclaimer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Health disclaimer</Link>
+          </nav>
         </main>
       </div>
 
@@ -489,6 +556,8 @@ function WeekCanvas({
   onPdf,
   pdfBusy,
   onEditInputs,
+  onExport,
+  onImport,
 }: {
   week: SavedWeek;
   tab: "matrix" | "grocery";
@@ -506,6 +575,8 @@ function WeekCanvas({
   onPdf: () => void;
   pdfBusy: boolean;
   onEditInputs: () => void;
+  onExport: () => void;
+  onImport: (file: File) => void;
 }) {
   const { plan, prefs } = week;
   const t = plan.daily_targets;
@@ -528,6 +599,10 @@ function WeekCanvas({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ImportPlanButton onImport={onImport} />
+          <button type="button" onClick={onExport} className={btnQuiet} data-testid="export-plan" title="Save this plan as a file you can import later or on another device">
+            <FileDown className="size-4" /> Export
+          </button>
           <button type="button" onClick={onNewWeek} className={btnSecondary} data-testid="new-week">
             <RefreshCw className="size-4" /> New week
           </button>
@@ -606,7 +681,33 @@ function WeekCanvas({
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Before the first plan: the empty matrix the plan will fill, plus how to get there. */
-function EmptyWeek({ slots }: { slots: MealSlot[] }) {
+/** Hidden file input behind a quiet button; reads a plan exported from BiteWise. */
+function ImportPlanButton({ onImport }: { onImport: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button type="button" onClick={() => input.current?.click()} className={btnQuiet} data-testid="import-plan">
+        <FileUp className="size-4" /> Import
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Import a BiteWise plan file"
+        data-testid="import-plan-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) onImport(f);
+        }}
+      />
+    </>
+  );
+}
+
+function EmptyWeek({ slots, onImport }: { slots: MealSlot[]; onImport: (file: File) => void }) {
   return (
     <section aria-labelledby="empty-title" data-testid="empty-week">
       <h1 id="empty-title" className="display max-w-3xl text-[2.8rem] sm:text-[4rem]">
@@ -623,11 +724,14 @@ function EmptyWeek({ slots }: { slots: MealSlot[] }) {
           <span className="num mr-1.5 text-terracotta-deep">3</span>Set daily calories and macros, then plan the week. Every dish can be swapped on its own.
         </li>
       </ol>
+      <div className="mt-5 flex items-center gap-2 text-[13px] text-stone">
+        Have a plan file from before? <ImportPlanButton onImport={onImport} />
+      </div>
       <div className="mt-10 overflow-x-auto scroll-quiet" aria-hidden>
         <div className="grid min-w-[44rem] grid-cols-[6.5rem_repeat(7,1fr)] gap-1.5">
           <span />
           {DAYS.map((d) => (
-            <span key={d} className="display px-1 pb-1 text-[1.4rem] text-line-strong">
+            <span key={d} className="display px-1 pb-1 text-[1.4rem] text-stone">
               {d}
             </span>
           ))}
@@ -662,19 +766,15 @@ function StatusPill({ health }: { health: HealthResponse | null | "loading" }) {
   if (health === "loading") return null;
   if (health === null)
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="Start the Rust backend on port 8080" data-testid="status-pill">
-        <WifiOff className="size-3.5" /> Backend offline
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="BiteWise can't be reached right now" data-testid="status-pill">
+        <WifiOff className="size-3.5" /> Offline
       </span>
     );
   const live = health.generator.mode === "live";
   return (
-    <span
-      data-testid="status-pill"
-      title={live ? `${health.generator.provider} · ${health.generator.model}` : (health.demo_reason ?? "Demo mode")}
-      className="hidden items-center gap-1.5 text-[12px] text-stone sm:inline-flex"
-    >
+    <span data-testid="status-pill" className="hidden items-center gap-1.5 text-[12px] text-stone sm:inline-flex">
       <span className={`size-1.5 rounded-full ${live ? "bg-sage" : "bg-ochre"}`} />
-      <span className="num">{live ? health.generator.model : "Demo mode"}</span>
+      <span>{live ? "Kitchen open" : "Demo mode"}</span>
     </span>
   );
 }

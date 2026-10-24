@@ -12,6 +12,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
+# Public site URL for canonical links, sitemap and social cards (build time only).
+ARG BITEWISE_SITE_URL=""
+ENV BITEWISE_SITE_URL=$BITEWISE_SITE_URL
 RUN npm run build
 
 FROM node:22-alpine AS runner

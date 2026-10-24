@@ -201,6 +201,61 @@ export function Stepper({ label, value, min, max, onChange, id, suffix }: { labe
 }
 
 /** Right-hand slide-over panel with Escape to close and focus on open. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+/** Open modals, innermost last. Only the innermost one handles keys. */
+const modalStack: HTMLElement[] = [];
+
+/**
+ * Modal behaviour for `ref`: focus on open, Tab and Shift+Tab stay inside, Escape closes, focus
+ * returns to the opener on close. Nested modals (a dialog over a drawer) only affect the top one.
+ */
+export function useModal(ref: React.RefObject<HTMLElement | null>, onClose: () => void) {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const prev = document.activeElement as HTMLElement | null;
+    modalStack.push(el);
+    el.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== el) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(el.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((n) => n.offsetParent !== null || n === document.activeElement);
+      if (items.length === 0) {
+        e.preventDefault();
+        el.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || active === el || !el.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !el.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const i = modalStack.lastIndexOf(el);
+      if (i >= 0) modalStack.splice(i, 1);
+      prev?.focus?.();
+    };
+  }, [ref]);
+}
+
 export function SlideOver({
   labelledBy,
   onClose,
@@ -215,19 +270,14 @@ export function SlideOver({
   testId?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, onClose);
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      window.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
-      prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/35 motion-safe:animate-fade" onClick={onClose}>
       <div

@@ -712,7 +712,7 @@ async fn call(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value
 
 #[tokio::test]
 async fn api_week_and_meal_swap_round_trip() {
-    let app = router(AppState { service: Arc::new(demo_service()), demo_reason: None });
+    let app = router(AppState::new(Arc::new(demo_service()), None));
     let prefs = json!({"ingredients": ["paneer", "spinach", "rice", "oats", "banana"], "servings": 2, "max_cook_minutes": 40, "diet": "high_protein_veg"});
     let daily = json!({"calories": 2200, "protein_g": 140, "carbs_g": 240, "fat_g": 70});
     let (st, plan) =

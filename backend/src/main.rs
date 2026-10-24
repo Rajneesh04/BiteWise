@@ -1,12 +1,15 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::http::{header, HeaderValue, Method};
+use axum::body::Body;
+use axum::http::{header, HeaderValue, Method, Request};
 use bitewise_backend::ai::config::{build_generator, AiSettings};
+use bitewise_backend::api::guard::{Guard, LaunchSettings};
 use bitewise_backend::api::{router, AppState};
 use bitewise_backend::nutrition::{NutritionSource, StaticNutritionDb};
 use bitewise_backend::recipes::MenuService;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -15,63 +18,77 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Load backend/.env, then the repository root .env, without overriding real env vars.
     let _ = dotenvy::from_filename(".env");
     let _ = dotenvy::from_filename("../.env");
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "bitewise_backend=info,tower_http=info".into()))
-        .init();
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "bitewise_backend=info,tower_http=info".into());
+    if std::env::var("BITEWISE_LOG_FORMAT").is_ok_and(|v| v.eq_ignore_ascii_case("json")) {
+        tracing_subscriber::fmt().json().with_current_span(true).with_env_filter(filter).init();
+    } else {
+        tracing_subscriber::fmt().with_env_filter(filter).init();
+    }
 
     let db: Arc<dyn NutritionSource> = Arc::new(StaticNutritionDb::builtin());
     let settings = AiSettings::from_env()?;
+    let launch = LaunchSettings::from_env()?;
     let built = build_generator(&settings, db.clone())?;
     let source = built.generator.source();
     match &built.demo_reason {
         Some(reason) => tracing::warn!(%reason, "DEMO MODE: serving deterministic sample recipes"),
-        None => tracing::info!(provider = %source.provider, model = %source.model, "live model configured"),
+        None => tracing::info!(provider = %source.provider, model = %source.model, prompt = %settings.prompt_version, "live model configured"),
     }
+    if launch.internal_key.is_none() {
+        tracing::warn!("BITEWISE_INTERNAL_KEY is not set: the API accepts requests from anyone who can reach it");
+    }
+    tracing::info!(
+        week_per_hour = launch.rate_week_per_hour,
+        ai_per_hour = launch.rate_ai_per_hour,
+        daily_token_budget = launch.daily_token_budget,
+        week_deadline_secs = launch.week_deadline.as_secs(),
+        max_inflight_llm = settings.max_inflight,
+        "limits"
+    );
 
     let service = Arc::new(MenuService::new(built.generator, db));
-    let state = AppState { service, demo_reason: built.demo_reason };
+    let state = AppState::new(service, built.demo_reason).with_guard(Guard::new(launch, built.usage));
 
-    let origin_var = std::env::var("BITEWISE_CORS_ORIGIN")
-        .or_else(|_| std::env::var("MENUGOBLIN_CORS_ORIGIN"))
-        .unwrap_or_else(|_| "*".into());
-    let cors = if origin_var == "*" {
-        CorsLayer::new()
-            .allow_origin(tower_http::cors::Any)
-            .allow_methods([Method::GET, Method::POST])
-            .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
-    } else {
-        let origins: Vec<HeaderValue> = origin_var
-            .split(',')
-            .filter_map(|s| s.trim().parse::<HeaderValue>().ok())
-            .collect();
-        if origins.is_empty() {
-            CorsLayer::new()
-                .allow_origin(tower_http::cors::Any)
-                .allow_methods([Method::GET, Method::POST])
-                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
-        } else {
-            CorsLayer::new()
-                .allow_origin(origins)
-                .allow_methods([Method::GET, Method::POST])
-                .allow_headers([header::CONTENT_TYPE, header::AUTHORIZATION])
-        }
-    };
+    let mut app = router(state)
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http().make_span_with(|req: &Request<Body>| {
+            let id = req.headers().get("x-request-id").and_then(|v| v.to_str().ok()).unwrap_or("-");
+            tracing::info_span!("http", method = %req.method(), path = %req.uri().path(), request_id = %id)
+        }))
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid));
+    // The browser talks to the Next.js origin, which proxies /api server-side,
+    // so CORS is off unless an origin list is configured.
+    if let Some(cors) = cors_layer() {
+        app = app.layer(cors);
+    }
 
-    let app = router(state).layer(cors).layer(TraceLayer::new_for_http());
     let bind_default = match std::env::var("PORT") {
         Ok(port) => format!("0.0.0.0:{port}"),
         Err(_) => "127.0.0.1:8080".to_string(),
     };
-    let addr_str = std::env::var("BITEWISE_BIND")
-        .or_else(|_| std::env::var("MENUGOBLIN_BIND"))
-        .unwrap_or(bind_default);
-    let addr: SocketAddr = addr_str.parse()?;
+    let addr: SocketAddr = std::env::var("BITEWISE_BIND").unwrap_or(bind_default).parse()?;
     tracing::info!(%addr, "BiteWise backend listening");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app)
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+/// `BITEWISE_CORS_ORIGIN`: unset = no CORS headers; `*` = any origin; otherwise a comma-separated list.
+fn cors_layer() -> Option<CorsLayer> {
+    let value = std::env::var("BITEWISE_CORS_ORIGIN").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())?;
+    let origin = if value == "*" {
+        AllowOrigin::any()
+    } else {
+        let list: Vec<HeaderValue> = value.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        if list.is_empty() {
+            tracing::warn!(%value, "BITEWISE_CORS_ORIGIN has no valid origins; CORS disabled");
+            return None;
+        }
+        AllowOrigin::list(list)
+    };
+    Some(CorsLayer::new().allow_origin(origin).allow_methods([Method::GET, Method::POST]).allow_headers([header::CONTENT_TYPE]))
 }
 
 async fn shutdown_signal() {

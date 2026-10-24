@@ -312,7 +312,7 @@ async fn infeasible_targets_are_reported_on_menu() {
 // ---------- HTTP API ----------
 
 fn app_with(service: MenuService) -> axum::Router {
-    router(AppState { service: Arc::new(service), demo_reason: Some("test".into()) })
+    router(AppState::new(Arc::new(service), Some("test".into())))
 }
 
 async fn call(app: &axum::Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {

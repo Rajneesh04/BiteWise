@@ -7,4 +7,4 @@ pub mod service;
 pub mod substitutes;
 pub mod variety;
 
-pub use service::{MenuService, ServiceError, WeekRequest, WeekSwapRequest};
+pub use service::{MenuService, ProgressFn, ServiceError, WeekProgress, WeekRequest, WeekSwapRequest};

@@ -3,15 +3,21 @@ FROM rust:1-bookworm AS builder
 
 WORKDIR /app
 
-# Cache dependencies
+# Build dependencies first so source-only changes reuse this layer.
 COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src/bin && \
+    echo "fn main() {}" > src/main.rs && \
+    echo "" > src/lib.rs && \
+    echo "fn main() {}" > src/bin/eval.rs && \
+    cargo build --release --locked --bin bitewise-backend && \
+    rm -rf src target/release/.fingerprint/bitewise-backend-* target/release/deps/bitewise_backend-* target/release/deps/libbitewise_backend-*
 
-# Copy source and data
+# Source, nutrition data and prompt files (prompts are compiled in).
 COPY src ./src
 COPY data ./data
+COPY prompts ./prompts
 
-# Build optimized release binary
-RUN cargo build --release
+RUN cargo build --release --locked --bin bitewise-backend
 
 # Minimal runtime image
 FROM debian:bookworm-slim AS runner

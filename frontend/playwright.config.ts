@@ -23,7 +23,7 @@ export default defineConfig({
     {
       command: "cargo run --quiet --manifest-path ../backend/Cargo.toml",
       url: "http://127.0.0.1:8080/api/health",
-      env: { MENUGOBLIN_MODE: "demo" },
+      env: { BITEWISE_MODE: "demo", BITEWISE_RATE_WEEK_PER_HOUR: "0", BITEWISE_RATE_AI_PER_HOUR: "0", BITEWISE_RATE_CHEAP_PER_HOUR: "0" },
       reuseExistingServer: true,
       timeout: 300_000,
     },

@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { readWeekStream, ApiError } from "../api";
+import { parsePlan, serializePlan, planFileName } from "../planFile";
+import { backendBase, clientIp, matchRoute } from "../server/proxy";
+import { DEFAULT_PREFERENCES } from "../preferences";
+import { DEFAULT_STUDIO } from "../studio";
+import type { WeekPlan, WeekProgress } from "../types";
+
+const plan = {
+  id: "p1",
+  meal_slots: ["lunch", "dinner"],
+  slot_shares: [],
+  daily_targets: { calories: 2000, protein_g: 100, carbs_g: 250, fat_g: 60, priority: "balance" },
+  source: { mode: "demo", provider: "demo", model: "x" },
+  warnings: [],
+  days: [
+    {
+      index: 0,
+      name: "Monday",
+      meals: [
+        {
+          slot: "lunch",
+          share: 0.5,
+          targets: { calories: 1000, protein_g: 50, carbs_g: 125, fat_g: 30, priority: "balance" },
+          repeat: false,
+          recipe: { id: "r1", name: "Paneer Bhurji", ingredients: [], steps: [], nutrition: { per_serving: { calories: 1, protein_g: 1, carbs_g: 1, fat_g: 1 } } },
+        },
+      ],
+    },
+  ],
+} as unknown as WeekPlan;
+
+function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream({
+    start(c) {
+      for (const ch of chunks) c.enqueue(enc.encode(ch));
+      c.close();
+    },
+  });
+}
+
+describe("week stream reader", () => {
+  it("reports progress and returns the plan, across chunk boundaries", async () => {
+    const seen: WeekProgress[] = [];
+    const lines = [
+      JSON.stringify({ type: "progress", stage: "planning", attempt: 1 }),
+      JSON.stringify({ type: "ping" }),
+      JSON.stringify({ type: "progress", stage: "writing", done: 3, total: 21 }),
+      JSON.stringify({ type: "result", plan }),
+    ].join("\n") + "\n";
+    const mid = Math.floor(lines.length / 2);
+    const got = await readWeekStream(streamOf([lines.slice(0, mid), lines.slice(mid)]), (p) => seen.push(p));
+    expect(got.id).toBe("p1");
+    expect(seen).toEqual([{ stage: "planning", attempt: 1 }, { stage: "writing", done: 3, total: 21 }]);
+  });
+
+  it("throws the error event as an ApiError", async () => {
+    const line = JSON.stringify({ type: "error", status: 504, error: { code: "week_timeout", message: "Too slow" } });
+    await expect(readWeekStream(streamOf([line + "\n"]))).rejects.toMatchObject({ status: 504, code: "week_timeout", message: "Too slow" });
+  });
+
+  it("treats a stream that ends without a result as dropped", async () => {
+    const err = await readWeekStream(streamOf([JSON.stringify({ type: "progress", stage: "checking" }) + "\n"])).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).code).toBe("stream_dropped");
+  });
+});
+
+describe("plan files", () => {
+  const week = { plan, prefs: DEFAULT_PREFERENCES, studio: DEFAULT_STUDIO, savedAt: "2026-10-24T10:00:00.000Z" };
+
+  it("round-trips", () => {
+    const r = parsePlan(serializePlan(week));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.week.plan.days[0].meals[0].recipe.name).toBe("Paneer Bhurji");
+    expect(planFileName(week)).toBe("bitewise-week-2026-10-24.json");
+  });
+
+  it("rejects other files with a reason", () => {
+    expect(parsePlan("not json")).toEqual({ ok: false, message: "That file isn't valid JSON." });
+    expect(parsePlan(JSON.stringify({ hello: 1 })).ok).toBe(false);
+    expect(parsePlan(JSON.stringify({ format: "bitewise.week", version: 99, week })).ok).toBe(false);
+    expect(parsePlan(JSON.stringify({ format: "bitewise.week", version: 1, week: { ...week, plan: { id: "x" } } })).ok).toBe(false);
+  });
+});
+
+describe("api proxy rules", () => {
+  it("allows only known routes and methods", () => {
+    expect(matchRoute("GET", ["health"])).toBe("cheap");
+    expect(matchRoute("POST", ["week", "stream"])).toBe("week");
+    expect(matchRoute("POST", ["menu"])).toBe("ai");
+    expect(matchRoute("POST", ["recipes", "abc-123", "regenerate"])).toBe("ai");
+    expect(matchRoute("POST", ["recipes", "abc-123", "swap"])).toBe("cheap");
+    expect(matchRoute("GET", ["week"])).toBeNull();
+    expect(matchRoute("POST", ["metrics"])).toBeNull();
+    expect(matchRoute("POST", ["recipes", "..", "swap"])).toBeNull();
+    expect(matchRoute("POST", ["recipes", "a/b", "swap"])).toBeNull();
+  });
+
+  it("normalizes the backend URL", () => {
+    expect(backendBase(undefined)).toBe("http://127.0.0.1:8080");
+    expect(backendBase("bitewise-backend:10000")).toBe("http://bitewise-backend:10000");
+    expect(backendBase("https://api.example.com/")).toBe("https://api.example.com");
+  });
+
+  it("takes the client IP added by the trusted proxy, not client-supplied entries", () => {
+    const h = (m: Record<string, string>) => (n: string) => m[n] ?? null;
+    expect(clientIp(h({ "x-forwarded-for": "6.6.6.6, 203.0.113.9" }))).toBe("203.0.113.9");
+    expect(clientIp(h({ "x-forwarded-for": "6.6.6.6, 203.0.113.9, 10.0.0.2" }), undefined, 2)).toBe("203.0.113.9");
+    expect(clientIp(h({ "cf-connecting-ip": "198.51.100.4", "x-forwarded-for": "1.1.1.1" }), "CF-Connecting-IP")).toBe("198.51.100.4");
+    expect(clientIp(h({}))).toBeNull();
+  });
+});

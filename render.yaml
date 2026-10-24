@@ -1,37 +1,66 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+#
+# The backend is a private service: only the frontend can reach it, over
+# Render's private network. Private services are not available on Render's
+# free instance type, so the backend uses Render's default private-service
+# instance (no `plan` set). See README "Deploying" for a free-tier alternative.
 services:
-  - type: web
+  - type: pserv
     name: bitewise-backend
     runtime: docker
     dockerfilePath: backend/Dockerfile
     dockerContext: backend
-    plan: free
-    healthCheckPath: /health
     envVars:
       - key: BITEWISE_BIND
         value: 0.0.0.0:8080
       - key: BITEWISE_MODE
-        value: auto
+        value: live
       - key: BITEWISE_MODEL
         value: anthropic:claude-haiku-5-5
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: BITEWISE_CORS_ORIGIN
-        value: "*"
+      - key: BITEWISE_INTERNAL_KEY
+        generateValue: true
+      - key: BITEWISE_LOG_FORMAT
+        value: json
+      - key: BITEWISE_RATE_WEEK_PER_HOUR
+        value: "10"
+      - key: BITEWISE_RATE_AI_PER_HOUR
+        value: "60"
+      - key: BITEWISE_DAILY_TOKEN_BUDGET
+        value: "0"
+      - key: BITEWISE_WEEK_DEADLINE_SECS
+        value: "150"
+      - key: BITEWISE_MAX_INFLIGHT_LLM
+        value: "16"
 
   - type: web
     name: bitewise-frontend
     runtime: docker
     dockerfilePath: frontend/Dockerfile
     dockerContext: frontend
+    # Free web services spin down after 15 minutes without traffic; the first
+    # visit after that waits for a cold start. Use a paid plan for launch.
     plan: free
     healthCheckPath: /
     envVars:
       - key: BITEWISE_BACKEND_URL
         fromService:
-          type: web
+          type: pserv
           name: bitewise-backend
-          property: host
+          property: hostport
+      - key: BITEWISE_INTERNAL_KEY
+        fromService:
+          type: pserv
+          name: bitewise-backend
+          envVarKey: BITEWISE_INTERNAL_KEY
+      # Public URL, used at build time for canonical links, sitemap and social cards.
+      - key: BITEWISE_SITE_URL
+        sync: false
+      - key: BITEWISE_CONTACT_EMAIL
+        sync: false
+      # Optional Cloudflare Turnstile bot check on week generation.
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false

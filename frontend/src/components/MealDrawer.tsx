@@ -42,7 +42,7 @@ export default function MealDrawer({
         <CloseButton onClick={onClose} label="Close recipe" />
       </div>
 
-      <div className="flex-1 overflow-y-auto scroll-quiet">
+      <div className="flex-1 overflow-y-auto scroll-quiet focus-visible:outline-2" tabIndex={0} role="region" aria-label="Recipe">
         <div className="px-5 pb-8 pt-6 sm:px-7">
           <h2 id="meal-drawer-title" className="display text-[2.35rem] text-ink">
             {recipe.name}

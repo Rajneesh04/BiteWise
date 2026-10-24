@@ -1,15 +1,25 @@
 //! HTTP layer: typed requests/responses, error mapping, routing.
 //! Contains no nutrition or generation logic.
 
-use std::sync::Arc;
+pub mod guard;
 
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{middleware, Json, Router};
 use serde::{Deserialize, Serialize};
+
+use self::guard::{Guard, LaunchSettings};
+use crate::recipes::service::WeekStats;
+use crate::recipes::WeekProgress;
 
 use crate::ai::{DraftIngredient, GenerationError};
 use crate::nutrition::{Macros, Unit};
@@ -21,19 +31,37 @@ use crate::validation::FieldError;
 pub struct AppState {
     pub service: Arc<MenuService>,
     pub demo_reason: Option<String>,
+    pub guard: Arc<Guard>,
+}
+
+impl AppState {
+    /// State with no key, rate limits or budget (tests, local tools).
+    pub fn new(service: Arc<MenuService>, demo_reason: Option<String>) -> Self {
+        Self { service, demo_reason, guard: Arc::new(Guard::new(LaunchSettings::permissive(), None)) }
+    }
+
+    pub fn with_guard(mut self, guard: Guard) -> Self {
+        self.guard = Arc::new(guard);
+        self
+    }
 }
 
 pub fn router(state: AppState) -> Router {
+    let body_limit = state.guard.settings.body_limit_bytes;
     Router::new()
         .route("/", get(health))
         .route("/health", get(health))
+        .route("/metrics", get(guard::metrics))
         .route("/api/health", get(health))
         .route("/api/menu", post(create_menu))
         .route("/api/week", post(create_week))
+        .route("/api/week/stream", post(week_stream))
         .route("/api/week/meals/swap", post(swap_week_meal))
         .route("/api/recipes/{id}/regenerate", post(regenerate))
         .route("/api/recipes/{id}/substitutions", post(substitutions))
         .route("/api/recipes/{id}/swap", post(swap))
+        .layer(middleware::from_fn_with_state(state.clone(), guard::guard))
+        .layer(DefaultBodyLimit::max(body_limit))
         .with_state(state)
 }
 
@@ -141,7 +169,8 @@ pub struct SwapRequest {
 pub struct HealthResponse {
     pub status: &'static str,
     pub generator: GenerationSource,
-    pub demo_reason: Option<String>,
+    /// Whether demo mode is active. The reason is logged at startup, not exposed.
+    pub demo: bool,
     pub nutrition_records: usize,
 }
 
@@ -179,15 +208,33 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let body = ErrorBody {
-            error: ErrorDetail { code: self.code, message: self.message, fields: self.fields, retry_after_secs: self.retry_after_secs },
-        };
-        (self.status, Json(body)).into_response()
+        let (status, body) = self.body();
+        (status, Json(body)).into_response()
+    }
+}
+
+impl ApiError {
+    fn body(self) -> (StatusCode, ErrorBody) {
+        (
+            self.status,
+            ErrorBody { error: ErrorDetail { code: self.code, message: self.message, fields: self.fields, retry_after_secs: self.retry_after_secs } },
+        )
+    }
+
+    fn week_timeout() -> Self {
+        ApiError::new(
+            StatusCode::GATEWAY_TIMEOUT,
+            "week_timeout",
+            "Your week took too long to cook. Try again, or pick fewer meal slots.",
+        )
     }
 }
 
 impl From<JsonRejection> for ApiError {
     fn from(r: JsonRejection) -> Self {
+        if r.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", "The request is too large.");
+        }
         ApiError::new(StatusCode::BAD_REQUEST, "invalid_json", r.body_text())
     }
 }
@@ -246,7 +293,7 @@ async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
     Json(HealthResponse {
         status: "ok",
         generator: s.service.generator().source(),
-        demo_reason: s.demo_reason.clone(),
+        demo: s.demo_reason.is_some(),
         nutrition_records: s.service.dataset_size(),
     })
 }
@@ -258,21 +305,124 @@ async fn create_menu(State(s): State<AppState>, body: Result<Json<MenuRequest>, 
     Ok(Json(menu))
 }
 
+fn week_request(b: WeekBody) -> WeekRequest {
+    WeekRequest {
+        preferences: b.preferences,
+        daily_targets: b.daily_targets,
+        meal_slots: b.meal_slots,
+        days: b.days,
+        variation: b.variation,
+        avoid_recipe_names: b.avoid_recipe_names,
+    }
+}
+
+/// Record the outcome of a week generation in the metrics.
+fn record_week(g: &Guard, started: Instant, outcome: &Result<Result<(WeekPlan, WeekStats), ServiceError>, tokio::time::error::Elapsed>) {
+    let m = &g.metrics;
+    match outcome {
+        Ok(Ok((_, stats))) => {
+            m.weeks_ok.fetch_add(1, Ordering::Relaxed);
+            m.week_millis_sum.fetch_add(started.elapsed().as_millis() as u64, Ordering::Relaxed);
+            m.week_variety_cells_after.fetch_add(stats.variety_cells_after as u64, Ordering::Relaxed);
+            m.week_dishes_rejected.fetch_add(stats.dishes_rejected as u64, Ordering::Relaxed);
+        }
+        Ok(Err(_)) => {
+            m.weeks_failed.fetch_add(1, Ordering::Relaxed);
+        }
+        Err(_) => {
+            m.weeks_timed_out.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
 async fn create_week(State(s): State<AppState>, body: Result<Json<WeekBody>, JsonRejection>) -> ApiResult<WeekPlan> {
     let Json(b) = body?;
     tracing::info!(slots = ?b.meal_slots, days = b.days, "generate week plan");
-    let plan = s
-        .service
-        .generate_week(&WeekRequest {
-            preferences: b.preferences,
-            daily_targets: b.daily_targets,
-            meal_slots: b.meal_slots,
-            days: b.days,
-            variation: b.variation,
-            avoid_recipe_names: b.avoid_recipe_names,
-        })
-        .await?;
-    Ok(Json(plan))
+    let req = week_request(b);
+    let started = Instant::now();
+    let outcome = tokio::time::timeout(s.guard.settings.week_deadline, s.service.generate_week_with_stats(&req)).await;
+    record_week(&s.guard, started, &outcome);
+    match outcome {
+        Ok(r) => Ok(Json(r?.0)),
+        Err(_) => Err(ApiError::week_timeout()),
+    }
+}
+
+/// One NDJSON event on `/api/week/stream`.
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WeekEvent {
+    Progress(WeekProgress),
+    /// Keeps idle proxies from closing the connection.
+    Ping,
+    Result { plan: Box<WeekPlan> },
+    Error { status: u16, #[serde(flatten)] body: ErrorBody },
+}
+
+fn ndjson(event: &WeekEvent) -> String {
+    let mut line = serde_json::to_string(event).unwrap_or_else(|_| "{\"type\":\"ping\"}".into());
+    line.push('\n');
+    line
+}
+
+/// `POST /api/week/stream`: the same as `/api/week`, as newline-delimited JSON
+/// progress events ending in one `result` or `error` event. Generation stops
+/// when the client disconnects.
+async fn week_stream(State(s): State<AppState>, body: Result<Json<WeekBody>, JsonRejection>) -> Result<Response, ApiError> {
+    let Json(b) = body?;
+    tracing::info!(slots = ?b.meal_slots, days = b.days, "generate week plan (stream)");
+    let req = week_request(b);
+    let (tx, rx) = tokio::sync::mpsc::channel::<String>(64);
+
+    tokio::spawn(async move {
+        let started = Instant::now();
+        let progress_tx = tx.clone();
+        let progress = move |p: WeekProgress| {
+            // Progress is best effort: drop events rather than block generation.
+            let _ = progress_tx.try_send(ndjson(&WeekEvent::Progress(p)));
+        };
+        let work = tokio::time::timeout(s.guard.settings.week_deadline, s.service.generate_week_observed(&req, &progress));
+        tokio::pin!(work);
+        let mut ping = tokio::time::interval(Duration::from_secs(10));
+        ping.tick().await;
+        loop {
+            tokio::select! {
+                outcome = &mut work => {
+                    record_week(&s.guard, started, &outcome);
+                    let event = match outcome {
+                        Ok(Ok((plan, _))) => WeekEvent::Result { plan: Box::new(plan) },
+                        Ok(Err(e)) => {
+                            let (status, body) = ApiError::from(e).body();
+                            WeekEvent::Error { status: status.as_u16(), body }
+                        }
+                        Err(_) => {
+                            let (status, body) = ApiError::week_timeout().body();
+                            WeekEvent::Error { status: status.as_u16(), body }
+                        }
+                    };
+                    let _ = tx.send(ndjson(&event)).await;
+                    break;
+                }
+                _ = tx.closed() => {
+                    // Dropping `work` cancels the in-flight model calls.
+                    s.guard.metrics.weeks_cancelled.fetch_add(1, Ordering::Relaxed);
+                    tracing::info!("client disconnected; week generation cancelled");
+                    break;
+                }
+                _ = ping.tick() => {
+                    let _ = tx.try_send(ndjson(&WeekEvent::Ping));
+                }
+            }
+        }
+    });
+
+    let stream = futures::stream::unfold(rx, |mut rx| async move { rx.recv().await.map(|line| (Ok::<_, Infallible>(line), rx)) });
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/x-ndjson")
+        .header(header::CACHE_CONTROL, "no-cache, no-transform")
+        .header("x-accel-buffering", "no")
+        .body(Body::from_stream(stream))
+        .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", e.to_string()))
 }
 
 async fn swap_week_meal(State(s): State<AppState>, body: Result<Json<WeekSwapBody>, JsonRejection>) -> ApiResult<PlannedMeal> {

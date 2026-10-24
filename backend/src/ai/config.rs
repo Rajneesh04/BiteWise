@@ -39,6 +39,8 @@ pub struct AiSettings {
     pub prompt_version: String,
     /// Optional directory of prompt files (`BITEWISE_PROMPTS_DIR`).
     pub prompts_dir: Option<PathBuf>,
+    /// Concurrent provider calls across all requests (`BITEWISE_MAX_INFLIGHT_LLM`, 0 = no cap).
+    pub max_inflight: usize,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -78,6 +80,10 @@ impl AiSettings {
             max_attempts: num("BITEWISE_LLM_MAX_ATTEMPTS", "2")? as u32,
             prompt_version: env_or("BITEWISE_PROMPT_VERSION", DEFAULT_PROMPT_VERSION),
             prompts_dir: std::env::var("BITEWISE_PROMPTS_DIR").ok().filter(|v| !v.trim().is_empty()).map(PathBuf::from),
+            max_inflight: {
+                let v = env_or("BITEWISE_MAX_INFLIGHT_LLM", "16");
+                v.parse::<usize>().map_err(|_| ConfigError::Number { name: "BITEWISE_MAX_INFLIGHT_LLM", value: v })?
+            },
         })
     }
 }
@@ -115,7 +121,7 @@ pub fn build_generator(settings: &AiSettings, db: Arc<dyn NutritionSource>) -> R
             let prompts = PromptSet::load(&settings.prompt_version, settings.prompts_dir.as_deref())?;
             let meter = Arc::new(UsageMeter::default());
             let backend = RigBackend::new(model, reference.model(), ProviderProfile::for_vendor(vendor)).with_meter(meter.clone());
-            let generator = LlmRecipeGenerator::new(backend, settings.timeout, settings.max_attempts).with_prompts(prompts).with_meter(meter.clone());
+            let generator = LlmRecipeGenerator::new(backend, settings.timeout, settings.max_attempts).with_prompts(prompts).with_meter(meter.clone()).with_max_inflight(settings.max_inflight);
             Ok(BuiltGenerator { generator: Arc::new(generator), demo_reason: None, usage: Some(meter) })
         }
         Err(e) => {

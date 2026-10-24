@@ -101,6 +101,23 @@ pub struct WeekStats {
     pub variety_cells_after: usize,
 }
 
+/// Progress of a week being generated, for streaming to the client.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "stage", rename_all = "snake_case")]
+pub enum WeekProgress {
+    /// Choosing dish names (attempt 1, 2, ...).
+    Planning { attempt: u32 },
+    /// Writing recipes: `done` of `total` dishes.
+    Writing { done: usize, total: usize },
+    /// Checking main-protein variety across the week.
+    Checking,
+    /// Replacing rejected or repetitive dishes.
+    Fixing { done: usize, total: usize },
+}
+
+/// Receives [`WeekProgress`] events. Must not block.
+pub type ProgressFn<'a> = &'a (dyn Fn(WeekProgress) + Send + Sync);
+
 /// Planner calls per week when its plan breaks variety rules.
 pub const PLAN_ATTEMPTS: u32 = 3;
 /// Rounds of post-write replacement for dishes breaking variety rules.
@@ -545,6 +562,11 @@ impl MenuService {
 
     /// [`Self::generate_week`] plus how the week was produced.
     pub async fn generate_week_with_stats(&self, req: &WeekRequest) -> Result<(WeekPlan, WeekStats), ServiceError> {
+        self.generate_week_observed(req, &|_| {}).await
+    }
+
+    /// [`Self::generate_week_with_stats`], reporting progress to `progress`.
+    pub async fn generate_week_observed(&self, req: &WeekRequest, progress: ProgressFn<'_>) -> Result<(WeekPlan, WeekStats), ServiceError> {
         let slots = validate_cadence(&req.meal_slots, &req.daily_targets, req.days)?;
         let days = req.days;
         let shares = slot_shares(&slots);
@@ -577,6 +599,9 @@ impl MenuService {
         let mut planner_supported = true;
         let attempts = if self.variety { PLAN_ATTEMPTS } else { 1 };
         for attempt in 0..attempts {
+            if planner_supported {
+                progress(WeekProgress::Planning { attempt: attempt + 1 });
+            }
             match self.generator.plan_week(&plan_ctx, &slot_targets_list, days, rules.max_per_week).await {
                 Ok(Some(plan)) => {
                     stats.planner_attempts += 1;
@@ -612,15 +637,16 @@ impl MenuService {
                 stats.path = "planned".into();
                 stats.plan_variety_cells = bad;
                 let names = plan.into_iter().map(|(slot, dishes)| (slot, dishes.into_iter().map(|d| d.name).collect())).collect();
-                self.week_from_names(req, &jobs, names, days, &mut stats).await?
+                self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?
             }
             None => {
                 stats.path = if planner_supported && planner_error.is_some() { "batches_after_plan_error" } else { "batches" }.into();
-                self.week_by_batches(req, &jobs, days).await?
+                self.week_by_batches(req, &jobs, days, progress).await?
             }
         };
         if self.variety {
-            self.enforce_variety(req, &jobs, &mut grid, rules, &mut stats).await?;
+            progress(WeekProgress::Checking);
+            self.enforce_variety(req, &jobs, &mut grid, rules, &mut stats, progress).await?;
         }
         let plan = self.assemble_week(req, &slots, &jobs, grid, days)?;
         tracing::info!(
@@ -671,6 +697,7 @@ impl MenuService {
         grid: &mut [Vec<Cell>],
         rules: VarietyRules,
         stats: &mut WeekStats,
+        progress: ProgressFn<'_>,
     ) -> Result<(), ServiceError> {
         use futures::StreamExt;
 
@@ -689,6 +716,9 @@ impl MenuService {
 
             let kept_ref = &kept;
             let taken_ref = &taken;
+            let total = todo.len();
+            let mut done = 0;
+            progress(WeekProgress::Fixing { done, total });
             let mut results: Vec<((usize, usize), Result<Recipe, ServiceError>)> = futures::stream::iter(todo.clone().into_iter().enumerate())
                 .map(move |(i, (j, d))| {
                     let forbidden = variety::forbidden_for(kept_ref, j, d, rules);
@@ -697,6 +727,10 @@ impl MenuService {
                     async move { ((j, d), self.regen_inner(&jobs[j].prefs, avoid, variation, Some(jobs[j].plan.clone()), forbidden).await) }
                 })
                 .buffer_unordered(WEEK_PARALLEL)
+                .inspect(|_| {
+                    done += 1;
+                    progress(WeekProgress::Fixing { done, total });
+                })
                 .collect()
                 .await;
 
@@ -736,6 +770,7 @@ impl MenuService {
         names: Vec<(MealSlot, Vec<String>)>,
         days: usize,
         stats: &mut WeekStats,
+        progress: ProgressFn<'_>,
     ) -> Result<Vec<Vec<Cell>>, ServiceError> {
         use futures::StreamExt;
 
@@ -754,6 +789,9 @@ impl MenuService {
         }
 
         let chunks_ref = &chunks;
+        let total: usize = chunks.iter().map(|c| c.names.len()).sum();
+        let mut done = 0;
+        progress(WeekProgress::Writing { done, total });
         let results: Vec<ChunkResult> = futures::stream::iter(0..chunks.len())
             .map(move |k| {
                 let ch = &chunks_ref[k];
@@ -761,8 +799,12 @@ impl MenuService {
                 async move { (k, self.write_chunk(&jobs[ch.job], &ch.names, variation).await) }
             })
             .buffer_unordered(WEEK_PARALLEL)
-        .collect()
-        .await;
+            .inspect(|(k, _)| {
+                done += chunks_ref[*k].names.len();
+                progress(WeekProgress::Writing { done, total });
+            })
+            .collect()
+            .await;
 
         let mut grid: Vec<Vec<Cell>> = jobs.iter().map(|_| vec![None; days]).collect();
         let mut failed: Vec<(usize, usize)> = Vec::new();
@@ -794,6 +836,9 @@ impl MenuService {
             let mut taken: Vec<String> = names.iter().flat_map(|(_, n)| n.clone()).collect();
             taken.extend(req.avoid_recipe_names.iter().cloned());
             let taken_ref = &taken;
+            let total = failed.len();
+            let mut done = 0;
+            progress(WeekProgress::Fixing { done, total });
             let retries: Vec<((usize, usize), Result<Recipe, ServiceError>)> = futures::stream::iter(failed.clone().into_iter().enumerate())
                 .map(move |(i, (j, d))| {
                     let avoid = taken_ref.clone();
@@ -801,8 +846,12 @@ impl MenuService {
                     async move { ((j, d), self.regen_inner(&jobs[j].prefs, avoid, variation, Some(jobs[j].plan.clone()), Vec::new()).await) }
                 })
                 .buffer_unordered(WEEK_PARALLEL)
-            .collect()
-            .await;
+                .inspect(|_| {
+                    done += 1;
+                    progress(WeekProgress::Fixing { done, total });
+                })
+                .collect()
+                .await;
             for ((j, d), r) in retries {
                 match r {
                     Ok(recipe) if !taken.iter().any(|n| n.eq_ignore_ascii_case(&recipe.name)) => {
@@ -834,11 +883,28 @@ impl MenuService {
     }
 
     /// Slot-by-slot generation for generators without a planning step.
-    async fn week_by_batches(&self, req: &WeekRequest, jobs: &[SlotJob], days: usize) -> Result<Vec<Vec<Cell>>, ServiceError> {
-        let results = futures::future::join_all(jobs.iter().enumerate().map(|(i, job)| {
-            self.menu_inner(&job.prefs, req.avoid_recipe_names.clone(), req.variation.wrapping_add(i as u64 * 7_919), days, Some(job.plan.clone()))
-        }))
-        .await;
+    async fn week_by_batches(&self, req: &WeekRequest, jobs: &[SlotJob], days: usize, progress: ProgressFn<'_>) -> Result<Vec<Vec<Cell>>, ServiceError> {
+        use futures::StreamExt;
+
+        let total = jobs.len() * days;
+        let mut done = 0;
+        progress(WeekProgress::Writing { done, total });
+        let mut results: Vec<(usize, Result<Menu, ServiceError>)> = futures::stream::iter(0..jobs.len())
+            .map(move |i| {
+                let job = &jobs[i];
+                async move {
+                    (i, self.menu_inner(&job.prefs, req.avoid_recipe_names.clone(), req.variation.wrapping_add(i as u64 * 7_919), days, Some(job.plan.clone())).await)
+                }
+            })
+            .buffer_unordered(jobs.len().max(1))
+            .inspect(|_| {
+                done += days;
+                progress(WeekProgress::Writing { done, total });
+            })
+            .collect()
+            .await;
+        results.sort_by_key(|(i, _)| *i);
+        let results = results.into_iter().map(|(_, r)| r);
 
         let mut seen: Vec<String> = Vec::new();
         let mut grid: Vec<Vec<Cell>> = Vec::new();

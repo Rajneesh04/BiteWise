@@ -147,8 +147,19 @@ export interface SubstitutionResponse {
 export interface HealthResponse {
   status: string;
   generator: GenerationSource;
-  demo_reason: string | null;
+  demo: boolean;
   nutrition_records: number;
+}
+
+/** Progress events from POST /api/week/stream. */
+export type WeekProgress =
+  | { stage: "planning"; attempt: number }
+  | { stage: "writing"; done: number; total: number }
+  | { stage: "checking" }
+  | { stage: "fixing"; done: number; total: number };
+
+export interface ClientConfig {
+  turnstileSiteKey: string | null;
 }
 
 export interface FieldError {
