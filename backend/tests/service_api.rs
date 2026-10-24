@@ -44,7 +44,7 @@ struct FakeGenerator {
 #[async_trait]
 impl RecipeGenerator for FakeGenerator {
     fn source(&self) -> GenerationSource {
-        GenerationSource { mode: GenerationMode::Live, provider: "fake".into(), model: "fake-1".into() }
+        GenerationSource { mode: GenerationMode::Live, provider: "fake".into(), model: "fake-1".into(), prompt_version: None }
     }
     async fn generate_menu(&self, _: &GenerationContext, _: usize) -> Result<Vec<DraftRecipe>, GenerationError> {
         self.menu.lock().unwrap().take().unwrap_or(Ok(vec![]))

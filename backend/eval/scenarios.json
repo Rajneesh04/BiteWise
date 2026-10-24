@@ -1,0 +1,497 @@
+{
+  "scenarios": [
+    {
+      "id": "paneer-heavy-veg",
+      "description": "Vegetarian in Bangalore whose fridge is mostly paneer; the original complaint (paneer twice a day).",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "spinach",
+          "basmati rice",
+          "tomatoes",
+          "onion",
+          "yogurt",
+          "whole wheat bread",
+          "bell pepper"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "vegetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "high-protein-veg",
+      "description": "High-protein vegetarian lifting four days a week.",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "moong dal",
+          "chickpeas",
+          "soy chunks",
+          "greek yogurt",
+          "rolled oats",
+          "basmati rice",
+          "spinach",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "high_protein",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "high_protein_veg",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2600,
+        "protein_g": 180,
+        "carbs_g": 290,
+        "fat_g": 78,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "snack",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "vegan-indian",
+      "description": "Vegan home cook, Indian food only.",
+      "preferences": {
+        "ingredients": [
+          "tofu",
+          "chickpeas",
+          "red lentils",
+          "kidney beans",
+          "basmati rice",
+          "spinach",
+          "potato",
+          "cauliflower",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "vegan",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "lunch",
+        "snack",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "eggetarian-two-meals",
+      "description": "Eggetarian who eats only lunch and dinner.",
+      "preferences": {
+        "ingredients": [
+          "eggs",
+          "paneer",
+          "chickpeas",
+          "basmati rice",
+          "whole wheat bread",
+          "spinach",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "eggetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 1900,
+        "protein_g": 100,
+        "carbs_g": 220,
+        "fat_g": 65,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "non-veg-chicken",
+      "description": "Non-vegetarian with chicken and fish, mixed cuisines.",
+      "preferences": {
+        "ingredients": [
+          "chicken breast",
+          "eggs",
+          "salmon",
+          "basmati rice",
+          "pasta",
+          "broccoli",
+          "bell pepper",
+          "spinach",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian",
+          "continental",
+          "asian"
+        ],
+        "diet": "no_preference",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2300,
+        "protein_g": 150,
+        "carbs_g": 240,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "strict-pantry",
+      "description": "Only the listed ingredients, no extras.",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "chickpeas",
+          "basmati rice",
+          "tomatoes",
+          "onion",
+          "spinach",
+          "yogurt",
+          "rolled oats",
+          "banana"
+        ],
+        "include_pantry_staples": false,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "vegetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "indian-continental",
+      "description": "Wants Indian and Continental on rotation.",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "eggs",
+          "chicken breast",
+          "pasta",
+          "whole wheat bread",
+          "basmati rice",
+          "mushrooms",
+          "spinach",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian",
+          "continental"
+        ],
+        "diet": "no_preference",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "quick-20-min",
+      "description": "Busy weekdays: every meal under 20 minutes.",
+      "preferences": {
+        "ingredients": [
+          "eggs",
+          "paneer",
+          "tofu",
+          "rolled oats",
+          "whole wheat bread",
+          "basmati rice",
+          "spinach",
+          "tomatoes",
+          "onion",
+          "banana"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 20,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "eggetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "fat-loss",
+      "description": "Fat loss at 1,700 kcal with high protein.",
+      "preferences": {
+        "ingredients": [
+          "chicken breast",
+          "eggs",
+          "greek yogurt",
+          "moong dal",
+          "broccoli",
+          "spinach",
+          "cucumber",
+          "tomatoes",
+          "onion",
+          "basmati rice"
+        ],
+        "include_pantry_staples": true,
+        "goal": "weight_management",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "no_preference",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 1700,
+        "protein_g": 150,
+        "carbs_g": 150,
+        "fat_g": 55,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "snack",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "dairy-allergy",
+      "description": "Vegetarian with a dairy allergy.",
+      "preferences": {
+        "ingredients": [
+          "tofu",
+          "chickpeas",
+          "red lentils",
+          "moong dal",
+          "basmati rice",
+          "rolled oats",
+          "spinach",
+          "tomatoes",
+          "onion",
+          "peanuts"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "vegetarian",
+        "allergies": [
+          "dairy"
+        ],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "single-person-snack",
+      "description": "Cooking for one, with an evening pre-workout snack.",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "eggs",
+          "chickpeas",
+          "rolled oats",
+          "banana",
+          "peanut butter",
+          "basmati rice",
+          "spinach",
+          "tomatoes",
+          "onion"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "eggetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 1
+      },
+      "daily_targets": {
+        "calories": 2400,
+        "protein_g": 140,
+        "carbs_g": 280,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "lunch",
+        "snack",
+        "dinner"
+      ],
+      "days": 7
+    },
+    {
+      "id": "mediterranean-veg",
+      "description": "Vegetarian who prefers Mediterranean food.",
+      "preferences": {
+        "ingredients": [
+          "chickpeas",
+          "feta",
+          "greek yogurt",
+          "eggs",
+          "quinoa",
+          "pasta",
+          "cucumber",
+          "tomatoes",
+          "spinach",
+          "bell pepper"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "mediterranean"
+        ],
+        "diet": "eggetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7
+    }
+  ]
+}

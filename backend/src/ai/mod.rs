@@ -6,10 +6,12 @@
 
 pub mod config;
 pub mod demo;
+pub mod prompt_set;
 pub mod prompts;
 pub mod providers;
 pub mod rig_generator;
 pub mod schema;
+pub mod usage;
 
 use async_trait::async_trait;
 
@@ -53,6 +55,16 @@ pub struct GenerationContext {
     pub retry_feedback: Option<String>,
     /// Meal slot and daily-plan context; `None` for a classic three-recipe menu.
     pub meal_plan: Option<MealPlanContext>,
+    /// Main proteins the dish must not be built around (variety rules).
+    pub avoid_main_proteins: Vec<String>,
+}
+
+/// A dish chosen by the week planner, before its recipe is written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlannedDish {
+    pub name: String,
+    /// The planner's label for the dish's main protein; `None` for "none".
+    pub main_protein: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -122,14 +134,15 @@ pub trait RecipeGenerator: Send + Sync {
         ingredient: &str,
     ) -> Result<Vec<DraftSubstitute>, GenerationError>;
 
-    /// Choose dish names for every slot and day (no recipes). `Ok(None)` means
+    /// Choose dishes for every slot and day (no recipes). `Ok(None)` means
     /// the generator has no planning step and weeks are built slot by slot.
     async fn plan_week(
         &self,
         _ctx: &GenerationContext,
         _slots: &[(MealSlot, NutritionTargets)],
         _days: usize,
-    ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, GenerationError> {
+        _max_per_week: usize,
+    ) -> Result<Option<Vec<(MealSlot, Vec<PlannedDish>)>>, GenerationError> {
         Ok(None)
     }
 

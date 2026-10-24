@@ -73,8 +73,16 @@ pub struct LlmWeekPlan {
 pub struct LlmSlotDishes {
     /// One of the selected meal slots, e.g. "Lunch".
     pub slot: String,
-    /// Standard dish names, Monday first, one per day.
-    pub dishes: Vec<String>,
+    /// One dish per day, Monday first.
+    pub dishes: Vec<LlmPlannedDish>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LlmPlannedDish {
+    /// The dish's standard common name.
+    pub name: String,
+    /// The single ingredient giving most of the dish's protein, e.g. "paneer", or "none".
+    pub main_protein: String,
 }
 
 /// Longest acceptable dish name. Real dish names are short ("Rajma Chawal",

@@ -4,6 +4,7 @@
 //! code that touches Rig types. Tests substitute a scripted backend to cover
 //! parsing, retries and error mapping without network access.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -14,10 +15,12 @@ use rig_core::{DynModel, ErrorKind, ProviderError};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
-use super::prompts::{menu_prompt, named_recipes_prompt, single_recipe_prompt, substitution_prompt, week_plan_prompt, SYSTEM_PREAMBLE};
+use super::prompt_set::PromptSet;
+use super::prompts::{menu_prompt, named_recipes_prompt, single_recipe_prompt, substitution_prompt, week_plan_prompt};
 use super::providers::ProviderProfile;
 use super::schema::{check_dish_name, clean_name, parse_response, response_schema, LlmMenu, LlmSubstitutes, LlmWeekPlan};
-use super::{DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
+use super::usage::UsageMeter;
+use super::{DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, PlannedDish, RecipeGenerator};
 use crate::recipes::model::{GenerationMode, GenerationSource, MealSlot, NutritionTargets, Recipe};
 
 /// One structured completion request, provider-neutral.
@@ -40,11 +43,18 @@ pub struct RigBackend {
     model: DynModel<Completion>,
     model_id: String,
     profile: ProviderProfile,
+    meter: Option<Arc<UsageMeter>>,
 }
 
 impl RigBackend {
     pub fn new(model: DynModel<Completion>, model_id: impl Into<String>, profile: ProviderProfile) -> Self {
-        Self { model, model_id: model_id.into(), profile }
+        Self { model, model_id: model_id.into(), profile, meter: None }
+    }
+
+    /// Record provider-reported token usage into `meter`.
+    pub fn with_meter(mut self, meter: Arc<UsageMeter>) -> Self {
+        self.meter = Some(meter);
+        self
     }
 }
 
@@ -77,6 +87,10 @@ impl CompletionBackend for RigBackend {
             tracing::warn!(error = %truncate(&e.to_string(), 300), mapped = %mapped, "provider call failed");
             mapped
         })?;
+        if let Some(m) = &self.meter {
+            m.record_tokens(response.usage.input_tokens, response.usage.output_tokens);
+        }
+        tracing::debug!(input = ?response.usage.input_tokens, output = ?response.usage.output_tokens, "provider call");
         Ok(response.text())
     }
 }
@@ -118,11 +132,28 @@ pub struct LlmRecipeGenerator<B: CompletionBackend> {
     backend: B,
     timeout: Duration,
     max_attempts: u32,
+    prompts: Arc<PromptSet>,
+    meter: Option<Arc<UsageMeter>>,
 }
 
 impl<B: CompletionBackend> LlmRecipeGenerator<B> {
     pub fn new(backend: B, timeout: Duration, max_attempts: u32) -> Self {
-        Self { backend, timeout, max_attempts: max_attempts.max(1) }
+        Self { backend, timeout, max_attempts: max_attempts.max(1), prompts: Arc::new(PromptSet::default()), meter: None }
+    }
+
+    pub fn with_prompts(mut self, prompts: PromptSet) -> Self {
+        self.prompts = Arc::new(prompts);
+        self
+    }
+
+    /// Count calls and invalid responses into `meter`.
+    pub fn with_meter(mut self, meter: Arc<UsageMeter>) -> Self {
+        self.meter = Some(meter);
+        self
+    }
+
+    pub fn prompt_version(&self) -> &str {
+        &self.prompts.version
     }
 
     /// Call the backend, parse into `T`, convert, retrying with feedback on
@@ -140,13 +171,20 @@ impl<B: CompletionBackend> LlmRecipeGenerator<B> {
         let mut ctx = ctx.clone();
         let mut last = GenerationError::Provider("no attempt made".into());
         for attempt in 1..=self.max_attempts {
-            let call = LlmCall { preamble: SYSTEM_PREAMBLE.to_string(), prompt: build_prompt(&ctx), schema: schema.clone() };
-            let outcome = match tokio::time::timeout(self.timeout, self.backend.complete(call)).await {
+            let call = LlmCall { preamble: self.prompts.system.clone(), prompt: build_prompt(&ctx), schema: schema.clone() };
+            let response = match tokio::time::timeout(self.timeout, self.backend.complete(call)).await {
                 Err(_) => Err(GenerationError::Timeout),
                 Ok(r) => r,
+            };
+            if let Some(m) = &self.meter {
+                m.record_call(response.is_ok());
             }
-            .and_then(|text| parse_response::<T>(&text))
-            .and_then(|parsed| convert(parsed).map_err(GenerationError::InvalidResponse));
+            let outcome = response
+                .and_then(|text| parse_response::<T>(&text))
+                .and_then(|parsed| convert(parsed).map_err(GenerationError::InvalidResponse));
+            if let (Some(m), Err(GenerationError::InvalidResponse(_))) = (&self.meter, &outcome) {
+                m.record_invalid();
+            }
 
             let more = attempt < self.max_attempts;
             match outcome {
@@ -169,26 +207,35 @@ impl<B: CompletionBackend> LlmRecipeGenerator<B> {
 }
 
 /// Validate a week plan: every requested slot has `days` distinct, standard dish names.
-fn valid_plan(plan: LlmWeekPlan, slots: &[(MealSlot, NutritionTargets)], days: usize) -> Result<Vec<(MealSlot, Vec<String>)>, String> {
+/// Variety (main-protein) rules are checked by the service, which knows the dataset.
+fn valid_plan(plan: LlmWeekPlan, slots: &[(MealSlot, NutritionTargets)], days: usize) -> Result<Vec<(MealSlot, Vec<PlannedDish>)>, String> {
     let mut out = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for (slot, _) in slots {
         let Some(entry) = plan.slots.iter().find(|s| s.slot.trim().eq_ignore_ascii_case(slot.label())) else {
             return Err(format!("missing slot {}", slot.label()));
         };
-        let names: Vec<String> = entry.dishes.iter().map(|d| clean_name(d)).filter(|d| !d.is_empty()).collect();
-        if names.len() < days {
-            return Err(format!("{} needs {days} dishes, got {}", slot.label(), names.len()));
+        let dishes: Vec<PlannedDish> = entry
+            .dishes
+            .iter()
+            .map(|d| PlannedDish {
+                name: clean_name(&d.name),
+                main_protein: Some(clean_name(&d.main_protein).to_lowercase()).filter(|p| !p.is_empty() && p != "none"),
+            })
+            .filter(|d| !d.name.is_empty())
+            .collect();
+        if dishes.len() < days {
+            return Err(format!("{} needs {days} dishes, got {}", slot.label(), dishes.len()));
         }
-        let names: Vec<String> = names.into_iter().take(days).collect();
-        for n in &names {
-            check_dish_name(n)?;
-            if seen.iter().any(|s| s.eq_ignore_ascii_case(n)) {
-                return Err(format!("{n} appears more than once; every dish in the week must be different"));
+        let dishes: Vec<PlannedDish> = dishes.into_iter().take(days).collect();
+        for d in &dishes {
+            check_dish_name(&d.name)?;
+            if seen.iter().any(|s| s.eq_ignore_ascii_case(&d.name)) {
+                return Err(format!("{} appears more than once; every dish in the week must be different", d.name));
             }
-            seen.push(n.clone());
+            seen.push(d.name.clone());
         }
-        out.push((*slot, names));
+        out.push((*slot, dishes));
     }
     Ok(out)
 }
@@ -244,6 +291,7 @@ impl<B: CompletionBackend> RecipeGenerator for LlmRecipeGenerator<B> {
             mode: GenerationMode::Live,
             provider: self.backend.vendor().to_string(),
             model: self.backend.model().to_string(),
+            prompt_version: Some(self.prompts.version.clone()),
         }
     }
 
@@ -260,8 +308,12 @@ impl<B: CompletionBackend> RecipeGenerator for LlmRecipeGenerator<B> {
         ctx: &GenerationContext,
         slots: &[(MealSlot, NutritionTargets)],
         days: usize,
-    ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, GenerationError> {
-        self.run(ctx, |c| week_plan_prompt(c, slots, days), |p: LlmWeekPlan| valid_plan(p, slots, days)).await.map(Some)
+        max_per_week: usize,
+    ) -> Result<Option<Vec<(MealSlot, Vec<PlannedDish>)>>, GenerationError> {
+        let prompts = self.prompts.clone();
+        self.run(ctx, |c| week_plan_prompt(c, slots, days, &prompts, max_per_week), |p: LlmWeekPlan| valid_plan(p, slots, days))
+            .await
+            .map(Some)
     }
 
     async fn write_named(&self, ctx: &GenerationContext, names: &[String]) -> Result<Vec<DraftRecipe>, GenerationError> {

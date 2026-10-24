@@ -101,6 +101,9 @@ pub struct WeekSwapBody {
     pub avoid_recipe_names: Vec<String>,
     #[serde(default)]
     pub variation: u64,
+    /// The day's other recipes, so the replacement doesn't repeat their main protein.
+    #[serde(default)]
+    pub other_recipes: Vec<Recipe>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -285,6 +288,7 @@ async fn swap_week_meal(State(s): State<AppState>, body: Result<Json<WeekSwapBod
             other_meals: b.other_meals,
             avoid_recipe_names: b.avoid_recipe_names,
             variation: b.variation,
+            other_recipes: b.other_recipes,
         })
         .await?;
     Ok(Json(meal))

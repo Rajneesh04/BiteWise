@@ -42,6 +42,7 @@ fn ctx() -> GenerationContext {
         variation: 0,
         retry_feedback: None,
         meal_plan: None,
+        avoid_main_proteins: vec![],
     }
 }
 
@@ -229,7 +230,7 @@ async fn slow_provider_times_out() {
 #[test]
 fn demo_mode_and_invalid_model_reference() {
     let db = Arc::new(StaticNutritionDb::builtin());
-    let demo = AiSettings { mode: ModeSetting::Demo, model_ref: "openai:gpt-5.4-mini".into(), timeout: Duration::from_secs(1), max_attempts: 1 };
+    let demo = AiSettings { mode: ModeSetting::Demo, model_ref: "openai:gpt-5.4-mini".into(), timeout: Duration::from_secs(1), max_attempts: 1, prompt_version: "v3".into(), prompts_dir: None };
     let built = build_generator(&demo, db.clone()).unwrap();
     assert_eq!(built.generator.source().mode, GenerationMode::Demo);
     assert!(built.demo_reason.is_some());

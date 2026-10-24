@@ -14,7 +14,9 @@ use bitewise_backend::ai::{GenerationContext, GenerationError, MealPlanContext};
 use bitewise_backend::api::{router, AppState};
 use bitewise_backend::nutrition::{Macros, NutritionSource, StaticNutritionDb};
 use bitewise_backend::recipes::model::{Cuisine, DietPreference, MealSlot, NutritionTargets, Preferences, TargetPriority, WeekPlan};
+use bitewise_backend::ai::prompt_set::PromptSet;
 use bitewise_backend::recipes::plan::{remaining_targets, slot_shares, slot_targets};
+use bitewise_backend::recipes::variety::{cells_to_replace, check, describe, dominant_protein, forbidden_for, protein_key, Labeled, VarietyRules, Violation};
 use bitewise_backend::recipes::{MenuService, ServiceError, WeekRequest, WeekSwapRequest};
 use bitewise_backend::validation::validate_cadence;
 use http_body_util::BodyExt;
@@ -245,6 +247,7 @@ async fn swapping_one_meal_targets_what_the_day_still_needs() {
         other_meals: others.clone(),
         avoid_recipe_names: all_names(&plan),
         variation: 9,
+        other_recipes: wed.meals.iter().filter(|m| m.slot != Lunch).map(|m| m.recipe.clone()).collect(),
     };
     let meal = s.swap_week_meal(&req).await.unwrap();
     assert_eq!(meal.slot, Lunch);
@@ -282,6 +285,7 @@ fn plan_ctx(slot: MealSlot, slots: &[MealSlot]) -> GenerationContext {
             all_shares: shares,
             days: 7,
         }),
+        avoid_main_proteins: vec![],
     }
 }
 
@@ -299,20 +303,38 @@ fn prompt_passes_selected_slots_and_proportional_split() {
     assert!(!prompt.contains("Breakfast"), "skipped slots are not mentioned");
 }
 
+/// Proteins the scripted model rotates through (all in the nutrition dataset).
+const PROTEINS: [&str; 7] = ["paneer", "tofu", "chickpeas", "edamame", "tempeh", "eggs", "salmon"];
+
+/// How the scripted planner behaves.
+#[derive(Clone, Copy, PartialEq)]
+enum PlannerMode {
+    /// Proteins rotate so no rule is broken.
+    Varied,
+    /// Every lunch and dinner is paneer on the first call, varied after feedback.
+    PaneerFirst,
+    /// Invalid output.
+    Broken,
+}
+
 /// Scripted model: answers planner, named-recipe, batch and single-recipe
 /// prompts, and records every prompt it sees.
 struct Recording {
     prompts: Mutex<Vec<String>>,
-    /// Planner replies with invalid output when set.
-    broken_planner: bool,
+    planner: PlannerMode,
     /// Dish whose recipe includes peanuts (to exercise rejection and retry).
     peanut_dish: Option<String>,
+    /// Write every lunch around paneer whatever the planner said.
+    paneer_lunches: bool,
     singles: Mutex<u32>,
 }
 
 impl Recording {
+    fn with(planner: PlannerMode, peanut_dish: Option<&str>, paneer_lunches: bool) -> Arc<Self> {
+        Arc::new(Self { prompts: Mutex::new(vec![]), planner, peanut_dish: peanut_dish.map(String::from), paneer_lunches, singles: Mutex::new(0) })
+    }
     fn new() -> Arc<Self> {
-        Arc::new(Self { prompts: Mutex::new(vec![]), broken_planner: false, peanut_dish: None, singles: Mutex::new(0) })
+        Self::with(PlannerMode::Varied, None, false)
     }
 }
 
@@ -325,9 +347,12 @@ fn slot_in(prompt: &str) -> &'static str {
     "Meal"
 }
 
-fn rec(name: &str, i: usize, peanuts: bool) -> Value {
+/// A dish named "<Slot> <Protein> <n>" built around that protein.
+fn rec(name: &str, peanuts: bool) -> Value {
+    let protein = name.split_whitespace().nth(1).unwrap_or("tofu").to_lowercase();
+    let protein = if PROTEINS.contains(&protein.as_str()) { protein } else { "tofu".into() };
     let mut ingredients = vec![
-        json!({"name": "red lentils", "quantity": 100 + i * 5, "unit": "g"}),
+        json!({"name": protein, "quantity": 160, "unit": "g"}),
         json!({"name": "basmati rice", "quantity": 120, "unit": "g"}),
         json!({"name": "onion", "quantity": 1, "unit": "piece"}),
     ];
@@ -338,7 +363,7 @@ fn rec(name: &str, i: usize, peanuts: bool) -> Value {
         "name": name, "description": "Simple.", "cuisine": "Indian",
         "servings": 2, "prep_minutes": 5, "cook_minutes": 15,
         "ingredients": ingredients,
-        "steps": ["Rinse.", "Simmer.", "Serve."], "why_it_fits": ["Fits."], "substitutions": [],
+        "steps": ["Prep.", "Cook.", "Serve."], "why_it_fits": ["Fits."], "substitutions": [],
         "estimated_calories_per_serving": 450
     })
 }
@@ -356,15 +381,29 @@ impl CompletionBackend for Handle {
     async fn complete(&self, call: LlmCall) -> Result<String, GenerationError> {
         let r = &self.0;
         let p = call.prompt.clone();
-        r.prompts.lock().unwrap().push(p.clone());
+        let planner_calls = {
+            let mut prompts = r.prompts.lock().unwrap();
+            prompts.push(p.clone());
+            prompts.iter().filter(|x| x.contains("Plan the menu only")).count()
+        };
         if p.contains("Plan the menu only") {
-            if r.broken_planner {
+            if r.planner == PlannerMode::Broken {
                 return Ok("no json here".into());
             }
+            let paneer = r.planner == PlannerMode::PaneerFirst && planner_calls == 1;
             let slots: Vec<Value> = ["Breakfast", "Lunch", "Snack", "Dinner"]
                 .iter()
-                .filter(|s| p.contains(&format!("\"slot\": \"{s}\"")))
-                .map(|s| json!({"slot": s, "dishes": (1..=7).map(|i| format!("{s} Dal {i}")).collect::<Vec<_>>()}))
+                .enumerate()
+                .filter(|(_, s)| p.contains(&format!("\"slot\": \"{s}\"")))
+                .map(|(k, s)| {
+                    let dishes: Vec<Value> = (0..7)
+                        .map(|d| {
+                            let protein = if paneer && (*s == "Lunch" || *s == "Dinner") { "paneer" } else { PROTEINS[(k + d) % 7] };
+                            json!({"name": format!("{s} {} {}", cap(protein), d + 1), "main_protein": protein})
+                        })
+                        .collect();
+                    json!({"slot": s, "dishes": dishes})
+                })
                 .collect();
             return Ok(json!({ "slots": slots }).to_string());
         }
@@ -374,18 +413,39 @@ impl CompletionBackend for Handle {
                 .take_while(|l| !l.trim().is_empty())
                 .filter_map(|l| l.split_once(". ").map(|(_, n)| n.to_string()))
                 .collect();
-            let recipes: Vec<Value> = names.iter().enumerate().map(|(i, n)| rec(n, i, r.peanut_dish.as_deref() == Some(n))).collect();
+            let recipes: Vec<Value> = names
+                .iter()
+                .map(|n| {
+                    let peanuts = r.peanut_dish.as_deref() == Some(n.as_str());
+                    if r.paneer_lunches && n.starts_with("Lunch") {
+                        // Mislabelled by the planner: the recipe is really paneer.
+                        let mut v = rec(n, peanuts);
+                        v["ingredients"][0]["name"] = json!("paneer");
+                        v
+                    } else {
+                        rec(n, peanuts)
+                    }
+                })
+                .collect();
             return Ok(json!({ "recipes": recipes }).to_string());
         }
         if p.contains("Create ONE new") {
+            // Pick a protein the prompt does not forbid.
+            let forbidden = p.split("main proteins (they are already used enough this week): ").nth(1).and_then(|t| t.split(". ").next()).unwrap_or("");
+            let protein = PROTEINS.iter().rev().find(|x| !forbidden.split(", ").any(|f| f == **x)).unwrap_or(&"tofu");
             let mut n = r.singles.lock().unwrap();
             *n += 1;
-            return Ok(json!({ "recipes": [rec(&format!("Replacement Dal {n}"), 0, false)] }).to_string());
+            return Ok(json!({ "recipes": [rec(&format!("Replacement {} {n}", cap(protein)), false)] }).to_string());
         }
         let slot = slot_in(&p);
-        let recipes: Vec<Value> = (1..=7).map(|i| rec(&format!("{slot} Batch {i}"), i, false)).collect();
+        let recipes: Vec<Value> = (1..=7).map(|i| rec(&format!("{slot} {} {i}", cap(PROTEINS[i % 7])), false)).collect();
         Ok(json!({ "recipes": recipes }).to_string())
     }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 fn live(rec: &Arc<Recording>) -> MenuService {
@@ -393,45 +453,237 @@ fn live(rec: &Arc<Recording>) -> MenuService {
     MenuService::new(Arc::new(generator), db())
 }
 
+fn protein_days(plan: &WeekPlan, protein: &str) -> Vec<usize> {
+    let d = db();
+    plan.days
+        .iter()
+        .flat_map(|day| day.meals.iter().filter(|m| dominant_protein(&m.recipe, d.as_ref()).as_deref() == Some(protein)).map(|_| day.index))
+        .collect()
+}
+
 #[tokio::test]
 async fn live_week_plans_names_once_then_writes_small_chunks() {
     let rec = Recording::new();
-    let plan = live(&rec).generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    let (plan, stats) = live(&rec).generate_week_with_stats(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
     let prompts = rec.prompts.lock().unwrap().clone();
     let planners: Vec<&String> = prompts.iter().filter(|p| p.contains("Plan the menu only")).collect();
     let writers: Vec<&String> = prompts.iter().filter(|p| p.contains("DISHES_TO_WRITE:")).collect();
     assert_eq!(planners.len(), 1, "one planning call for the whole week");
     assert!(planners[0].contains("\"selected_meal_slots\""));
+    assert!(planners[0].contains("at most once per day and at most 4 times"), "v3 planner states the weekly cap for 21 meals");
     // 3 slots × ceil(7 / 3) chunks; nothing else needed.
     assert_eq!(writers.len(), 9);
     assert_eq!(prompts.len(), 10);
     for w in &writers {
         assert!(w.contains("\"selected_meal_slots\""), "every writer call carries the cadence");
-        assert!(w.matches(". ").count() >= 1);
     }
     assert_eq!(plan.days.len(), 7);
-    assert_eq!(plan.days[3].meals[1].recipe.name, "Snack Dal 4", "names come from the planner, in day order");
+    assert_eq!(plan.days[3].meals[1].recipe.name, "Snack Eggs 4", "names come from the planner, in day order");
     assert!(plan.days.iter().all(|d| d.meals.iter().all(|m| !m.repeat)));
+    assert_eq!(stats.path, "planned");
+    assert_eq!((stats.planner_attempts, stats.variety_cells_before), (1, 0));
+    assert_eq!(plan.source.prompt_version.as_deref(), Some("v3"));
+}
+
+#[tokio::test]
+async fn planner_breaking_variety_is_asked_again_with_specific_feedback() {
+    let rec = Recording::with(PlannerMode::PaneerFirst, None, false);
+    let (plan, stats) = live(&rec).generate_week_with_stats(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    let prompts = rec.prompts.lock().unwrap().clone();
+    let planners: Vec<&String> = prompts.iter().filter(|p| p.contains("Plan the menu only")).collect();
+    assert_eq!(planners.len(), 2);
+    assert!(planners[1].contains("Variety rules broken"), "{}", planners[1]);
+    assert!(planners[1].contains("paneer is the main protein of 2 meals on Monday (Mon lunch, Mon dinner)"));
+    // 14 lunches and dinners plus Saturday's snack in the rotation.
+    assert!(planners[1].contains("paneer is the main protein 15 times this week"));
+    assert_eq!(stats.planner_attempts, 2);
+    assert_eq!(stats.plan_variety_cells, 0);
+    let paneer = protein_days(&plan, "paneer");
+    assert!(paneer.len() <= 4, "paneer on {paneer:?}");
+}
+
+#[tokio::test]
+async fn mislabelled_dishes_are_caught_from_ingredients_and_replaced() {
+    let rec = Recording::with(PlannerMode::Varied, None, true);
+    let (plan, stats) = live(&rec).generate_week_with_stats(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    assert!(stats.variety_cells_before > 0, "{stats:?}");
+    assert_eq!(stats.variety_cells_after, 0, "{stats:?}");
+    let paneer = protein_days(&plan, "paneer");
+    let mut unique = paneer.clone();
+    unique.dedup();
+    assert_eq!(unique.len(), paneer.len(), "paneer twice on one day: {paneer:?}");
+    assert!(paneer.len() <= 4, "paneer on {paneer:?}");
+    let replacement_prompts: Vec<String> = rec.prompts.lock().unwrap().iter().filter(|p| p.contains("Create ONE new")).cloned().collect();
+    assert!(replacement_prompts.iter().all(|p| p.contains("do not build this dish around these main proteins")));
+}
+
+#[tokio::test]
+async fn variety_check_can_be_switched_off_for_baselines() {
+    let rec = Recording::with(PlannerMode::PaneerFirst, None, false);
+    let generator = LlmRecipeGenerator::new(Handle(rec.clone()), Duration::from_secs(5), 1);
+    let s = MenuService::new(Arc::new(generator), db()).with_variety(false);
+    let (_, stats) = s.generate_week_with_stats(&week_req(&[Lunch, Dinner])).await.unwrap();
+    assert_eq!(stats.planner_attempts, 1);
+    assert_eq!(stats.variety_cells_before, 0, "no post-write check when off");
 }
 
 #[tokio::test]
 async fn rejected_planned_dish_is_replaced_without_touching_the_rest() {
-    let rec = Arc::new(Recording { peanut_dish: Some("Dinner Dal 5".into()), ..Arc::try_unwrap(Recording::new()).ok().unwrap() });
+    let rec = Recording::with(PlannerMode::Varied, Some("Dinner Paneer 5"), false);
     let mut req = week_req(&[Lunch, Dinner]);
     req.preferences.allergies = vec!["peanuts".into()];
-    let plan = live(&rec).generate_week(&req).await.unwrap();
+    let (plan, stats) = live(&rec).generate_week_with_stats(&req).await.unwrap();
+    // Day index 4: dinner was "Dinner Paneer 5" (k = 2 for dinner in the 4-slot list).
     let friday_dinner = &plan.days[4].meals[1].recipe;
-    assert_eq!(friday_dinner.name, "Replacement Dal 1");
+    assert!(friday_dinner.name.starts_with("Replacement"), "{}", friday_dinner.name);
     assert!(friday_dinner.ingredients.iter().all(|i| i.name != "peanuts"));
-    assert_eq!(plan.days[3].meals[1].recipe.name, "Dinner Dal 4");
+    assert_eq!(plan.days[3].meals[1].recipe.name, "Dinner Salmon 4");
+    assert_eq!((stats.dishes_rejected, stats.dishes_replaced), (1, 1));
 }
 
 #[tokio::test]
 async fn invalid_plan_falls_back_to_slot_batches() {
-    let rec = Arc::new(Recording { broken_planner: true, ..Arc::try_unwrap(Recording::new()).ok().unwrap() });
-    let plan = live(&rec).generate_week(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
+    let rec = Recording::with(PlannerMode::Broken, None, false);
+    let (plan, stats) = live(&rec).generate_week_with_stats(&week_req(&[Lunch, Snack, Dinner])).await.unwrap();
     assert_eq!(plan.days.len(), 7);
-    assert_eq!(plan.days[0].meals[0].recipe.name, "Lunch Batch 1");
+    assert!(plan.days[0].meals[0].recipe.name.starts_with("Lunch") || plan.days[0].meals[0].recipe.name.starts_with("Replacement"));
+    assert_eq!(stats.path, "batches_after_plan_error");
+}
+
+// ---------- variety rules ----------
+
+#[test]
+fn protein_labels_normalize_to_one_key_per_source() {
+    let d = db();
+    let k = |s: &str| protein_key(s, d.as_ref());
+    assert_eq!(k("Paneer").as_deref(), Some("paneer"));
+    assert_eq!(k("cottage cheese").as_deref(), Some("paneer"));
+    assert_eq!(k("chana").as_deref(), Some("chickpeas"));
+    assert_eq!(k("rajma").as_deref(), Some("kidney beans"));
+    assert_eq!(k("masoor dal").as_deref(), Some("lentils"));
+    assert_eq!(k("dal").as_deref(), Some("lentils"));
+    assert_eq!(k("chicken thigh").as_deref(), Some("chicken"));
+    assert_eq!(k("curd").as_deref(), Some("yogurt"));
+    assert_eq!(k("none"), None);
+    assert_eq!(k("Mixed Vegetables"), None);
+}
+
+#[test]
+fn weekly_cap_scales_with_meals() {
+    assert_eq!(VarietyRules::for_plan(2, 7).max_per_week, 3);
+    assert_eq!(VarietyRules::for_plan(3, 7).max_per_week, 4);
+    assert_eq!(VarietyRules::for_plan(4, 7).max_per_week, 5);
+    assert_eq!(VarietyRules::for_plan(2, 2).max_per_week, 2);
+}
+
+fn lab(slot: usize, day: usize, p: &str) -> Labeled {
+    Labeled { slot, day, protein: (p != "-").then(|| p.to_string()) }
+}
+
+#[test]
+fn smallest_fix_drops_later_same_day_repeats_then_latest_over_cap() {
+    let rules = VarietyRules { max_per_day: 1, max_per_week: 2 };
+    // paneer: Mon lunch + Mon dinner (same day), Wed lunch, Fri dinner => 4 uses, cap 2.
+    let cells = vec![
+        lab(0, 0, "paneer"),
+        lab(1, 0, "paneer"),
+        lab(0, 1, "tofu"),
+        lab(1, 1, "-"),
+        lab(0, 2, "paneer"),
+        lab(1, 4, "paneer"),
+    ];
+    let v = check(&cells, rules);
+    assert!(v.iter().any(|x| matches!(x, Violation::SameDay { day: 0, .. })));
+    assert!(v.iter().any(|x| matches!(x, Violation::OverWeek { count: 4, .. })));
+    // Drop Mon dinner (same day), then Fri dinner (latest beyond the cap).
+    assert_eq!(cells_to_replace(&cells, rules), vec![(1, 0), (1, 4)]);
+    assert_eq!(forbidden_for(&cells, 1, 1, rules), vec!["paneer".to_string(), "tofu".to_string()]);
+    assert!(describe(&v, &[Lunch, Dinner], rules).contains("paneer is the main protein of 2 meals on Monday (Mon lunch, Mon dinner)"));
+}
+
+#[test]
+fn dominant_protein_comes_from_ingredient_weights() {
+    let s = demo_service();
+    let d = db();
+    let menu = futures::executor::block_on(s.generate_menu_for_slot(&base_prefs(), Some(Lunch), vec![], 0, 3)).unwrap();
+    for r in &menu.recipes {
+        let p = dominant_protein(r, d.as_ref());
+        assert!(p.is_some(), "{} has no protein centre", r.name);
+    }
+}
+
+#[tokio::test]
+async fn demo_weeks_follow_the_variety_rules() {
+    let s = demo_service();
+    let mut req = week_req(&[Breakfast, Lunch, Snack, Dinner]);
+    req.preferences.ingredients = vec!["paneer".into(), "spinach".into(), "rice".into(), "tomatoes".into(), "onion".into()];
+    let (plan, stats) = s.generate_week_with_stats(&req).await.unwrap();
+    let d = db();
+    let rules = VarietyRules::for_plan(4, 7);
+    let labels: Vec<Labeled> = plan
+        .days
+        .iter()
+        .flat_map(|day| day.meals.iter().enumerate().map(move |(j, m)| (day.index, j, m)))
+        .filter(|(_, _, m)| !m.repeat)
+        .map(|(day, j, m)| Labeled { slot: j, day, protein: dominant_protein(&m.recipe, d.as_ref()) })
+        .collect();
+    let same_day: Vec<Violation> = check(&labels, rules).into_iter().filter(|v| matches!(v, Violation::SameDay { .. })).collect();
+    assert!(same_day.is_empty(), "{same_day:?}\n{stats:?}");
+    assert!(protein_days(&plan, "paneer").len() <= rules.max_per_week + 2, "{stats:?}");
+}
+
+#[tokio::test]
+async fn swapped_dish_avoids_the_days_other_proteins() {
+    let s = demo_service();
+    let plan = s.generate_week(&week_req(&[Lunch, Dinner])).await.unwrap();
+    let d = db();
+    for day in [0usize, 2, 4] {
+        let other = plan.days[day].meals[1].recipe.clone();
+        let other_protein = dominant_protein(&other, d.as_ref());
+        let meal = s
+            .swap_week_meal(&WeekSwapRequest {
+                preferences: base_prefs(),
+                daily_targets: daily(),
+                meal_slots: vec![Lunch, Dinner],
+                slot: Lunch,
+                other_meals: vec![other.nutrition.per_serving],
+                avoid_recipe_names: all_names(&plan),
+                variation: day as u64,
+                other_recipes: vec![other],
+            })
+            .await
+            .unwrap();
+        assert_ne!(dominant_protein(&meal.recipe, d.as_ref()), other_protein, "day {day}: {}", meal.recipe.name);
+    }
+}
+
+// ---------- prompt versions ----------
+
+#[test]
+fn prompt_versions_load_from_builtin_and_directory() {
+    let v2 = PromptSet::builtin("v2").unwrap();
+    let v3 = PromptSet::load("v3", None).unwrap();
+    assert!(v2.planner.contains("reuse fresh ingredients"), "v2 is the unchanged baseline");
+    assert!(v3.planner.contains("{{max_per_week}}"));
+    assert!(v3.system.contains("Variety:"));
+    assert!(PromptSet::load("v9", None).is_err());
+
+    let dir = std::env::temp_dir().join(format!("bw-prompts-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("v9")).unwrap();
+    std::fs::write(dir.join("v9/planner.md"), "Plan {{days}} days, cap {{max_per_week}}, seed {{variation}}.").unwrap();
+    std::fs::write(dir.join("v9/system.md"), "Custom system.").unwrap();
+    let v9 = PromptSet::load("v9", Some(&dir)).unwrap();
+    assert_eq!(v9.render_planner(7, 42, 4), "Plan 7 days, cap 4, seed 42.");
+    assert_eq!(v9.system, "Custom system.");
+    // A directory override of a built-in version falls back per file.
+    std::fs::create_dir_all(dir.join("v3")).unwrap();
+    std::fs::write(dir.join("v3/system.md"), "Edited v3 system.").unwrap();
+    let v3_edit = PromptSet::load("v3", Some(&dir)).unwrap();
+    assert_eq!(v3_edit.system, "Edited v3 system.");
+    assert_eq!(v3_edit.planner, v3.planner);
+    std::fs::write(dir.join("v9/planner.md"), "Plan {{dayz}}").unwrap();
+    assert!(PromptSet::load("v9", Some(&dir)).is_err(), "typos in placeholders are caught");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

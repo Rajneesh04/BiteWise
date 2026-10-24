@@ -784,7 +784,11 @@ impl DemoGenerator {
 
     fn eligible(&self, t: &Template, ctx: &GenerationContext, ex: &ExclusionSet, slack: u32) -> bool {
         let avoid = ctx.avoid_recipe_names.iter().any(|n| n.eq_ignore_ascii_case(t.name));
+        let protein_blocked = t.protein_item.is_some_and(|p| {
+            crate::recipes::variety::protein_key(p, self.db.as_ref()).is_some_and(|k| ctx.avoid_main_proteins.contains(&k))
+        });
         !avoid
+            && !protein_blocked
             && Self::fits_slot(t, ctx)
             && t.prep + t.cook <= ctx.prefs.max_cook_minutes + slack
             && t.items.iter().all(|(n, _, _)| self.safe(n, ex, ctx))
@@ -932,7 +936,7 @@ impl DemoGenerator {
 #[async_trait]
 impl RecipeGenerator for DemoGenerator {
     fn source(&self) -> GenerationSource {
-        GenerationSource { mode: GenerationMode::Demo, provider: "demo".into(), model: "bitewise-templates".into() }
+        GenerationSource { mode: GenerationMode::Demo, provider: "demo".into(), model: "bitewise-templates".into(), prompt_version: None }
     }
 
     async fn generate_menu(&self, ctx: &GenerationContext, count: usize) -> Result<Vec<DraftRecipe>, GenerationError> {

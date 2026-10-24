@@ -291,6 +291,9 @@ pub struct GenerationSource {
     pub mode: GenerationMode,
     pub provider: String,
     pub model: String,
+    /// Prompt version used for live generation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
