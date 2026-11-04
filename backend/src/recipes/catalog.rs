@@ -394,6 +394,9 @@ const STOPWORDS: &[&str] = &[
     "some", "something", "that", "the", "this", "to", "try", "want", "we", "week", "with", "would", "food", "foods", "style", "type", "kind", "add",
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "tomorrow", "breakfast", "lunch", "dinner", "snack", "snacks",
     "lot", "lots", "less", "very", "really", "also", "maybe", "should", "could", "will", "get", "give", "days", "twice", "once", "every", "each",
+    // Diet and taste words: the diet is enforced separately, and no dish is tagged "tasty".
+    "veg", "veggie", "vegetarian", "vegan", "nonveg", "healthy", "tasty", "nice", "good", "yummy", "simple", "easy", "home", "homemade", "proper",
+    "light", "heavy", "spicy", "mild", "quick", "fast", "different", "new", "another", "else", "instead", "version", "recipe",
 ];
 const NEGATORS: &[&str] = &["no", "not", "without", "avoid", "skip", "dont", "don", "never", "except", "hate", "dislike", "nothing"];
 /// Words that end a negation ("no paneer but more dal").

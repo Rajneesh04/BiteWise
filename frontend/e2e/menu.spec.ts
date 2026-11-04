@@ -321,8 +321,23 @@ test("swap for something specific sends the request and replaces only that meal"
   await target.getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
   await drawer.getByTestId("swap-request-input").fill("something with paneer");
-  const [req] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), drawer.getByTestId("swap-request-submit").click()]);
+  const [req] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), drawer.getByTestId("drawer-swap-dish").click()]);
   expect(req.postDataJSON().request).toBe("something with paneer");
   expect(req.postDataJSON().slot).toBe("dinner");
   await expect(target.getByTestId("meal-title")).not.toHaveText(oldName ?? "", { timeout: 15_000 });
+});
+
+test("one swap button: plain swap without text, request swap with text, Enter submits", async ({ page }) => {
+  await planWeek(page);
+  await cell(page, 2, "lunch").getByTestId("meal-title").click();
+  const drawer = page.getByTestId("meal-drawer");
+  const button = drawer.getByTestId("drawer-swap-dish");
+  await expect(button).toHaveText(/Swap dish/);
+  const [plain] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), button.click()]);
+  expect(plain.postDataJSON().request).toBeUndefined();
+  await expect(button).toHaveText(/Swap dish/, { timeout: 15_000 });
+  await drawer.getByTestId("swap-request-input").fill("masala dosa");
+  await expect(button).toHaveText(/Swap for this/);
+  const [typed] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), drawer.getByTestId("swap-request-input").press("Enter")]);
+  expect(typed.postDataJSON().request).toBe("masala dosa");
 });

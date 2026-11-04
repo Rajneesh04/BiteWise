@@ -34,6 +34,13 @@ export default function MealDrawer({
   onSwapIngredient: () => void;
   onClose: () => void;
 }) {
+  const [swapText, setSwapText] = useState("");
+  // Clear the wish once the dish has been swapped (adjusting state during render, not in an effect).
+  const [textFor, setTextFor] = useState(recipe.id);
+  if (textFor !== recipe.id) {
+    setTextFor(recipe.id);
+    setSwapText("");
+  }
   const m = recipe.nutrition.per_serving;
   const rows: [string, number, number | null | undefined, string, string][] = [
     ["Calories", m.calories, targets?.calories, "kcal", "text-ink"],
@@ -114,12 +121,13 @@ export default function MealDrawer({
         </div>
       </div>
 
-      {onSwapDish && <SwapFor busy={!!swapBusy} error={swapError} onSwap={onSwapDish} />}
+      {onSwapDish && <SwapRequest value={swapText} onChange={setSwapText} error={swapError} onSubmit={() => !swapBusy && onSwapDish(swapText.trim() || undefined)} />}
 
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 sm:px-6">
         {onSwapDish && (
-          <button type="button" onClick={() => onSwapDish()} disabled={swapBusy} className={btnPrimary} data-testid="drawer-swap-dish">
-            <RefreshCw className={`size-4 ${swapBusy ? "motion-safe:animate-spin" : ""}`} /> {swapBusy ? "Swapping…" : "Swap dish"}
+          <button type="submit" form="swap-form" disabled={swapBusy} className={btnPrimary} data-testid="drawer-swap-dish">
+            {swapText.trim() ? <Sparkles className="size-4" /> : <RefreshCw className={`size-4 ${swapBusy ? "motion-safe:animate-spin" : ""}`} />}{" "}
+            {swapBusy ? "Swapping…" : swapText.trim() ? "Swap for this" : "Swap dish"}
           </button>
         )}
         <button type="button" onClick={onSwapIngredient} className={btnSecondary} data-testid="drawer-swap-ingredient">
@@ -133,39 +141,33 @@ export default function MealDrawer({
   );
 }
 
-/** "Swap for…": tell BiteWise what to put in this meal's place. */
-function SwapFor({ busy, error, onSwap }: { busy: boolean; error?: string; onSwap: (request?: string) => void }) {
-  const [text, setText] = useState("");
-  const submit = () => {
-    const t = text.trim();
-    if (t && !busy) onSwap(t);
-  };
+/**
+ * Optional wish for the replacement. The footer's Swap button submits this form, so whatever is
+ * typed here is always used; with nothing typed it's a plain swap.
+ */
+function SwapRequest({ value, onChange, error, onSubmit }: { value: string; onChange: (v: string) => void; error?: string; onSubmit: () => void }) {
   return (
     <form
+      id="swap-form"
       className="border-t border-line bg-surface px-5 py-3 sm:px-6"
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        onSubmit();
       }}
       data-testid="swap-for"
     >
       <label htmlFor="swap-request" className="text-[12px] font-medium text-stone">
-        Swap for something specific
+        Want something specific instead? <span className="font-normal">(optional)</span>
       </label>
-      <div className="mt-1.5 flex gap-2">
-        <input
-          id="swap-request"
-          data-testid="swap-request-input"
-          value={text}
-          maxLength={REQUEST_MAX_CHARS}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="e.g. Masala Dosa, or something with paneer"
-          className="min-w-0 flex-1 rounded-md border border-line-strong bg-canvas px-3 py-2 text-[14px] text-ink placeholder:text-stone/80 focus:border-ink focus:outline-none"
-        />
-        <button type="submit" disabled={busy || !text.trim()} className={btnSecondary} data-testid="swap-request-submit">
-          <Sparkles className="size-4" /> {busy ? "Swapping…" : "Swap"}
-        </button>
-      </div>
+      <input
+        id="swap-request"
+        data-testid="swap-request-input"
+        value={value}
+        maxLength={REQUEST_MAX_CHARS}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="e.g. Masala Dosa, or something with paneer"
+        className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-[14px] text-ink placeholder:text-stone/80 focus:border-ink focus:outline-none"
+      />
       {error && (
         <p className="mt-2 text-[12px] text-brick" role="alert" data-testid="swap-error">
           {error}

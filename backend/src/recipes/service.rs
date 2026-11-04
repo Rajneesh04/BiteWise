@@ -206,10 +206,12 @@ impl MenuService {
     }
 
     /// Catalog dishes the request names that suit this slot and the person's diet, allergies and time.
-    fn named_dishes<'c>(&self, cat: &'c Catalog, c: &Checked, slot: MealSlot, request: Option<&str>) -> Vec<&'c Dish> {
+    /// With `any_slot` (a swap or dish idea the person typed), a named dish is
+    /// used even if it's usually eaten at another meal.
+    fn named_dishes<'c>(&self, cat: &'c Catalog, c: &Checked, slot: MealSlot, request: Option<&str>, any_slot: bool) -> Vec<&'c Dish> {
         let Some(text) = request else { return Vec::new() };
         // Asked for by name: diet and allergies still apply, the time limit doesn't.
-        let q = DishQuery {
+        let q = |slot: MealSlot| DishQuery {
             slot,
             prefs: &c.prefs,
             exclusions: &c.exclusions,
@@ -220,7 +222,13 @@ impl MenuService {
             min_count: 0,
             request: None,
         };
-        cat.mentioned(text).into_iter().filter(|d| cat.suits(d, &q, self.db.as_ref())).collect()
+        cat.mentioned(text)
+            .into_iter()
+            .filter(|d| {
+                let at = if any_slot && !d.slots.contains(&slot) { d.slots[0] } else { slot };
+                cat.suits(d, &q(at), self.db.as_ref())
+            })
+            .collect()
     }
 
     /// Variety key for a written recipe: the catalog's main protein when the
@@ -323,7 +331,7 @@ impl MenuService {
             // catalog doesn't have goes to free generation.
             let terms = p.request.as_deref().map(RequestTerms::parse);
             let options = self.slot_options(cat, &c, p.slot, &avoid, &[], variation, count, terms.as_ref());
-            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref());
+            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref(), true);
             let wants = terms.as_ref().filter(|t| !t.want.is_empty());
             let matching: Vec<&Dish> = match wants {
                 Some(t) => options.iter().copied().filter(|d| request_score(d, t) == t.want.len()).collect(),
@@ -449,7 +457,7 @@ impl MenuService {
             // (those matching the request's words, when it has any). A request for
             // something the catalog doesn't have goes to free generation below.
             let terms = p.request.as_deref().map(RequestTerms::parse);
-            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref());
+            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref(), true);
             let options = self.slot_options(cat, &c, p.slot, &avoid, &avoid_proteins, variation, 1, terms.as_ref());
             // Every wanted word must match; otherwise the person asked for something the
             // catalog doesn't have, and free generation writes it.
@@ -881,7 +889,7 @@ impl MenuService {
             let c = self.check(&job.prefs)?;
             let mut opts = self.slot_options(cat, &c, job.slot, &req.avoid_recipe_names, &[], req.variation, days * 2, terms.as_ref());
             // Dishes the request names go first, even if they were used before.
-            let named = self.named_dishes(cat, &c, job.slot, job.plan.request.as_deref());
+            let named = self.named_dishes(cat, &c, job.slot, job.plan.request.as_deref(), false);
             opts.retain(|d| !named.iter().any(|n| n.id == d.id));
             let opts: Vec<&Dish> = named.into_iter().chain(opts).collect();
             if opts.len() < CATALOG_MIN_OPTIONS {

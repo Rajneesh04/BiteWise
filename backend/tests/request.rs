@@ -388,3 +388,14 @@ async fn recipes_with_links_or_markup_are_rejected() {
     let err = svc.regenerate_recipe_for_slot(&prefs(), Some(Dinner), vec![], 1, None).await.unwrap_err();
     assert!(matches!(err, ServiceError::NoAcceptableRecipe(ref m) if m.contains("links")), "{err:?}");
 }
+
+#[tokio::test]
+async fn swap_accepts_a_named_dish_from_another_meal_and_ignores_filler_words() {
+    let (svc, _) = service(Planner::Obliging);
+    let plan = svc.generate_week(&week(None, &[Breakfast, Lunch, Dinner])).await.unwrap();
+    // Masala Dosa is a breakfast/dinner dish in the catalog; asked for at lunch, it is still used.
+    let meal = svc.swap_week_meal(&swap(&plan, "masala dosa veg", Lunch)).await.unwrap();
+    assert_eq!(meal.recipe.name, "Masala Dosa");
+    assert_eq!(meal.slot, Lunch);
+    assert!(RequestTerms::parse("something light and healthy, veg").want.is_empty());
+}
