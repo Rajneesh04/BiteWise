@@ -55,7 +55,7 @@ Only the frontend port (3000) is published; the backend is reachable only from t
 ## How a week is planned
 
 1. **Cadence.** Each slot has a weight: breakfast 25, lunch 35, snack 15, dinner 30. Shares are the weights normalized over the selected slots only, so Lunch + Snack + Dinner is 43.75% / 18.75% / 37.5%. The same share applies to calories, protein, carbs and fat. The weights live in `backend/src/recipes/model.rs` (`MealSlot::weight`) and are mirrored in `frontend/src/lib/mealPlan.ts`.
-2. **Generation.** `POST /api/week/stream` (or the non-streaming `POST /api/week`) makes one short planning call that returns dish names and each dish's main protein for every slot and day. Recipes for those names are then written 3 per call (`WEEK_CHUNK`), up to 8 calls at once (`WEEK_PARALLEL`). Every call passes `selected_meal_slots`, `slot_shares`, `daily_targets_per_person` and `this_slot_targets_per_serving`, and states that daily targets are divided proportionally across only those slots. If planning fails, generation falls back to one batch per slot. The demo generator always uses the batch path.
+2. **Dish choice from the catalog.** With a live model, dishes come from the curated catalog (`backend/data/dishes.jsonl`, see below). For each slot the server shortlists catalog dishes that fit the diet, allergies, avoid list, time limit and cuisines, ranked by pantry overlap (plus protein-forward dishes for high-protein goals) with a seeded shuffle so weeks vary. One planner call picks from the shortlist (`DISH_OPTIONS`, up to 30 per slot); names that aren't options are replaced. Variety rules are then enforced deterministically from the catalog's main proteins, with no extra model calls. If planning fails, the best-ranked options are used directly. Recipes are written 3 per call (`WEEK_CHUNK`), up to 8 calls at once (`WEEK_PARALLEL`), and each call gets the dish's key ingredients and usual accompaniment so one serving is the full plate. If a slot has fewer than 3 catalog dishes for the preferences, that week falls back to free generation (the model names dishes itself). The demo generator never uses the catalog.
 3. **Checks.** Every recipe goes through the existing pipeline: allergen/diet rejection, serving normalization, nutrition from the dataset, and target status against its slot target. Only rejected dishes are regenerated, in parallel. If too few distinct recipes fit (for example vegan + 10 minutes), recipes repeat, flagged `repeat: true`, with a warning.
 4. **Real dishes.** The model must return established dishes under their standard names (e.g. "Paneer Bhurji", "Dal Tadka") cooked the standard way. Names longer than 6 words, or containing `:` or `!`, are rejected as invented titles and retried with feedback (`check_dish_name` in `backend/src/ai/schema.rs`).
 5. **Variety.** A main protein (paneer, chana, chicken, …) appears at most once per day and at most `ceil(meals / 6)` times a week (minimum 2). The planner is told the rules; if its plan breaks them, it is asked again with the specific violations, up to 3 times (`PLAN_ATTEMPTS`). After the recipes are written, each dish's main protein is recomputed from its ingredient weights (the ingredient with the most protein per serving, at least 6 g, from the protein, legume, dairy, nut or seed groups), and violating dishes are rewritten with those proteins excluded, up to 2 rounds (`VARIETY_ROUNDS`). Code: `backend/src/recipes/variety.rs`.
@@ -69,6 +69,12 @@ Goal presets (Hypertrophy 2,600 kcal / 180 P / 290 C / 78 F, Fat Loss 1,700 / 15
 ### PDF export
 
 **Download A4 PDF** builds a vector PDF in the browser with `@react-pdf/renderer` (loaded on first use). Page 1 is A4 landscape: daily targets, cadence, the 7-day matrix with key ingredient weights per dish, and daily totals. Page 2 is A4 portrait: the grocery checklist grouped by category, with checkboxes, plus batch-prep tips derived from the list. Fonts are embedded from `frontend/public/fonts` (SIL Open Font License; licenses alongside).
+
+### Dish catalog
+
+`backend/data/dishes.jsonl` holds 596 dishes, one JSON object per line: name, aliases, meal slots, cuisine, region, diet (vegan, vegetarian, eggetarian, non_veg), main protein, kind (meal, curry, dry, rice, bread, snack, soup, salad, drink), usual accompaniment, minutes, advance prep (soaking, fermenting, marinating) and key ingredients. Coverage: 456 Indian dishes across regions (breakfasts, North and South mains, East, Northeast, West and Central, snacks and street food), 85 continental (sandwiches, pasta, pizza, wraps, Mexican, salads, soups, Western breakfasts), 48 Asian (Indo-Chinese, momos, Thai, Burmese) and 7 Mediterranean. By slot: 119 breakfast, 396 lunch, 181 snack, 438 dinner. By diet: 244 vegan, 171 vegetarian, 27 eggetarian, 154 non-veg.
+
+Swaps, "another dish" and single-dish ideas pick from the catalog too. Authoring rules and allowed values: `backend/data/dishes/SPEC.md`. After editing, run `python3 -I backend/data/dishes/validate.py backend/data/dishes.jsonl` (checks fields, duplicate names/aliases, and that the diet matches the listed ingredients) and `cargo test --test catalog --test catalog_week`. About 75% of key-ingredient mentions have nutrition records; the most common gaps are dals (toor, urad, chana), maida, rice flour, semolina, flattened rice, mutton, fish, and cooking oils other than the generic ones.
 
 ### Plan files
 
@@ -89,6 +95,7 @@ cargo run --release --bin eval -- run --judge                            # live 
 cargo run --release --bin eval -- run --prompt v2 --no-variety-check     # baseline: old prompt, no server checks
 cargo run --release --bin eval -- run --only paneer-heavy-veg --repeat 3
 cargo run --release --bin eval -- compare eval/runs/<a> eval/runs/<b>    # side by side, shared scenarios only
+cargo run --release --bin eval -- run --no-catalog                       # free generation, to compare against the catalog
 cargo run --release --bin eval -- run --demo                             # no API calls (smoke test)
 ```
 
@@ -161,7 +168,7 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 |---|---|
 | `backend/src/api/` | Axum routes, typed request/response bodies, error mapping, week streaming; `guard.rs`: internal key, rate limits, token budget, metrics |
 | `backend/src/ai/` | `RecipeGenerator` trait, Rig backend, provider profiles, prompts and prompt versions, response schemas, usage meter, demo generator |
-| `backend/src/recipes/` | App schema (`Recipe`, `Menu`, `Preferences`, `MealSlot`, `WeekPlan`), `MenuService` (menus, weeks, slot swaps), cadence math (`plan.rs`), variety rules (`variety.rs`), serving scaling, dataset substitute candidates |
+| `backend/src/recipes/` | App schema (`Recipe`, `Menu`, `Preferences`, `MealSlot`, `WeekPlan`), `MenuService` (menus, weeks, slot swaps), dish catalog and shortlists (`catalog.rs`), cadence math (`plan.rs`), variety rules (`variety.rs`), serving scaling, dataset substitute candidates |
 | `backend/src/eval/`, `src/bin/eval.rs` | Prompt evaluation: scenarios, metrics, judge, scorecards |
 | `backend/src/nutrition/` | Ingredient records, unit conversion, deterministic macro calculation |
 | `backend/src/validation/` | Preference limits, allergen and exclusion matching, diet checks, target feasibility |
@@ -189,7 +196,7 @@ Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`.
 ## Tests
 
 ```bash
-# Backend: 106 tests (unit + integration, no network, no server needed)
+# Backend: 120 tests (unit + integration, no network, no server needed)
 cd backend && cargo test
 cargo clippy --all-targets -- -D warnings
 

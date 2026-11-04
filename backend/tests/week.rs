@@ -286,6 +286,8 @@ fn plan_ctx(slot: MealSlot, slots: &[MealSlot]) -> GenerationContext {
             days: 7,
         }),
         avoid_main_proteins: vec![],
+        dish_options: vec![],
+        dish_notes: vec![],
     }
 }
 

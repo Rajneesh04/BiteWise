@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::ai::{DraftIngredient, DraftRecipe, GenerationContext, GenerationError, MealPlanContext, PlannedDish, RecipeGenerator};
 use crate::nutrition::calc::compare_with_model_estimate;
 use crate::nutrition::{calculate, Macros, NutritionSource, QuantifiedIngredient};
+use crate::recipes::catalog::{CandidateQuery as DishQuery, Catalog, Dish};
 use crate::recipes::model::{
     DayPlan, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck, WeekPlan,
     DAY_NAMES,
@@ -76,6 +77,8 @@ pub struct MenuService {
     generator: Arc<dyn RecipeGenerator>,
     db: Arc<dyn NutritionSource>,
     max_extra_attempts: usize,
+    /// Curated dishes to plan from (used when the generator writes named dishes).
+    catalog: Option<Arc<Catalog>>,
     /// Enforce main-protein variety on weekly plans.
     variety: bool,
 }
@@ -99,6 +102,12 @@ pub struct WeekStats {
     pub variety_replaced: usize,
     /// Cells still breaking variety rules in the final plan.
     pub variety_cells_after: usize,
+    /// Dishes were chosen from the catalog.
+    #[serde(default)]
+    pub catalog: bool,
+    /// Planner choices that weren't catalog options for their slot (replaced).
+    #[serde(default)]
+    pub off_catalog: usize,
 }
 
 /// Progress of a week being generated, for streaming to the client.
@@ -118,6 +127,11 @@ pub enum WeekProgress {
 /// Receives [`WeekProgress`] events. Must not block.
 pub type ProgressFn<'a> = &'a (dyn Fn(WeekProgress) + Send + Sync);
 
+/// A slot needs at least this many catalog dishes to plan from the catalog.
+pub const CATALOG_MIN_OPTIONS: usize = 3;
+/// Most catalog options shown to the planner per slot.
+pub const CATALOG_SHORTLIST: usize = 30;
+
 /// Planner calls per week when its plan breaks variety rules.
 pub const PLAN_ATTEMPTS: u32 = 3;
 /// Rounds of post-write replacement for dishes breaking variety rules.
@@ -131,7 +145,43 @@ struct Checked {
 
 impl MenuService {
     pub fn new(generator: Arc<dyn RecipeGenerator>, db: Arc<dyn NutritionSource>) -> Self {
-        Self { generator, db, max_extra_attempts: 3, variety: true }
+        Self { generator, db, max_extra_attempts: 3, variety: true, catalog: None }
+    }
+
+    /// Plan from the curated dish catalog instead of free generation.
+    pub fn with_catalog(mut self, catalog: Arc<Catalog>) -> Self {
+        self.catalog = Some(catalog);
+        self
+    }
+
+    /// The catalog, when it can be used: the generator must write the exact dishes asked for.
+    fn catalog(&self) -> Option<&Catalog> {
+        self.catalog.as_deref().filter(|c| !c.is_empty() && self.generator.writes_named_dishes())
+    }
+
+    /// Catalog dishes for one slot, best first.
+    #[allow(clippy::too_many_arguments)]
+    fn slot_options<'c>(&self, cat: &'c Catalog, c: &Checked, slot: MealSlot, avoid_names: &[String], avoid_proteins: &[String], variation: u64, min_count: usize) -> Vec<&'c Dish> {
+        let q = DishQuery {
+            slot,
+            prefs: &c.prefs,
+            exclusions: &c.exclusions,
+            max_minutes: c.prefs.max_cook_minutes + TIME_SLACK_MINUTES,
+            avoid_names,
+            avoid_proteins,
+            variation,
+            min_count,
+        };
+        cat.candidates(&q, self.db.as_ref())
+    }
+
+    /// Variety key for a written recipe: the catalog's main protein when the
+    /// dish is a catalog dish, otherwise computed from ingredient weights.
+    fn protein_of(&self, recipe: &Recipe) -> Option<String> {
+        match self.catalog().and_then(|c| c.find(&recipe.name)) {
+            Some(d) => d.main_protein.clone(),
+            None => variety::dominant_protein(recipe, self.db.as_ref()),
+        }
     }
 
     /// Turn main-protein variety enforcement on or off (on by default).
@@ -181,6 +231,8 @@ impl MenuService {
             retry_feedback: None,
             meal_plan,
             avoid_main_proteins: Vec::new(),
+            dish_options: Vec::new(),
+            dish_notes: Vec::new(),
         }
     }
 
@@ -210,13 +262,45 @@ impl MenuService {
     ) -> Result<Menu, ServiceError> {
         let count = count.clamp(1, 7);
         let c = self.check(prefs)?;
-        let mut ctx = self.context(&c.prefs, avoid, variation, plan);
-        let drafts = self.generator.generate_menu(&ctx, count).await?;
-
         let mut recipes: Vec<Recipe> = Vec::new();
         let mut rejections = Vec::new();
-        for d in drafts {
-            self.accept(d, &c, &mut recipes, &mut rejections);
+        let mut from_catalog = false;
+        if let (Some(cat), Some(p)) = (self.catalog(), plan.as_ref()) {
+            // Distinct main proteins among the best options, then write them in one call.
+            let options = self.slot_options(cat, &c, p.slot, &avoid, &[], variation, count);
+            let mut picked: Vec<&Dish> = Vec::new();
+            for d in options.iter().take(count * 4) {
+                if picked.len() == count {
+                    break;
+                }
+                if d.main_protein.is_none() || !picked.iter().any(|x| x.main_protein == d.main_protein) {
+                    picked.push(d);
+                }
+            }
+            if !picked.is_empty() {
+                from_catalog = true;
+                let names: Vec<String> = picked.iter().map(|d| d.name.clone()).collect();
+                let job = SlotJob { slot: p.slot, share: p.share.unwrap_or(1.0), prefs: prefs.clone(), plan: p.clone() };
+                match self.write_chunk(&job, &names, variation).await {
+                    Ok(written) => {
+                        for r in written {
+                            match r {
+                                Ok(r) => recipes.push(r),
+                                Err(reason) => rejections.push(reason),
+                            }
+                        }
+                    }
+                    Err(ServiceError::Generation(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout))) => return Err(e.into()),
+                    Err(e) => tracing::warn!(error = %e, "catalog menu failed"),
+                }
+            }
+        }
+        let mut ctx = self.context(&c.prefs, avoid, variation, plan);
+        if !from_catalog {
+            let drafts = self.generator.generate_menu(&ctx, count).await?;
+            for d in drafts {
+                self.accept(d, &c, &mut recipes, &mut rejections);
+            }
         }
         let mut attempts = 0;
         while recipes.len() < count && attempts < self.max_extra_attempts {
@@ -289,6 +373,24 @@ impl MenuService {
         avoid_proteins: Vec<String>,
     ) -> Result<Recipe, ServiceError> {
         let c = self.check(prefs)?;
+        if let (Some(cat), Some(p)) = (self.catalog(), plan.as_ref()) {
+            // Choose a catalog dish (rotating through the best few) and write it.
+            let options = self.slot_options(cat, &c, p.slot, &avoid, &avoid_proteins, variation, 1);
+            let take = options.len().min(6);
+            let job = SlotJob { slot: p.slot, share: p.share.unwrap_or(1.0), prefs: prefs.clone(), plan: p.clone() };
+            for k in 0..take.min(3) {
+                let dish = options[(variation as usize + k) % take];
+                match self.write_chunk(&job, std::slice::from_ref(&dish.name), variation.wrapping_add(k as u64)).await {
+                    Ok(mut written) => match written.pop() {
+                        Some(Ok(r)) => return Ok(r),
+                        Some(Err(reason)) => tracing::info!(%reason, dish = %dish.name, "catalog dish rejected"),
+                        None => {}
+                    },
+                    Err(ServiceError::Generation(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout))) => return Err(e.into()),
+                    Err(e) => tracing::warn!(error = %e, dish = %dish.name, "catalog dish failed"),
+                }
+            }
+        }
         let mut ctx = self.context(&c.prefs, avoid, variation, plan);
         ctx.avoid_main_proteins = avoid_proteins;
         let mut last = String::new();
@@ -593,55 +695,63 @@ impl MenuService {
         let mut plan_ctx = self.context(&base.prefs, req.avoid_recipe_names.clone(), req.variation, None);
         let slot_targets_list: Vec<(MealSlot, NutritionTargets)> = jobs.iter().map(|j| (j.slot, j.prefs.targets.clone())).collect();
 
-        // Plan dish names; retry with explicit feedback while variety rules are broken.
-        let mut best: Option<(usize, WeekDishes)> = None;
-        let mut planner_error: Option<GenerationError> = None;
-        let mut planner_supported = true;
-        let attempts = if self.variety { PLAN_ATTEMPTS } else { 1 };
-        for attempt in 0..attempts {
-            if planner_supported {
-                progress(WeekProgress::Planning { attempt: attempt + 1 });
-            }
-            match self.generator.plan_week(&plan_ctx, &slot_targets_list, days, rules.max_per_week).await {
-                Ok(Some(plan)) => {
-                    stats.planner_attempts += 1;
-                    let labels = self.plan_labels(&jobs, &plan);
-                    let bad = if self.variety { variety::cells_to_replace(&labels, rules).len() } else { 0 };
-                    if best.as_ref().is_none_or(|(n, _)| bad < *n) {
-                        best = Some((bad, plan));
+        let catalog_names = match self.catalog() {
+            Some(cat) => self.catalog_week_names(cat, req, &jobs, days, rules, &mut stats, progress, &plan_ctx).await?,
+            None => None,
+        };
+        let mut grid = match catalog_names {
+            Some(names) => self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?,
+            None => {
+            // Plan dish names; retry with explicit feedback while variety rules are broken.
+            let mut best: Option<(usize, WeekDishes)> = None;
+            let mut planner_error: Option<GenerationError> = None;
+            let mut planner_supported = true;
+            let attempts = if self.variety { PLAN_ATTEMPTS } else { 1 };
+            for attempt in 0..attempts {
+                if planner_supported {
+                    progress(WeekProgress::Planning { attempt: attempt + 1 });
+                }
+                match self.generator.plan_week(&plan_ctx, &slot_targets_list, days, rules.max_per_week).await {
+                    Ok(Some(plan)) => {
+                        stats.planner_attempts += 1;
+                        let labels = self.plan_labels(&jobs, &plan);
+                        let bad = if self.variety { variety::cells_to_replace(&labels, rules).len() } else { 0 };
+                        if best.as_ref().is_none_or(|(n, _)| bad < *n) {
+                            best = Some((bad, plan));
+                        }
+                        if bad == 0 || attempt + 1 == attempts {
+                            break;
+                        }
+                        let feedback = variety::describe(&variety::check(&labels, rules), &slots, rules);
+                        tracing::info!(%feedback, "week plan breaks variety rules; asking again");
+                        stats.planner_feedback.push(feedback.clone());
+                        plan_ctx.retry_feedback = Some(feedback);
+                        plan_ctx.variation = plan_ctx.variation.wrapping_add(17);
                     }
-                    if bad == 0 || attempt + 1 == attempts {
+                    Ok(None) => {
+                        planner_supported = false;
                         break;
                     }
-                    let feedback = variety::describe(&variety::check(&labels, rules), &slots, rules);
-                    tracing::info!(%feedback, "week plan breaks variety rules; asking again");
-                    stats.planner_feedback.push(feedback.clone());
-                    plan_ctx.retry_feedback = Some(feedback);
-                    plan_ctx.variation = plan_ctx.variation.wrapping_add(17);
-                }
-                Ok(None) => {
-                    planner_supported = false;
-                    break;
-                }
-                Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => return Err(e.into()),
-                Err(e) => {
-                    tracing::warn!(error = %e, "week planning failed");
-                    planner_error = Some(e);
-                    break;
+                    Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => return Err(e.into()),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "week planning failed");
+                        planner_error = Some(e);
+                        break;
+                    }
                 }
             }
-        }
-
-        let mut grid = match best {
-            Some((bad, plan)) => {
-                stats.path = "planned".into();
-                stats.plan_variety_cells = bad;
-                let names = plan.into_iter().map(|(slot, dishes)| (slot, dishes.into_iter().map(|d| d.name).collect())).collect();
-                self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?
-            }
-            None => {
-                stats.path = if planner_supported && planner_error.is_some() { "batches_after_plan_error" } else { "batches" }.into();
-                self.week_by_batches(req, &jobs, days, progress).await?
+                match best {
+                Some((bad, plan)) => {
+                    stats.path = "planned".into();
+                    stats.plan_variety_cells = bad;
+                    let names = plan.into_iter().map(|(slot, dishes)| (slot, dishes.into_iter().map(|d| d.name).collect())).collect();
+                    self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?
+                }
+                None => {
+                    stats.path = if planner_supported && planner_error.is_some() { "batches_after_plan_error" } else { "batches" }.into();
+                    self.week_by_batches(req, &jobs, days, progress).await?
+                }
+                }
             }
         };
         if self.variety {
@@ -658,6 +768,71 @@ impl MenuService {
             "week generated"
         );
         Ok((plan, stats))
+    }
+
+    /// Choose the week's dishes from the catalog: the model picks from a
+    /// shortlist per slot (or, if planning fails, the best-ranked options are
+    /// used), then variety rules are enforced deterministically. `None` when
+    /// some slot has too few catalog dishes for these preferences.
+    #[allow(clippy::too_many_arguments)]
+    async fn catalog_week_names(
+        &self,
+        cat: &Catalog,
+        req: &WeekRequest,
+        jobs: &[SlotJob],
+        days: usize,
+        rules: VarietyRules,
+        stats: &mut WeekStats,
+        progress: ProgressFn<'_>,
+        base_ctx: &GenerationContext,
+    ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, ServiceError> {
+        let mut options: Vec<Vec<&Dish>> = Vec::new();
+        for job in jobs {
+            let c = self.check(&job.prefs)?;
+            let opts = self.slot_options(cat, &c, job.slot, &req.avoid_recipe_names, &[], req.variation, days * 2);
+            if opts.len() < CATALOG_MIN_OPTIONS {
+                tracing::info!(slot = job.slot.label(), options = opts.len(), "too few catalog dishes; using free generation");
+                return Ok(None);
+            }
+            options.push(opts);
+        }
+        stats.catalog = true;
+        let shown = (days * 3).clamp(12, CATALOG_SHORTLIST);
+        let mut ctx = base_ctx.clone();
+        ctx.dish_options = jobs.iter().zip(&options).map(|(j, o)| (j.slot, o.iter().take(shown).map(|d| d.brief()).collect())).collect();
+        let slot_targets: Vec<(MealSlot, NutritionTargets)> = jobs.iter().map(|j| (j.slot, j.prefs.targets.clone())).collect();
+        let mut picks: Vec<Vec<Option<&Dish>>> = jobs.iter().map(|_| vec![None; days]).collect();
+
+        progress(WeekProgress::Planning { attempt: 1 });
+        match self.generator.plan_week(&ctx, &slot_targets, days, rules.max_per_week).await {
+            Ok(Some(plan)) => {
+                stats.planner_attempts = 1;
+                stats.path = "catalog".into();
+                for (j, job) in jobs.iter().enumerate() {
+                    let Some((_, dishes)) = plan.iter().find(|(s, _)| *s == job.slot) else { continue };
+                    for (d, pd) in dishes.iter().take(days).enumerate() {
+                        let hit = cat.find(&pd.name).filter(|x| options[j].iter().take(shown).any(|o| o.id == x.id));
+                        if hit.is_none() {
+                            stats.off_catalog += 1;
+                        }
+                        picks[j][d] = hit;
+                    }
+                }
+            }
+            Ok(None) => stats.path = "catalog_auto".into(),
+            Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => return Err(e.into()),
+            Err(e) => {
+                tracing::warn!(error = %e, "week planning failed; choosing catalog dishes automatically");
+                stats.path = "catalog_auto".into();
+            }
+        }
+        stats.plan_variety_cells = repair_picks(&mut picks, &options, rules);
+        Ok(Some(
+            jobs.iter()
+                .zip(picks)
+                .map(|(job, row)| (job.slot, row.into_iter().flatten().map(|d| d.name.clone()).collect()))
+                .collect(),
+        ))
     }
 
     /// Planner labels as variety cells (slot index follows `jobs`).
@@ -680,7 +855,7 @@ impl MenuService {
         for (j, row) in grid.iter().enumerate() {
             for (d, cell) in row.iter().enumerate() {
                 if let Some((r, _)) = cell {
-                    out.push(Labeled { slot: j, day: d, protein: variety::dominant_protein(r, self.db.as_ref()) });
+                    out.push(Labeled { slot: j, day: d, protein: self.protein_of(r) });
                 }
             }
         }
@@ -739,7 +914,7 @@ impl MenuService {
                 let original = labels.iter().find(|l| l.slot == j && l.day == d).cloned();
                 match r {
                     Ok(recipe) => {
-                        let protein = variety::dominant_protein(&recipe, self.db.as_ref());
+                        let protein = self.protein_of(&recipe);
                         let forbidden = variety::forbidden_for(&kept, j, d, rules);
                         let fixes = protein.as_ref().is_none_or(|p| !forbidden.contains(p));
                         let fresh = !taken.iter().any(|n| n.eq_ignore_ascii_case(&recipe.name));
@@ -871,7 +1046,10 @@ impl MenuService {
     /// Write one chunk of named dishes and run each through the usual checks.
     async fn write_chunk(&self, job: &SlotJob, names: &[String], variation: u64) -> Result<Vec<Result<Recipe, String>>, ServiceError> {
         let c = self.check(&job.prefs)?;
-        let ctx = self.context(&c.prefs, Vec::new(), variation, Some(job.plan.clone()));
+        let mut ctx = self.context(&c.prefs, Vec::new(), variation, Some(job.plan.clone()));
+        if let Some(cat) = self.catalog() {
+            ctx.dish_notes = names.iter().filter_map(|n| cat.find(n).map(|d| (n.clone(), d.brief()))).collect();
+        }
         let drafts = self.generator.write_named(&ctx, names).await?;
         Ok(names
             .iter()
@@ -1029,13 +1207,52 @@ impl MenuService {
             validate_client_recipe(r)?;
             let lines = to_lines_r(&r.ingredients);
             let recomputed = Recipe { nutrition: calculate(&lines, r.servings, self.db.as_ref()), ..r.clone() };
-            if let Some(p) = variety::dominant_protein(&recomputed, self.db.as_ref()) {
+            if let Some(p) = self.protein_of(&recomputed) {
                 avoid_proteins.push(p);
             }
         }
         let recipe = self.regen_inner(&prefs, req.avoid_recipe_names.clone(), req.variation, Some(plan), avoid_proteins).await?;
         Ok(PlannedMeal { slot: req.slot, share: round3(share), targets, recipe, repeat: false })
     }
+}
+
+/// Make the chosen dishes distinct and within the variety rules, keeping the
+/// planner's picks where they already fit. Cells are filled day by day from
+/// each slot's ranked options; if nothing fits, an unused dish, then any dish.
+/// Returns how many cells were changed.
+fn repair_picks<'d>(picks: &mut [Vec<Option<&'d Dish>>], options: &[Vec<&'d Dish>], rules: VarietyRules) -> usize {
+    use std::collections::{HashMap, HashSet};
+    let days = picks.first().map(|r| r.len()).unwrap_or(0);
+    let mut used: HashSet<&'d str> = HashSet::new();
+    let mut week: HashMap<&'d str, usize> = HashMap::new();
+    let mut changed = 0;
+    for d in 0..days {
+        let mut today: HashMap<&'d str, usize> = HashMap::new();
+        for j in 0..picks.len() {
+            let fits = |x: &'d Dish, used: &HashSet<&'d str>, today: &HashMap<&'d str, usize>, week: &HashMap<&'d str, usize>| {
+                !used.contains(x.id.as_str())
+                    && x.main_protein.as_deref().is_none_or(|p| today.get(p).copied().unwrap_or(0) < rules.max_per_day && week.get(p).copied().unwrap_or(0) < rules.max_per_week)
+            };
+            let original = picks[j][d];
+            let choice = original
+                .filter(|x| fits(x, &used, &today, &week))
+                .or_else(|| options[j].iter().copied().find(|x| fits(x, &used, &today, &week)))
+                .or_else(|| options[j].iter().copied().find(|x| !used.contains(x.id.as_str())))
+                .or_else(|| options[j].first().copied());
+            if choice.map(|c| c.id.as_str()) != original.map(|c| c.id.as_str()) {
+                changed += 1;
+            }
+            picks[j][d] = choice;
+            if let Some(c) = choice {
+                used.insert(c.id.as_str());
+                if let Some(p) = c.main_protein.as_deref() {
+                    *today.entry(p).or_default() += 1;
+                    *week.entry(p).or_default() += 1;
+                }
+            }
+        }
+    }
+    changed
 }
 
 fn round3(v: f64) -> f64 {

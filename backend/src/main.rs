@@ -7,6 +7,7 @@ use bitewise_backend::ai::config::{build_generator, AiSettings};
 use bitewise_backend::api::guard::{Guard, LaunchSettings};
 use bitewise_backend::api::{router, AppState};
 use bitewise_backend::nutrition::{NutritionSource, StaticNutritionDb};
+use bitewise_backend::recipes::catalog::Catalog;
 use bitewise_backend::recipes::MenuService;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -46,7 +47,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "limits"
     );
 
-    let service = Arc::new(MenuService::new(built.generator, db));
+    let catalog = Arc::new(Catalog::builtin());
+    tracing::info!(dishes = catalog.len(), "dish catalog loaded");
+    let service = Arc::new(MenuService::new(built.generator, db).with_catalog(catalog));
     let state = AppState::new(service, built.demo_reason).with_guard(Guard::new(launch, built.usage));
 
     let mut app = router(state)

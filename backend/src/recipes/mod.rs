@@ -1,5 +1,6 @@
 //! Recipe schemas and generation business logic.
 
+pub mod catalog;
 pub mod model;
 pub mod plan;
 pub mod scaling;

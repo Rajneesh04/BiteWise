@@ -43,6 +43,8 @@ fn ctx() -> GenerationContext {
         retry_feedback: None,
         meal_plan: None,
         avoid_main_proteins: vec![],
+        dish_options: vec![],
+        dish_notes: vec![],
     }
 }
 

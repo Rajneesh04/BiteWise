@@ -299,6 +299,10 @@ fn valid_recipes(menu: LlmMenu, want: usize) -> Result<Vec<DraftRecipe>, String>
 
 #[async_trait]
 impl<B: CompletionBackend> RecipeGenerator for LlmRecipeGenerator<B> {
+    fn writes_named_dishes(&self) -> bool {
+        true
+    }
+
     fn source(&self) -> GenerationSource {
         GenerationSource {
             mode: GenerationMode::Live,

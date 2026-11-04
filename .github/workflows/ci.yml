@@ -26,6 +26,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: backend
+      - name: Validate dish catalog
+        run: python3 -I data/dishes/validate.py data/dishes.jsonl
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
       - name: Eval smoke test (demo generator, no API calls)

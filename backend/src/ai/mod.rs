@@ -57,6 +57,10 @@ pub struct GenerationContext {
     pub meal_plan: Option<MealPlanContext>,
     /// Main proteins the dish must not be built around (variety rules).
     pub avoid_main_proteins: Vec<String>,
+    /// Catalog dishes the week planner must choose from, per slot (one-line briefs).
+    pub dish_options: Vec<(MealSlot, Vec<String>)>,
+    /// Catalog notes for dishes being written: (dish name, brief).
+    pub dish_notes: Vec<(String, String)>,
 }
 
 /// A dish chosen by the week planner, before its recipe is written.
@@ -119,6 +123,12 @@ pub enum GenerationError {
 pub trait RecipeGenerator: Send + Sync {
     /// Which mode/provider/model produced results.
     fn source(&self) -> GenerationSource;
+
+    /// Whether [`Self::write_named`] writes the exact dish asked for, so the
+    /// service can choose dishes from the catalog. The demo generator can't.
+    fn writes_named_dishes(&self) -> bool {
+        false
+    }
 
     /// Generate `count` distinct recipes.
     async fn generate_menu(&self, ctx: &GenerationContext, count: usize) -> Result<Vec<DraftRecipe>, GenerationError>;

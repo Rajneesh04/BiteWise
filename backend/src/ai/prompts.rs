@@ -165,6 +165,21 @@ pub fn week_plan_prompt(
         s.push_str("\n\nDo not use these dishes: ");
         s.push_str(&ctx.avoid_recipe_names.join("; "));
     }
+    if !ctx.dish_options.is_empty() {
+        s.push_str("\n\nDISH_OPTIONS (curated dishes that already fit the diet, allergies, avoid list and time limit; best matches for the pantry first):");
+        for (slot, options) in &ctx.dish_options {
+            s.push_str(&format!("\n{}:", slot.label()));
+            for o in options {
+                s.push_str("\n- ");
+                s.push_str(o);
+            }
+        }
+        s.push_str(
+            "\n\nChoose every dish ONLY from the DISH_OPTIONS listed for its slot, copying the name exactly as written before the parenthesis. \
+Use the main protein given for each option as its main_protein (\"none\" when it says none). Pick a coherent, varied week: mix dish types \
+(dal, dry sabzi, rice, bread, one-pot) and regions, and don't put two heavy or fried dishes on the same day.",
+        );
+    }
     if let Some(fb) = &ctx.retry_feedback {
         s.push_str("\n\nYour previous answer was rejected: ");
         s.push_str(fb);
@@ -177,9 +192,22 @@ pub fn week_plan_prompt(
 
 /// Write the standard recipe for each named dish (names chosen by the planner).
 pub fn named_recipes_prompt(ctx: &GenerationContext, names: &[String]) -> String {
-    let list: Vec<String> = names.iter().enumerate().map(|(i, n)| format!("{}. {n}", i + 1)).collect();
+    let list: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| match ctx.dish_notes.iter().find(|(name, _)| name == n) {
+            Some((_, note)) => format!("{}. {n} — {note}", i + 1),
+            None => format!("{}. {n}", i + 1),
+        })
+        .collect();
+    let with_sides = if ctx.dish_notes.iter().any(|(_, note)| note.contains("served with")) {
+        " When a dish is \"served with\" an accompaniment (roti, rice, pav, chutney), include that accompaniment's ingredients in the recipe so one serving is the complete plate as eaten."
+    } else {
+        ""
+    };
     format!(
-        "{}\n\nDISHES_TO_WRITE:\n{}\n\nWrite the standard recipe for each dish above, in this order, keeping each `name` exactly as written. \
+        "{}\n\nDISHES_TO_WRITE:\n{}\n\nWrite the standard home-style recipe for each dish above, in this order, keeping each `name` exactly as written \
+(without the notes after the dash). Use the listed key ingredients.{with_sides} \
 Use exactly {} servings each and size one serving to this_slot_targets_per_serving. Return an object with a `recipes` array containing exactly {} recipes. \
 Allowed units: {}.",
         common_context(ctx),

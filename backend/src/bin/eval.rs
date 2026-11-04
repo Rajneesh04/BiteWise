@@ -11,6 +11,7 @@
 //!   --prompts-dir <dir>    load prompts from <dir>/<version>/ (edit without recompiling)
 //!   --repeat <n>           runs per scenario (default 1)
 //!   --no-variety-check     turn off server-side variety enforcement (prompt-only baseline)
+//!   --no-catalog           free generation instead of choosing from the dish catalog
 //!   --judge                score each plan with a second model (rubric, 1-5)
 //!   --judge-model <ref>    model for the judge (default: the generation model)
 //!   --demo                 use the built-in demo generator (no API calls)
@@ -26,6 +27,7 @@ use std::time::Instant;
 use bitewise_backend::ai::config::{build_backend, build_generator, AiSettings, ModeSetting};
 use bitewise_backend::eval::{self, RunRecord, ScenarioFile};
 use bitewise_backend::nutrition::{NutritionSource, StaticNutritionDb};
+use bitewise_backend::recipes::catalog::Catalog;
 use bitewise_backend::recipes::{MenuService, WeekRequest};
 
 struct RunArgs {
@@ -35,6 +37,7 @@ struct RunArgs {
     prompts_dir: Option<PathBuf>,
     repeat: usize,
     variety: bool,
+    catalog: bool,
     judge: bool,
     judge_model: Option<String>,
     demo: bool,
@@ -42,7 +45,7 @@ struct RunArgs {
 }
 
 fn usage() -> ! {
-    eprintln!("usage:\n  eval run [--scenarios F] [--only a,b] [--prompt v3] [--prompts-dir D] [--repeat N] [--no-variety-check] [--judge] [--judge-model REF] [--demo] [--out D]\n  eval compare <run-dir-a> <run-dir-b>\n  eval list [--out D]");
+    eprintln!("usage:\n  eval run [--scenarios F] [--only a,b] [--prompt v3] [--prompts-dir D] [--repeat N] [--no-variety-check] [--no-catalog] [--judge] [--judge-model REF] [--demo] [--out D]\n  eval compare <run-dir-a> <run-dir-b>\n  eval list [--out D]");
     std::process::exit(2)
 }
 
@@ -54,6 +57,7 @@ fn parse_run(args: &[String]) -> RunArgs {
         prompts_dir: None,
         repeat: 1,
         variety: true,
+        catalog: true,
         judge: false,
         judge_model: None,
         demo: false,
@@ -69,6 +73,7 @@ fn parse_run(args: &[String]) -> RunArgs {
             "--prompts-dir" => a.prompts_dir = Some(PathBuf::from(val())),
             "--repeat" => a.repeat = val().parse().unwrap_or_else(|_| usage()),
             "--no-variety-check" => a.variety = false,
+            "--no-catalog" => a.catalog = false,
             "--judge" => a.judge = true,
             "--judge-model" => a.judge_model = Some(val()),
             "--demo" => a.demo = true,
@@ -168,7 +173,10 @@ async fn run(a: RunArgs) {
     };
     let source = built.generator.source();
     let version = if a.demo { "demo".to_string() } else { settings.prompt_version.clone() };
-    let service = MenuService::new(built.generator, db.clone()).with_variety(a.variety);
+    let mut service = MenuService::new(built.generator, db.clone()).with_variety(a.variety);
+    if a.catalog {
+        service = service.with_catalog(Arc::new(Catalog::builtin()));
+    }
     let judge_backend = if a.judge && !a.demo {
         match build_backend(a.judge_model.as_deref().unwrap_or(&settings.model_ref)) {
             Ok(b) => Some(b),
@@ -182,15 +190,16 @@ async fn run(a: RunArgs) {
     };
 
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let run_dir = a.out.join(format!("{stamp}-{version}{}", if a.variety { "" } else { "-novariety" }));
+    let run_dir = a.out.join(format!("{stamp}-{version}{}{}", if a.catalog { "" } else { "-nocatalog" }, if a.variety { "" } else { "-novariety" }));
     if let Err(e) = std::fs::create_dir_all(run_dir.join("plans")) {
         eprintln!("cannot create {}: {e}", run_dir.display());
         std::process::exit(1)
     }
     eprintln!(
-        "model {} / prompt {} / variety check {} -> {}",
+        "model {} / prompt {} / catalog {} / variety check {} -> {}",
         source.model,
         version,
+        if a.catalog { "on" } else { "off" },
         if a.variety { "on" } else { "off" },
         run_dir.display()
     );
