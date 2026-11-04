@@ -1,7 +1,7 @@
 {
- "version": 1,
+ "version": 2,
  "basis": "per 100 g edible portion",
- "notes": "Approximate reference values typical of USDA FoodData Central / IFCT-style composition tables, rounded. Not verified per item against a specific database release; treat all derived figures as estimates.",
+ "notes": "Records without a `source` are approximate reference values typical of USDA FoodData Central / IFCT-style composition tables, rounded, and were not verified per item against a specific release. Records with a `source` copy the USDA FoodData Central SR Legacy (April 2018) values for the fdc_id given (public domain, CC0 1.0), with densities from its cup/tbsp/tsp portion weights; any approximation is stated in the source. Treat all derived figures as estimates.",
  "ingredients": [
   {
    "name": "basmati rice",
@@ -209,7 +209,9 @@
    "name": "chickpea flour",
    "aliases": [
     "besan",
-    "gram flour"
+    "gram flour",
+    "sattu",
+    "roasted gram flour"
    ],
    "category": "grain",
    "diet": "vegan",
@@ -884,7 +886,8 @@
    "name": "garlic",
    "aliases": [
     "garlic cloves",
-    "garlic clove"
+    "garlic clove",
+    "green garlic"
    ],
    "category": "aromatic",
    "diet": "vegan",
@@ -1468,7 +1471,9 @@
    "name": "grated coconut",
    "aliases": [
     "coconut",
-    "desiccated coconut"
+    "desiccated coconut",
+    "coconut slices",
+    "fresh coconut"
    ],
    "category": "fruit",
    "diet": "vegan",
@@ -1606,7 +1611,10 @@
    "name": "salt",
    "aliases": [
     "sea salt",
-    "kosher salt"
+    "kosher salt",
+    "black salt",
+    "kala namak",
+    "rock salt"
    ],
    "category": "spice",
    "diet": "vegan",
@@ -1694,7 +1702,10 @@
     "red chili powder",
     "chilli powder",
     "paprika",
-    "chili flakes"
+    "chili flakes",
+    "kashmiri chili powder",
+    "kashmiri red chili powder",
+    "deggi mirch"
    ],
    "category": "spice",
    "diet": "vegan",
@@ -1759,6 +1770,1994 @@
     "fat_g": 4.3
    },
    "density_g_per_ml": 0.3
+  },
+  {
+   "name": "toor dal",
+   "aliases": [
+    "arhar dal",
+    "tuvar dal",
+    "pigeon peas",
+    "red gram"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 343.0,
+    "protein_g": 21.7,
+    "carbs_g": 62.78,
+    "fat_g": 1.49
+   },
+   "density_g_per_ml": 0.866,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172436: Pigeon peas (red gram), mature seeds, raw"
+  },
+  {
+   "name": "urad dal",
+   "aliases": [
+    "black gram",
+    "urad",
+    "split urad dal",
+    "white urad dal",
+    "whole urad"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 341.0,
+    "protein_g": 25.21,
+    "carbs_g": 58.99,
+    "fat_g": 1.64
+   },
+   "density_g_per_ml": 0.875,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174259: Mungo beans, mature seeds, raw"
+  },
+  {
+   "name": "chana dal",
+   "aliases": [
+    "bengal gram dal",
+    "split bengal gram",
+    "split chickpeas"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 378.0,
+    "protein_g": 20.47,
+    "carbs_g": 62.95,
+    "fat_g": 6.04
+   },
+   "density_g_per_ml": 0.845,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173756: Chickpeas (garbanzo beans, bengal gram), mature seeds, raw. values for whole bengal gram (chickpeas), mature seeds, raw"
+  },
+  {
+   "name": "dried chickpeas",
+   "aliases": [
+    "dry chickpeas",
+    "kabuli chana",
+    "black chickpeas",
+    "kala chana",
+    "black chana"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 378.0,
+    "protein_g": 20.47,
+    "carbs_g": 62.95,
+    "fat_g": 6.04
+   },
+   "density_g_per_ml": 0.845,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173756: Chickpeas (garbanzo beans, bengal gram), mature seeds, raw. kala chana uses the same bengal-gram values"
+  },
+  {
+   "name": "dried kidney beans",
+   "aliases": [
+    "dry kidney beans",
+    "red kidney beans"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 337.0,
+    "protein_g": 22.53,
+    "carbs_g": 61.29,
+    "fat_g": 1.06
+   },
+   "density_g_per_ml": 0.825,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173744: Beans, kidney, red, mature seeds, raw"
+  },
+  {
+   "name": "black-eyed peas",
+   "aliases": [
+    "lobia",
+    "cowpeas",
+    "black eyed beans",
+    "chawli"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 336.0,
+    "protein_g": 23.52,
+    "carbs_g": 60.03,
+    "fat_g": 1.26
+   },
+   "density_g_per_ml": 0.71,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173758: Cowpeas, common (blackeyes, crowder, southern), mature seeds, raw"
+  },
+  {
+   "name": "red cowpeas",
+   "aliases": [
+    "red chawli",
+    "red lobia"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 343.0,
+    "protein_g": 23.85,
+    "carbs_g": 59.64,
+    "fat_g": 2.07
+   },
+   "density_g_per_ml": 0.706,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 175208: Cowpeas, catjang, mature seeds, raw. catjang cowpea values"
+  },
+  {
+   "name": "whole moong",
+   "aliases": [
+    "whole mung beans",
+    "green moong",
+    "sabut moong"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 347.0,
+    "protein_g": 23.86,
+    "carbs_g": 62.62,
+    "fat_g": 1.15
+   },
+   "density_g_per_ml": 0.879,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174256: Mung beans, mature seeds, raw"
+  },
+  {
+   "name": "moong sprouts",
+   "aliases": [
+    "bean sprouts",
+    "mung bean sprouts",
+    "sprouted moong",
+    "sprouts"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 30.0,
+    "protein_g": 3.04,
+    "carbs_g": 5.94,
+    "fat_g": 0.18
+   },
+   "density_g_per_ml": 0.44,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169957: Mung beans, mature seeds, sprouted, raw"
+  },
+  {
+   "name": "brown lentils",
+   "aliases": [],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 352.0,
+    "protein_g": 24.63,
+    "carbs_g": 63.35,
+    "fat_g": 1.06
+   },
+   "density_g_per_ml": 0.812,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172420: Lentils, raw"
+  },
+  {
+   "name": "maida",
+   "aliases": [
+    "all-purpose flour",
+    "plain flour",
+    "refined flour",
+    "white flour"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 364.0,
+    "protein_g": 10.33,
+    "carbs_g": 76.31,
+    "fat_g": 0.98
+   },
+   "density_g_per_ml": 0.528,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168936: Wheat flour, white, all-purpose, enriched, unbleached"
+  },
+  {
+   "name": "rice flour",
+   "aliases": [
+    "chawal ka atta"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 366.0,
+    "protein_g": 5.95,
+    "carbs_g": 80.13,
+    "fat_g": 1.42
+   },
+   "density_g_per_ml": 0.668,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169714: Rice flour, white, unenriched"
+  },
+  {
+   "name": "semolina",
+   "aliases": [
+    "rava",
+    "sooji",
+    "suji",
+    "bombay rava"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 360.0,
+    "protein_g": 12.68,
+    "carbs_g": 72.83,
+    "fat_g": 1.05
+   },
+   "density_g_per_ml": 0.706,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169715: Semolina, enriched"
+  },
+  {
+   "name": "cornflour",
+   "aliases": [
+    "cornstarch",
+    "corn starch"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 381.0,
+    "protein_g": 0.26,
+    "carbs_g": 91.27,
+    "fat_g": 0.05
+   },
+   "density_g_per_ml": 0.541,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169698: Cornstarch. Indian 'cornflour' is cornstarch"
+  },
+  {
+   "name": "maize flour",
+   "aliases": [
+    "makki ka atta",
+    "corn flour",
+    "cornmeal"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 362.0,
+    "protein_g": 8.12,
+    "carbs_g": 76.89,
+    "fat_g": 3.59
+   },
+   "density_g_per_ml": 0.516,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169697: Cornmeal, whole-grain, yellow. whole-grain yellow cornmeal"
+  },
+  {
+   "name": "jowar flour",
+   "aliases": [
+    "sorghum flour"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 359.0,
+    "protein_g": 8.43,
+    "carbs_g": 76.64,
+    "fat_g": 3.34
+   },
+   "density_g_per_ml": 0.511,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168943: Sorghum flour, whole-grain"
+  },
+  {
+   "name": "ragi flour",
+   "aliases": [
+    "finger millet flour",
+    "nachni flour",
+    "millet flour"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 382.0,
+    "protein_g": 10.75,
+    "carbs_g": 75.12,
+    "fat_g": 4.25
+   },
+   "density_g_per_ml": 0.503,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172023: Millet flour. approximation: USDA millet flour (proso), not finger millet"
+  },
+  {
+   "name": "broken wheat",
+   "aliases": [
+    "dalia",
+    "bulgur",
+    "cracked wheat"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 342.0,
+    "protein_g": 12.29,
+    "carbs_g": 75.87,
+    "fat_g": 1.33
+   },
+   "density_g_per_ml": 0.592,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170688: Bulgur, dry. bulgur values"
+  },
+  {
+   "name": "sabudana",
+   "aliases": [
+    "tapioca pearls",
+    "sago"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 358.0,
+    "protein_g": 0.19,
+    "carbs_g": 88.69,
+    "fat_g": 0.02
+   },
+   "density_g_per_ml": 0.642,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169717: Tapioca, pearl, dry"
+  },
+  {
+   "name": "flattened rice",
+   "aliases": [
+    "poha",
+    "beaten rice",
+    "aval",
+    "avalakki",
+    "chura"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 365.0,
+    "protein_g": 7.13,
+    "carbs_g": 79.95,
+    "fat_g": 0.66
+   },
+   "density_g_per_ml": 0.782,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168877: Rice, white, long-grain, regular, raw, enriched. approximation: white rice, raw"
+  },
+  {
+   "name": "idli rice",
+   "aliases": [
+    "parboiled rice",
+    "ponni rice"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 374.0,
+    "protein_g": 7.51,
+    "carbs_g": 80.89,
+    "fat_g": 1.03
+   },
+   "density_g_per_ml": 0.782,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169707: Rice, white, long-grain, parboiled, enriched, dry"
+  },
+  {
+   "name": "short-grain rice",
+   "aliases": [
+    "seeraga samba rice",
+    "jeerakasala rice",
+    "sona masuri rice",
+    "gobindobhog rice"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 358.0,
+    "protein_g": 6.5,
+    "carbs_g": 79.15,
+    "fat_g": 0.52
+   },
+   "density_g_per_ml": 0.845,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168881: Rice, white, short-grain, enriched, uncooked"
+  },
+  {
+   "name": "puffed rice",
+   "aliases": [
+    "murmura",
+    "kurmura",
+    "mamra"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 402.0,
+    "protein_g": 6.3,
+    "carbs_g": 89.8,
+    "fat_g": 0.5
+   },
+   "density_g_per_ml": 0.059,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173912: Cereals ready-to-eat, rice, puffed, fortified. fortified ready-to-eat values"
+  },
+  {
+   "name": "makhana",
+   "aliases": [
+    "fox nuts",
+    "lotus seeds"
+   ],
+   "category": "seed",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 332.0,
+    "protein_g": 15.41,
+    "carbs_g": 64.47,
+    "fat_g": 1.97
+   },
+   "density_g_per_ml": 0.135,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170149: Seeds, lotus seeds, dried. lotus seeds, dried"
+  },
+  {
+   "name": "pav",
+   "aliases": [
+    "burger bun",
+    "bun",
+    "ladi pav",
+    "dinner roll"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 279.0,
+    "protein_g": 9.77,
+    "carbs_g": 50.12,
+    "fat_g": 3.91
+   },
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172796: Rolls, hamburger or hotdog, plain. plain hamburger roll values"
+  },
+  {
+   "name": "pita bread",
+   "aliases": [
+    "pita"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 275.0,
+    "protein_g": 9.1,
+    "carbs_g": 55.7,
+    "fat_g": 1.2
+   },
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174915: Bread, pita, white, enriched"
+  },
+  {
+   "name": "baguette",
+   "aliases": [
+    "french bread"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 272.0,
+    "protein_g": 10.75,
+    "carbs_g": 51.88,
+    "fat_g": 2.42
+   },
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172675: Bread, french or vienna (includes sourdough)"
+  },
+  {
+   "name": "bread crumbs",
+   "aliases": [
+    "breadcrumbs",
+    "panko"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "gluten"
+   ],
+   "per_100g": {
+    "calories": 395.0,
+    "protein_g": 13.35,
+    "carbs_g": 71.98,
+    "fat_g": 5.3
+   },
+   "density_g_per_ml": 0.456,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174928: Bread, crumbs, dry, grated, plain"
+  },
+  {
+   "name": "tortilla chips",
+   "aliases": [
+    "nachos chips"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 472.0,
+    "protein_g": 7.1,
+    "carbs_g": 67.78,
+    "fat_g": 20.68
+   },
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 167558: Snacks, tortilla chips, plain, white corn, salted"
+  },
+  {
+   "name": "cornflakes",
+   "aliases": [
+    "corn flakes"
+   ],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 384.0,
+    "protein_g": 5.9,
+    "carbs_g": 88.01,
+    "fat_g": 0.91
+   },
+   "density_g_per_ml": 0.118,
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174648: Cereals ready-to-eat, RALSTON Corn Flakes"
+  },
+  {
+   "name": "granola",
+   "aliases": [],
+   "category": "grain",
+   "diet": "vegan",
+   "allergens": [
+    "tree_nut"
+   ],
+   "per_100g": {
+    "calories": 489.0,
+    "protein_g": 13.67,
+    "carbs_g": 53.88,
+    "fat_g": 24.31
+   },
+   "density_g_per_ml": 0.516,
+   "state": "as sold",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171646: Cereals ready-to-eat, granola, homemade. homemade granola values"
+  },
+  {
+   "name": "papad",
+   "aliases": [
+    "papadum",
+    "appalam"
+   ],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 371.0,
+    "protein_g": 25.56,
+    "carbs_g": 59.87,
+    "fat_g": 3.25
+   },
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168106: Papad"
+  },
+  {
+   "name": "mutton",
+   "aliases": [
+    "goat meat",
+    "goat",
+    "mutton mince",
+    "mutton keema"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 109.0,
+    "protein_g": 20.6,
+    "carbs_g": 0.0,
+    "fat_g": 2.31
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 175303: Game meat, goat, raw. goat, raw; mince with more fat will be higher"
+  },
+  {
+   "name": "lamb mince",
+   "aliases": [
+    "ground lamb",
+    "minced lamb"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 282.0,
+    "protein_g": 16.56,
+    "carbs_g": 0.0,
+    "fat_g": 23.41
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174370: Lamb, ground, raw"
+  },
+  {
+   "name": "chicken mince",
+   "aliases": [
+    "chicken keema",
+    "ground chicken",
+    "minced chicken"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 143.0,
+    "protein_g": 17.44,
+    "carbs_g": 0.04,
+    "fat_g": 8.1
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171116: Chicken, ground, raw"
+  },
+  {
+   "name": "chicken wings",
+   "aliases": [
+    "chicken wing"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 191.0,
+    "protein_g": 17.52,
+    "carbs_g": 0.0,
+    "fat_g": 12.85
+   },
+   "state": "raw, with skin",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172390: Chicken, broilers or fryers, wing, meat and skin, raw"
+  },
+  {
+   "name": "pork",
+   "aliases": [
+    "pork loin"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [],
+   "per_100g": {
+    "calories": 198.0,
+    "protein_g": 19.74,
+    "carbs_g": 0.0,
+    "fat_g": 12.58
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 167818: Pork, fresh, loin, whole, separable lean and fat, raw. loin, lean and fat"
+  },
+  {
+   "name": "fish",
+   "aliases": [
+    "rohu",
+    "catla",
+    "fish fillet",
+    "fish pieces"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 127.0,
+    "protein_g": 17.83,
+    "carbs_g": 0.0,
+    "fat_g": 5.6
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171952: Fish, carp, raw. approximation: carp (rohu and catla are carps)"
+  },
+  {
+   "name": "surmai",
+   "aliases": [
+    "king mackerel",
+    "seer fish",
+    "kingfish"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 105.0,
+    "protein_g": 20.28,
+    "carbs_g": 0.0,
+    "fat_g": 2.0
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 175122: Fish, mackerel, king, raw"
+  },
+  {
+   "name": "pomfret",
+   "aliases": [
+    "pompano"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 164.0,
+    "protein_g": 18.48,
+    "carbs_g": 0.0,
+    "fat_g": 9.47
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173682: Fish, pompano, florida, raw. approximation: Florida pompano"
+  },
+  {
+   "name": "bangda",
+   "aliases": [
+    "mackerel",
+    "indian mackerel"
+   ],
+   "category": "protein",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 139.0,
+    "protein_g": 19.29,
+    "carbs_g": 0.0,
+    "fat_g": 6.3
+   },
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173673: Fish, mackerel, spanish, raw. approximation: Spanish mackerel"
+  },
+  {
+   "name": "mustard oil",
+   "aliases": [
+    "sarson ka tel"
+   ],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [
+    "mustard"
+   ],
+   "per_100g": {
+    "calories": 884.0,
+    "protein_g": 0.0,
+    "carbs_g": 0.0,
+    "fat_g": 100.0
+   },
+   "density_g_per_ml": 0.921,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172337: Oil, mustard"
+  },
+  {
+   "name": "coconut oil",
+   "aliases": [],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [
+    "coconut"
+   ],
+   "per_100g": {
+    "calories": 892.0,
+    "protein_g": 0.0,
+    "carbs_g": 0.0,
+    "fat_g": 99.06
+   },
+   "density_g_per_ml": 0.92,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171412: Oil, coconut"
+  },
+  {
+   "name": "peanut oil",
+   "aliases": [
+    "groundnut oil"
+   ],
+   "category": "fat",
+   "diet": "vegan",
+   "allergens": [
+    "peanut"
+   ],
+   "per_100g": {
+    "calories": 884.0,
+    "protein_g": 0.0,
+    "carbs_g": 0.0,
+    "fat_g": 100.0
+   },
+   "density_g_per_ml": 0.913,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171410: Oil, peanut, salad or cooking"
+  },
+  {
+   "name": "tamarind",
+   "aliases": [
+    "imli",
+    "tamarind pulp"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 239.0,
+    "protein_g": 2.8,
+    "carbs_g": 62.5,
+    "fat_g": 0.6
+   },
+   "density_g_per_ml": 0.507,
+   "state": "pulp",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 167763: Tamarinds, raw"
+  },
+  {
+   "name": "shallots",
+   "aliases": [
+    "sambar onions",
+    "small onions",
+    "pearl onions"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 72.0,
+    "protein_g": 2.5,
+    "carbs_g": 16.8,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.676,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170499: Shallots, raw"
+  },
+  {
+   "name": "pumpkin",
+   "aliases": [
+    "kaddu",
+    "red pumpkin"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 26.0,
+    "protein_g": 1.0,
+    "carbs_g": 6.5,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.49,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168448: Pumpkin, raw"
+  },
+  {
+   "name": "okra",
+   "aliases": [
+    "bhindi",
+    "lady finger",
+    "ladies finger"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 33.0,
+    "protein_g": 1.93,
+    "carbs_g": 7.45,
+    "fat_g": 0.19
+   },
+   "density_g_per_ml": 0.423,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169260: Okra, raw"
+  },
+  {
+   "name": "bottle gourd",
+   "aliases": [
+    "lauki",
+    "doodhi",
+    "calabash"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 14.0,
+    "protein_g": 0.62,
+    "carbs_g": 3.39,
+    "fat_g": 0.02
+   },
+   "density_g_per_ml": 0.49,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169232: Gourd, white-flowered (calabash), raw"
+  },
+  {
+   "name": "ash gourd",
+   "aliases": [
+    "wax gourd",
+    "petha",
+    "white pumpkin"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 13.0,
+    "protein_g": 0.4,
+    "carbs_g": 3.0,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.558,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170069: Waxgourd, (chinese preserving melon), raw"
+  },
+  {
+   "name": "ridge gourd",
+   "aliases": [
+    "turai",
+    "tori",
+    "beerakaya",
+    "sponge gourd"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 20.0,
+    "protein_g": 1.2,
+    "carbs_g": 4.35,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.402,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168414: Gourd, dishcloth (towelgourd), raw. approximation: dishcloth gourd (another luffa)"
+  },
+  {
+   "name": "bitter gourd",
+   "aliases": [
+    "karela"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 17.0,
+    "protein_g": 1.0,
+    "carbs_g": 3.7,
+    "fat_g": 0.17
+   },
+   "density_g_per_ml": 0.393,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168393: Balsam-pear (bitter gourd), pods, raw"
+  },
+  {
+   "name": "drumstick",
+   "aliases": [
+    "moringa pods",
+    "drumsticks",
+    "murungakkai"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 37.0,
+    "protein_g": 2.1,
+    "carbs_g": 8.53,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.423,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170483: Drumstick pods, raw"
+  },
+  {
+   "name": "beetroot",
+   "aliases": [
+    "beet",
+    "beets"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 43.0,
+    "protein_g": 1.61,
+    "carbs_g": 9.56,
+    "fat_g": 0.17
+   },
+   "density_g_per_ml": 0.575,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169145: Beets, raw"
+  },
+  {
+   "name": "radish",
+   "aliases": [
+    "mooli",
+    "daikon",
+    "white radish"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 18.0,
+    "protein_g": 0.6,
+    "carbs_g": 4.1,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 0.49,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168451: Radishes, oriental, raw"
+  },
+  {
+   "name": "celery",
+   "aliases": [],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 14.0,
+    "protein_g": 0.69,
+    "carbs_g": 2.97,
+    "fat_g": 0.17
+   },
+   "density_g_per_ml": 0.507,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169988: Celery, raw"
+  },
+  {
+   "name": "yam",
+   "aliases": [
+    "suran",
+    "elephant foot yam",
+    "purple yam"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 118.0,
+    "protein_g": 1.53,
+    "carbs_g": 27.88,
+    "fat_g": 0.17
+   },
+   "density_g_per_ml": 0.634,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170071: Yam, raw"
+  },
+  {
+   "name": "colocasia",
+   "aliases": [
+    "arbi",
+    "taro",
+    "taro root"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 112.0,
+    "protein_g": 1.5,
+    "carbs_g": 26.46,
+    "fat_g": 0.2
+   },
+   "density_g_per_ml": 0.44,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169308: Taro, raw"
+  },
+  {
+   "name": "colocasia leaves",
+   "aliases": [
+    "arbi leaves",
+    "taro leaves",
+    "patra leaves"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 42.0,
+    "protein_g": 4.98,
+    "carbs_g": 6.7,
+    "fat_g": 0.74
+   },
+   "density_g_per_ml": 0.118,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168487: Taro leaves, raw"
+  },
+  {
+   "name": "mustard greens",
+   "aliases": [
+    "sarson",
+    "sarson ka saag"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 27.0,
+    "protein_g": 2.86,
+    "carbs_g": 4.67,
+    "fat_g": 0.42
+   },
+   "density_g_per_ml": 0.237,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169256: Mustard greens, raw"
+  },
+  {
+   "name": "amaranth leaves",
+   "aliases": [
+    "chaulai",
+    "thotakura",
+    "keerai"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 23.0,
+    "protein_g": 2.46,
+    "carbs_g": 4.02,
+    "fat_g": 0.33
+   },
+   "density_g_per_ml": 0.118,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168385: Amaranth leaves, raw"
+  },
+  {
+   "name": "yardlong beans",
+   "aliases": [
+    "long beans",
+    "chawli beans",
+    "barbati"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 47.0,
+    "protein_g": 2.8,
+    "carbs_g": 8.35,
+    "fat_g": 0.4
+   },
+   "density_g_per_ml": 0.385,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169222: Yardlong bean, raw"
+  },
+  {
+   "name": "bamboo shoot",
+   "aliases": [
+    "bamboo shoots"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 27.0,
+    "protein_g": 2.6,
+    "carbs_g": 5.2,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.642,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169210: Bamboo shoots, raw"
+  },
+  {
+   "name": "raw jackfruit",
+   "aliases": [
+    "kathal",
+    "jackfruit"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 95.0,
+    "protein_g": 1.72,
+    "carbs_g": 23.25,
+    "fat_g": 0.64
+   },
+   "density_g_per_ml": 0.697,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174687: Jackfruit, raw. approximation: ripe jackfruit values"
+  },
+  {
+   "name": "raw papaya",
+   "aliases": [
+    "green papaya"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 43.0,
+    "protein_g": 0.47,
+    "carbs_g": 10.82,
+    "fat_g": 0.26
+   },
+   "density_g_per_ml": 0.972,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169926: Papayas, raw. approximation: ripe papaya values"
+  },
+  {
+   "name": "raw mango",
+   "aliases": [
+    "green mango",
+    "kairi"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 60.0,
+    "protein_g": 0.82,
+    "carbs_g": 14.98,
+    "fat_g": 0.38
+   },
+   "density_g_per_ml": 0.697,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169910: Mangos, raw. approximation: ripe mango values"
+  },
+  {
+   "name": "plantain",
+   "aliases": [
+    "raw banana",
+    "ripe plantain",
+    "kacha kela",
+    "nendran"
+   ],
+   "category": "vegetable",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 122.0,
+    "protein_g": 1.3,
+    "carbs_g": 31.89,
+    "fat_g": 0.35
+   },
+   "density_g_per_ml": 0.626,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169130: Plantains, yellow, raw"
+  },
+  {
+   "name": "mango",
+   "aliases": [
+    "mangoes",
+    "ripe mango"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 60.0,
+    "protein_g": 0.82,
+    "carbs_g": 14.98,
+    "fat_g": 0.38
+   },
+   "density_g_per_ml": 0.697,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169910: Mangos, raw"
+  },
+  {
+   "name": "papaya",
+   "aliases": [],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 43.0,
+    "protein_g": 0.47,
+    "carbs_g": 10.82,
+    "fat_g": 0.26
+   },
+   "density_g_per_ml": 0.972,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169926: Papayas, raw"
+  },
+  {
+   "name": "pineapple",
+   "aliases": [],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 50.0,
+    "protein_g": 0.54,
+    "carbs_g": 13.12,
+    "fat_g": 0.12
+   },
+   "density_g_per_ml": 0.697,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169124: Pineapple, raw, all varieties"
+  },
+  {
+   "name": "pomegranate",
+   "aliases": [
+    "anar",
+    "pomegranate seeds",
+    "pomegranate arils"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 83.0,
+    "protein_g": 1.67,
+    "carbs_g": 18.7,
+    "fat_g": 1.17
+   },
+   "density_g_per_ml": 0.735,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169134: Pomegranates, raw"
+  },
+  {
+   "name": "guava",
+   "aliases": [
+    "amrood"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 68.0,
+    "protein_g": 2.55,
+    "carbs_g": 14.32,
+    "fat_g": 0.95
+   },
+   "density_g_per_ml": 0.697,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 173044: Guavas, common, raw"
+  },
+  {
+   "name": "strawberries",
+   "aliases": [
+    "strawberry"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 32.0,
+    "protein_g": 0.67,
+    "carbs_g": 7.68,
+    "fat_g": 0.3
+   },
+   "density_g_per_ml": 0.702,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 167762: Strawberries, raw"
+  },
+  {
+   "name": "raisins",
+   "aliases": [
+    "kishmish",
+    "sultanas"
+   ],
+   "category": "fruit",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 299.0,
+    "protein_g": 3.3,
+    "carbs_g": 79.32,
+    "fat_g": 0.25
+   },
+   "density_g_per_ml": 0.697,
+   "state": "dried",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168165: Raisins, dark, seedless (Includes foods for USDA's Food Distribution Program)"
+  },
+  {
+   "name": "olives",
+   "aliases": [
+    "black olives",
+    "olive"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 116.0,
+    "protein_g": 0.84,
+    "carbs_g": 6.04,
+    "fat_g": 10.9
+   },
+   "density_g_per_ml": 0.568,
+   "state": "canned",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 169094: Olives, ripe, canned (small-extra large)"
+  },
+  {
+   "name": "pine nuts",
+   "aliases": [],
+   "category": "nut",
+   "diet": "vegan",
+   "allergens": [
+    "tree_nut"
+   ],
+   "per_100g": {
+    "calories": 673.0,
+    "protein_g": 13.69,
+    "carbs_g": 13.08,
+    "fat_g": 68.37
+   },
+   "density_g_per_ml": 0.571,
+   "state": "dried",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170591: Nuts, pine nuts, dried"
+  },
+  {
+   "name": "poppy seeds",
+   "aliases": [
+    "khus khus",
+    "posto"
+   ],
+   "category": "seed",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 525.0,
+    "protein_g": 17.99,
+    "carbs_g": 28.13,
+    "fat_g": 41.56
+   },
+   "density_g_per_ml": 0.595,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171330: Spices, poppy seed"
+  },
+  {
+   "name": "parsley",
+   "aliases": [],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 36.0,
+    "protein_g": 2.97,
+    "carbs_g": 6.33,
+    "fat_g": 0.79
+   },
+   "density_g_per_ml": 0.257,
+   "state": "fresh",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170416: Parsley, fresh"
+  },
+  {
+   "name": "dill leaves",
+   "aliases": [
+    "dill",
+    "shepu",
+    "suva"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 43.0,
+    "protein_g": 3.46,
+    "carbs_g": 7.02,
+    "fat_g": 1.12
+   },
+   "density_g_per_ml": 0.038,
+   "state": "fresh",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172233: Dill weed, fresh"
+  },
+  {
+   "name": "thai basil",
+   "aliases": [
+    "basil leaves",
+    "holy basil"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 23.0,
+    "protein_g": 3.15,
+    "carbs_g": 2.65,
+    "fat_g": 0.64
+   },
+   "density_g_per_ml": 0.179,
+   "state": "fresh",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172232: Basil, fresh. sweet basil values"
+  },
+  {
+   "name": "lemongrass",
+   "aliases": [
+    "lemon grass"
+   ],
+   "category": "herb",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 99.0,
+    "protein_g": 1.82,
+    "carbs_g": 25.31,
+    "fat_g": 0.49
+   },
+   "density_g_per_ml": 0.325,
+   "state": "raw",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168573: Lemon grass (citronella), raw"
+  },
+  {
+   "name": "fennel seeds",
+   "aliases": [
+    "saunf",
+    "fennel",
+    "fennel powder",
+    "saunf powder"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 345.0,
+    "protein_g": 15.8,
+    "carbs_g": 52.29,
+    "fat_g": 14.87
+   },
+   "density_g_per_ml": 0.406,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171323: Spices, fennel seed"
+  },
+  {
+   "name": "fenugreek seeds",
+   "aliases": [
+    "methi seeds",
+    "methi dana"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 323.0,
+    "protein_g": 23.0,
+    "carbs_g": 58.35,
+    "fat_g": 6.41
+   },
+   "density_g_per_ml": 0.751,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171324: Spices, fenugreek seed"
+  },
+  {
+   "name": "bay leaf",
+   "aliases": [
+    "tej patta",
+    "bay leaves"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 313.0,
+    "protein_g": 7.61,
+    "carbs_g": 74.97,
+    "fat_g": 8.36
+   },
+   "density_g_per_ml": 0.122,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170917: Spices, bay leaf"
+  },
+  {
+   "name": "cardamom",
+   "aliases": [
+    "green cardamom",
+    "elaichi",
+    "black cardamom"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 311.0,
+    "protein_g": 10.76,
+    "carbs_g": 68.47,
+    "fat_g": 6.7
+   },
+   "density_g_per_ml": 0.406,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170919: Spices, cardamom"
+  },
+  {
+   "name": "coriander seeds",
+   "aliases": [
+    "dhania seeds",
+    "whole coriander"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 298.0,
+    "protein_g": 12.37,
+    "carbs_g": 54.99,
+    "fat_g": 17.77
+   },
+   "density_g_per_ml": 0.365,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170922: Spices, coriander seed"
+  },
+  {
+   "name": "saffron",
+   "aliases": [
+    "kesar"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 310.0,
+    "protein_g": 11.43,
+    "carbs_g": 65.37,
+    "fat_g": 5.85
+   },
+   "density_g_per_ml": 0.142,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170934: Spices, saffron"
+  },
+  {
+   "name": "cinnamon",
+   "aliases": [
+    "dalchini",
+    "cinnamon stick"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 247.0,
+    "protein_g": 3.99,
+    "carbs_g": 80.59,
+    "fat_g": 1.24
+   },
+   "density_g_per_ml": 0.527,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171320: Spices, cinnamon, ground"
+  },
+  {
+   "name": "cloves",
+   "aliases": [
+    "laung",
+    "clove"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 274.0,
+    "protein_g": 5.97,
+    "carbs_g": 65.53,
+    "fat_g": 13.0
+   },
+   "density_g_per_ml": 0.44,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171321: Spices, cloves, ground"
+  },
+  {
+   "name": "nutmeg",
+   "aliases": [
+    "jaiphal"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 525.0,
+    "protein_g": 5.84,
+    "carbs_g": 49.29,
+    "fat_g": 36.31
+   },
+   "density_g_per_ml": 0.473,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171326: Spices, nutmeg, ground"
+  },
+  {
+   "name": "star anise",
+   "aliases": [
+    "chakra phool"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 337.0,
+    "protein_g": 17.6,
+    "carbs_g": 50.02,
+    "fat_g": 15.9
+   },
+   "density_g_per_ml": 0.453,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171316: Spices, anise seed. approximation: anise seed values"
+  },
+  {
+   "name": "dry ginger powder",
+   "aliases": [
+    "sonth",
+    "saunth",
+    "ground ginger"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 335.0,
+    "protein_g": 8.98,
+    "carbs_g": 71.62,
+    "fat_g": 4.24
+   },
+   "density_g_per_ml": 0.365,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170926: Spices, ginger, ground"
+  },
+  {
+   "name": "garlic powder",
+   "aliases": [],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 331.0,
+    "protein_g": 16.55,
+    "carbs_g": 72.73,
+    "fat_g": 0.73
+   },
+   "density_g_per_ml": 0.656,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171325: Spices, garlic powder"
+  },
+  {
+   "name": "rosemary",
+   "aliases": [],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 331.0,
+    "protein_g": 4.88,
+    "carbs_g": 64.06,
+    "fat_g": 15.22
+   },
+   "density_g_per_ml": 0.243,
+   "state": "dried",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171333: Spices, rosemary, dried"
+  },
+  {
+   "name": "thyme",
+   "aliases": [],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 276.0,
+    "protein_g": 9.11,
+    "carbs_g": 63.94,
+    "fat_g": 7.43
+   },
+   "density_g_per_ml": 0.284,
+   "state": "dried",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170938: Spices, thyme, dried"
+  },
+  {
+   "name": "dried red chili",
+   "aliases": [
+    "dry red chili",
+    "red chili",
+    "whole red chili",
+    "kashmiri chili",
+    "byadgi chili",
+    "dried red chilies",
+    "kashmiri red chili"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 324.0,
+    "protein_g": 10.58,
+    "carbs_g": 69.86,
+    "fat_g": 5.81
+   },
+   "density_g_per_ml": 0.156,
+   "state": "dried",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168570: Peppers, hot chile, sun-dried"
+  },
+  {
+   "name": "mustard powder",
+   "aliases": [
+    "ground mustard"
+   ],
+   "category": "spice",
+   "diet": "vegan",
+   "allergens": [
+    "mustard"
+   ],
+   "per_100g": {
+    "calories": 508.0,
+    "protein_g": 26.08,
+    "carbs_g": 28.09,
+    "fat_g": 36.24
+   },
+   "density_g_per_ml": 0.426,
+   "state": "ground",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 170929: Spices, mustard seed, ground"
+  },
+  {
+   "name": "chili sauce",
+   "aliases": [
+    "hot sauce",
+    "red chili sauce",
+    "green chili sauce",
+    "sriracha"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 93.0,
+    "protein_g": 1.93,
+    "carbs_g": 19.16,
+    "fat_g": 0.93
+   },
+   "density_g_per_ml": 1.319,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 171186: Sauce, hot chile, sriracha. approximation: sriracha values"
+  },
+  {
+   "name": "tomato ketchup",
+   "aliases": [
+    "ketchup",
+    "catsup"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 101.0,
+    "protein_g": 1.04,
+    "carbs_g": 27.4,
+    "fat_g": 0.1
+   },
+   "density_g_per_ml": 1.15,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 168556: Catsup"
+  },
+  {
+   "name": "fish sauce",
+   "aliases": [],
+   "category": "condiment",
+   "diet": "omnivore",
+   "allergens": [
+    "fish"
+   ],
+   "per_100g": {
+    "calories": 35.0,
+    "protein_g": 5.06,
+    "carbs_g": 3.64,
+    "fat_g": 0.01
+   },
+   "density_g_per_ml": 1.217,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 174531: Sauce, fish, ready-to-serve"
+  },
+  {
+   "name": "balsamic vinegar",
+   "aliases": [],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 88.0,
+    "protein_g": 0.49,
+    "carbs_g": 17.03,
+    "fat_g": 0.0
+   },
+   "density_g_per_ml": 1.078,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172241: Vinegar, balsamic"
+  },
+  {
+   "name": "baking powder",
+   "aliases": [],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 53.0,
+    "protein_g": 0.0,
+    "carbs_g": 27.7,
+    "fat_g": 0.0
+   },
+   "density_g_per_ml": 0.933,
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 172803: Leavening agents, baking powder, double-acting, sodium aluminum sulfate"
+  },
+  {
+   "name": "yeast",
+   "aliases": [
+    "dry yeast",
+    "instant yeast",
+    "active dry yeast"
+   ],
+   "category": "condiment",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 325.0,
+    "protein_g": 40.44,
+    "carbs_g": 41.22,
+    "fat_g": 7.61
+   },
+   "density_g_per_ml": 0.812,
+   "state": "dry",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 175043: Leavening agents, yeast, baker's, active dry"
+  },
+  {
+   "name": "baked beans",
+   "aliases": [],
+   "category": "legume",
+   "diet": "vegan",
+   "allergens": [],
+   "per_100g": {
+    "calories": 94.0,
+    "protein_g": 4.75,
+    "carbs_g": 21.14,
+    "fat_g": 0.37
+   },
+   "density_g_per_ml": 1.074,
+   "state": "canned",
+   "source": "USDA FoodData Central, SR Legacy (April 2018), fdc_id 175182: Beans, baked, canned, plain or vegetarian"
   }
  ]
 }

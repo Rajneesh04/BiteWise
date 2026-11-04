@@ -144,6 +144,9 @@ pub struct IngredientRecord {
     pub grams_per_piece: Option<f64>,
     #[serde(default)]
     pub state: Option<String>,
+    /// Where the values come from (database, food id, any approximation).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl IngredientRecord {
@@ -245,6 +248,12 @@ impl NutritionSource for StaticNutritionDb {
                 let wants_cooked = key.split(' ').any(|w| matches!(w, "cooked" | "boiled" | "steamed"));
                 let record_uncooked = r.state.as_deref().is_some_and(|s| s.contains("raw") || s.contains("dry"));
                 if wants_cooked && record_uncooked {
+                    return None;
+                }
+                // Likewise "dried chickpeas" must not use a cooked/canned record.
+                let wants_dry = key.split(' ').any(|w| matches!(w, "dried" | "dry"));
+                let record_cooked = r.state.as_deref().is_some_and(|s| s.contains("cooked") || s.contains("canned"));
+                if wants_dry && record_cooked && r.category == Category::Legume {
                     return None;
                 }
                 return Some(r);

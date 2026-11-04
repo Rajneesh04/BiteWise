@@ -21,7 +21,9 @@ fn dataset_loads_and_energy_dense_records_are_atwater_consistent() {
     assert!(db.records().len() >= 90);
     for r in db.records() {
         let m = r.per_100g;
-        if m.calories >= 100.0 && r.category != Category::Spice {
+        // Hand-entered records only: USDA-sourced ones keep the database's values,
+        // where carbohydrate by difference includes fibre (yeast, ketchup).
+        if m.calories >= 100.0 && r.category != Category::Spice && r.source.is_none() {
             let dev = (m.atwater_calories() - m.calories).abs() / m.calories;
             assert!(dev < 0.12, "{} deviates {:.0}% from Atwater", r.name, dev * 100.0);
         }
@@ -176,4 +178,29 @@ fn model_estimate_cross_check() {
     let r = calculate(&[line("paneer", 200.0, Unit::G)], 2, &db);
     assert!(compare_with_model_estimate(&r.per_serving, 270.0).is_none());
     assert!(compare_with_model_estimate(&r.per_serving, 600.0).unwrap().contains("265"));
+}
+
+#[test]
+fn usda_sourced_staples_resolve_with_their_state() {
+    let db = db();
+    for (name, expected) in [
+        ("toor dal", "toor dal"),
+        ("arhar dal", "toor dal"),
+        ("whole urad dal", "urad dal"),
+        ("rava", "semolina"),
+        ("poha", "flattened rice"),
+        ("raw banana", "plantain"),
+        ("kala chana", "dried chickpeas"),
+        ("mutton keema", "mutton"),
+        ("bhindi", "okra"),
+        ("curd", "yogurt"),
+    ] {
+        assert_eq!(db.lookup(name).map(|r| r.name.as_str()), Some(expected), "{name}");
+    }
+    let toor = db.lookup("toor dal").unwrap();
+    assert!(toor.source.as_deref().is_some_and(|s| s.contains("fdc_id 172436")));
+    assert!(approx(toor.per_100g.protein_g, 21.7, 0.01));
+    // A dry legume never falls back to a cooked/canned record by stripping "dried".
+    assert!(db.lookup("dried kidney beans").is_some_and(|r| r.state.as_deref() == Some("dry")));
+    assert!(db.lookup("dry chickpeas").is_some_and(|r| r.state.as_deref() == Some("dry")));
 }

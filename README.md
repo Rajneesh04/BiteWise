@@ -74,7 +74,7 @@ Goal presets (Hypertrophy 2,600 kcal / 180 P / 290 C / 78 F, Fat Loss 1,700 / 15
 
 `backend/data/dishes.jsonl` holds 596 dishes, one JSON object per line: name, aliases, meal slots, cuisine, region, diet (vegan, vegetarian, eggetarian, non_veg), main protein, kind (meal, curry, dry, rice, bread, snack, soup, salad, drink), usual accompaniment, minutes, advance prep (soaking, fermenting, marinating) and key ingredients. Coverage: 456 Indian dishes across regions (breakfasts, North and South mains, East, Northeast, West and Central, snacks and street food), 85 continental (sandwiches, pasta, pizza, wraps, Mexican, salads, soups, Western breakfasts), 48 Asian (Indo-Chinese, momos, Thai, Burmese) and 7 Mediterranean. By slot: 119 breakfast, 396 lunch, 181 snack, 438 dinner. By diet: 244 vegan, 171 vegetarian, 27 eggetarian, 154 non-veg.
 
-Swaps, "another dish" and single-dish ideas pick from the catalog too. Authoring rules and allowed values: `backend/data/dishes/SPEC.md`. After editing, run `python3 -I backend/data/dishes/validate.py backend/data/dishes.jsonl` (checks fields, duplicate names/aliases, and that the diet matches the listed ingredients) and `cargo test --test catalog --test catalog_week`. About 75% of key-ingredient mentions have nutrition records; the most common gaps are dals (toor, urad, chana), maida, rice flour, semolina, flattened rice, mutton, fish, and cooking oils other than the generic ones.
+Swaps, "another dish" and single-dish ideas pick from the catalog too. Authoring rules and allowed values: `backend/data/dishes/SPEC.md`. After editing, run `python3 -I backend/data/dishes/validate.py backend/data/dishes.jsonl` (checks fields, duplicate names/aliases, and that the diet matches the listed ingredients) and `cargo test --test catalog --test catalog_week`. About 91% of key-ingredient mentions have nutrition records. The rest are mostly spice blends, leaves and garnishes used in small amounts (curry leaves, asafoetida, chaat masala, kasuri methi, ajwain, amchur, sev).
 
 ### Plan files
 
@@ -172,7 +172,7 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 | `backend/src/eval/`, `src/bin/eval.rs` | Prompt evaluation: scenarios, metrics, judge, scorecards |
 | `backend/src/nutrition/` | Ingredient records, unit conversion, deterministic macro calculation |
 | `backend/src/validation/` | Preference limits, allergen and exclusion matching, diet checks, target feasibility |
-| `backend/data/ingredients.json` | 99 ingredient records embedded directly into the binary |
+| `backend/data/ingredients.json` | 203 ingredient records embedded in the binary. 104 carry a `source` with the USDA FoodData Central SR Legacy fdc_id they copy (and any approximation); the original 99 are approximate reference values |
 
 ### API
 
@@ -244,7 +244,7 @@ Free-tier alternative: make the backend a `web` service on the free plan (it get
 - **The dish-name check is a heuristic.** It catches invented titles by length and punctuation; a short invented name would pass.
 - **Main protein detection** uses the bundled nutrition data; ingredients without a record don't count towards variety.
 - **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks). Strict diets with short time limits run out of distinct dishes, and those slots repeat.
-- **Nutrition data is approximate** (99 reference records). See the per-recipe status and notes.
+- **Nutrition data is approximate.** 104 of 203 records copy USDA FoodData Central SR Legacy values (some are stated approximations, e.g. finger millet uses USDA millet flour, poha uses raw white rice, rohu/catla use carp); the original 99 are rounded reference values not checked against a specific release. IFCT 2017 would be a better source for Indian staples once its licence is confirmed. See the per-recipe status and notes.
 
 ## Disclaimer
 BiteWise provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice. See `/disclaimer`, `/privacy` and `/terms` in the app.
