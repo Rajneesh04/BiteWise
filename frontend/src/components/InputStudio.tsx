@@ -8,6 +8,7 @@ import {
   MIN_SLOTS,
   SLOTS,
   SLOT_LABEL,
+  cadenceLabel,
   energySplit,
   fmtInt,
   macroBalance,
@@ -21,7 +22,7 @@ import {
 import { CUISINES, DIETS, HIGH_SPEED_MINUTES, MAX_INGREDIENTS, RELAXED_MINUTES, STAPLE_GROUPS, generalPantry } from "@/lib/preferences";
 import { REQUEST_MAX_CHARS, type StudioState } from "@/lib/studio";
 import type { DailyTargets, FieldError, MealSlot, Preferences } from "@/lib/types";
-import { Group, NumberField, Pill, Segmented, Stepper, btnPrimary, btnQuiet } from "./controls";
+import { NumberField, Pill, Segmented, Step, Stepper, btnPrimary, btnQuiet } from "./controls";
 import TermInput from "./TermInput";
 
 export const MACRO_COLORS = { kcal: "#1c1b18", protein: "#4a6b53", carbs: "#d49a35", fat: "#3b5266" };
@@ -49,6 +50,42 @@ export default function InputStudio({
   const noIngredients = prefs.ingredients.length === 0;
   const tooFewSlots = week && studio.mealSlots.length < MIN_SLOTS;
 
+  // Steps open one at a time; collapsed steps show a summary, so the whole set stays in view.
+  const steps = [week ? "cadence" : "slot", "pantry", "goal", "macros", "diet", "request", "exclusions"] as const;
+  type StepId = (typeof steps)[number];
+  const [open, setOpen] = useState<StepId | null>(steps[0]);
+  const [seen, setSeen] = useState<Set<string>>(() => new Set([steps[0]]));
+  const show = (id: StepId | null) => {
+    setOpen(id);
+    if (id) setSeen((v) => new Set(v).add(id));
+  };
+  const toggle = (id: StepId) => show(open === id ? null : id);
+  const next = (id: StepId) => show(steps[steps.indexOf(id) + 1] ?? null);
+  const step = (id: StepId) => ({
+    id,
+    number: steps.indexOf(id) + 1,
+    open: open === id,
+    done: seen.has(id),
+    onToggle: () => toggle(id),
+    onNext: steps.indexOf(id) < steps.length - 1 ? () => next(id) : undefined,
+    nextLabel: STEP_TITLE[steps[steps.indexOf(id) + 1] as StepId] as string | undefined,
+  });
+  // Open the step with the first field error (adjusting state during render, not in an effect).
+  const [errorsShown, setErrorsShown] = useState(fieldErrors);
+  if (errorsShown !== fieldErrors) {
+    setErrorsShown(fieldErrors);
+    const target = fieldErrors.length ? stepForField(fieldErrors[0].field, week) : null;
+    if (target) show(target as StepId);
+  }
+  // Switching modes swaps the first step.
+  if (open === "cadence" && !week) show("slot");
+  if (open === "slot" && week) show("cadence");
+
+  const preset = GOAL_PRESETS.find((g) => g.value === prefs.goal);
+  const dietLabel = DIETS.find((d) => d.value === prefs.diet)?.label ?? "";
+  const cuisineLabel = prefs.cuisines.length ? prefs.cuisines.map((c) => CUISINES.find((x) => x.value === c)?.label ?? c).join(", ") : "Any cuisine";
+  const exclusionCount = prefs.allergies.length + prefs.avoid.length;
+
   return (
     <form
       id="studio"
@@ -73,21 +110,36 @@ export default function InputStudio({
           ]}
         />
 
-        <div className="mt-6">
+        <div className="mt-5">
           {week ? (
-            <Group title="Meal cadence" id="g-cadence" aside={<span className="text-[12px] text-stone">At least {MIN_SLOTS} a day</span>}>
+            <Step
+              {...step("cadence")}
+              title={STEP_TITLE.cadence}
+              summary={cadenceLabel(studio.mealSlots)}
+              attention={tooFewSlots}
+              aside={<span className="text-[12px] text-stone">At least {MIN_SLOTS} a day</span>}
+            >
               <Cadence studio={studio} onStudio={onStudio} />
               {errorsFor("meal_slots").map((e) => (
                 <FieldMsg key={e.message}>{e.message}</FieldMsg>
               ))}
-            </Group>
+            </Step>
           ) : (
-            <Group title="Which meal?" id="g-slot">
+            <Step {...step("slot")} title={STEP_TITLE.slot} summary={SLOT_LABEL[studio.singleSlot]}>
               <SingleSlot studio={studio} onStudio={onStudio} />
-            </Group>
+            </Step>
           )}
 
-          <Group title="Pantry" id="g-pantry">
+          <Step
+            {...step("pantry")}
+            title={STEP_TITLE.pantry}
+            attention={noIngredients}
+            summary={
+              noIngredients
+                ? "Required: add at least one ingredient"
+                : `${prefs.ingredients.slice(0, 4).join(", ")}${prefs.ingredients.length > 4 ? ` +${prefs.ingredients.length - 4} more` : ""}`
+            }
+          >
             <TermInput
               id="ingredients"
               label="Ingredients you have"
@@ -131,9 +183,9 @@ export default function InputStudio({
                 ]}
               />
             </div>
-          </Group>
+          </Step>
 
-          <Group title="Goal" id="g-goal">
+          <Step {...step("goal")} title={STEP_TITLE.goal} summary={preset && preset.value !== "custom" ? `${preset.label} · ${preset.hint}` : "Custom targets"}>
             <Segmented<GoalPreset>
               label="Goal preset"
               name="goal"
@@ -146,9 +198,14 @@ export default function InputStudio({
               options={GOAL_PRESETS.map((g) => ({ value: g.value, label: g.label, hint: g.hint }))}
             />
             <p className="mt-2 text-[12px] leading-relaxed text-stone">Presets fill in starting numbers per person per day. Adjust them below to fit you.</p>
-          </Group>
+          </Step>
 
-          <Group title="Daily macros" id="g-macros" aside={<span className="text-[12px] text-stone">Per person</span>}>
+          <Step
+            {...step("macros")}
+            title={STEP_TITLE.macros}
+            summary={`${fmtInt(studio.daily.calories)} kcal · P ${studio.daily.protein_g} g · C ${studio.daily.carbs_g} g · F ${studio.daily.fat_g} g`}
+            aside={<span className="text-[12px] text-stone">Per person</span>}
+          >
             <Macros
               daily={studio.daily}
               onChange={(daily) => {
@@ -173,9 +230,13 @@ export default function InputStudio({
                 ]}
               />
             </div>
-          </Group>
+          </Step>
 
-          <Group title="Diet & style" id="g-diet">
+          <Step
+            {...step("diet")}
+            title={STEP_TITLE.diet}
+            summary={`${dietLabel} · ${cuisineLabel} · ${prefs.max_cook_minutes} min · ${prefs.servings} ${prefs.servings === 1 ? "person" : "people"}`}
+          >
             <p className="mb-2 text-[13px] font-semibold">Diet</p>
             <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Diet">
               {DIETS.map((d) => (
@@ -214,9 +275,14 @@ export default function InputStudio({
             <div className="mt-4">
               <Stepper id="servings" label="Cooking for" value={prefs.servings} min={1} max={8} onChange={(v) => set("servings", v)} suffix={prefs.servings === 1 ? "person" : "people"} />
             </div>
-          </Group>
+          </Step>
 
-          <Group title="Special requests" id="g-request" aside={<span className="text-[12px] text-stone">Optional</span>}>
+          <Step
+            {...step("request")}
+            title={STEP_TITLE.request}
+            summary={studio.request.trim() ? `“${studio.request.trim()}”` : "None (optional)"}
+            aside={<span className="text-[12px] text-stone">Optional</span>}
+          >
             <label htmlFor="request" className="sr-only">
               Anything specific for this {week ? "week" : "meal"}
             </label>
@@ -239,9 +305,17 @@ export default function InputStudio({
             {errorsFor("request").map((e) => (
               <FieldMsg key={e.message}>{e.message}</FieldMsg>
             ))}
-          </Group>
+          </Step>
 
-          <Group title="Exclusions" id="g-exclusions">
+          <Step
+            {...step("exclusions")}
+            title={STEP_TITLE.exclusions}
+            summary={
+              exclusionCount === 0
+                ? "None"
+                : [prefs.allergies.length && `Allergies: ${prefs.allergies.join(", ")}`, prefs.avoid.length && `Leaving out: ${prefs.avoid.join(", ")}`].filter(Boolean).join(" · ")
+            }
+          >
             <div className="space-y-4">
               <TermInput id="allergies" label="Allergies" tone="exclude" values={prefs.allergies} onChange={(v) => set("allergies", v)} placeholder="peanuts, dairy, gluten…" hint="Matched against ingredient families, e.g. dairy also excludes paneer and ghee." />
               <TermInput id="avoid" label="Foods to leave out" tone="exclude" values={prefs.avoid} onChange={(v) => set("avoid", v)} placeholder="mushrooms, eggplant…" />
@@ -249,7 +323,7 @@ export default function InputStudio({
             <p className="mt-3 text-[12px] leading-relaxed text-stone">
               Dishes containing these are rejected, but allergen safety can&apos;t be guaranteed. Check labels. BiteWise is meal-planning help, not medical advice.
             </p>
-          </Group>
+          </Step>
         </div>
       </div>
 
@@ -263,6 +337,28 @@ export default function InputStudio({
       </div>
     </form>
   );
+}
+
+const STEP_TITLE = {
+  cadence: "Meal cadence",
+  slot: "Which meal?",
+  pantry: "Pantry",
+  goal: "Goal",
+  macros: "Daily macros",
+  diet: "Diet & style",
+  request: "Special requests",
+  exclusions: "Exclusions",
+} as const;
+
+/** The step holding a backend field error. */
+function stepForField(field: string, week: boolean): keyof typeof STEP_TITLE | null {
+  if (field.startsWith("meal_slots")) return week ? "cadence" : "slot";
+  if (field.startsWith("ingredients")) return "pantry";
+  if (field.startsWith("daily_targets") || field.startsWith("targets")) return "macros";
+  if (field.startsWith("request")) return "request";
+  if (field.startsWith("allergies") || field.startsWith("avoid")) return "exclusions";
+  if (["diet", "cuisine", "max_cook_minutes", "servings"].some((f) => field.startsWith(f))) return "diet";
+  return null;
 }
 
 function FieldMsg({ children }: { children: React.ReactNode }) {

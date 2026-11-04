@@ -70,6 +70,10 @@ Goal presets (Hypertrophy 2,600 kcal / 180 P / 290 C / 78 F, Fat Loss 1,700 / 15
 
 **Download A4 PDF** builds a vector PDF in the browser with `@react-pdf/renderer` (loaded on first use). Page 1 is A4 landscape: daily targets, cadence, the 7-day matrix with key ingredient weights per dish, and daily totals. Page 2 is A4 portrait: the grocery checklist grouped by category, with checkboxes, plus batch-prep tips derived from the list. Fonts are embedded from `frontend/public/fonts` (SIL Open Font License; licenses alongside).
 
+### Input studio
+
+The left panel is a numbered accordion: Meal cadence (or Which meal?), Pantry, Goal, Daily macros, Diet & style, Special requests, Exclusions. One step is open at a time; closed steps show the current choice in one line, so the whole setup stays visible. **Next** opens the following step, visited steps show a check, Pantry is flagged until it has an ingredient, and a field error from the backend opens the step that holds it.
+
 ### Special requests
 
 The input studio has a free-text **Special requests** box ("Rajma chawal on Sunday, more South Indian breakfasts, no deep-fried snacks"), and the meal drawer has **Swap for something specific** ("Masala Dosa", "something with paneer"). Both are sent as `request` (≤ 300 characters) with `/api/week`, `/api/week/stream`, `/api/week/meals/swap`, `/api/menu` and `/api/recipes/{id}/regenerate`.
@@ -210,7 +214,7 @@ Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`.
 ## Tests
 
 ```bash
-# Backend: 136 tests (unit + integration, no network, no server needed)
+# Backend: 137 tests (unit + integration, no network, no server needed)
 cd backend && cargo test
 cargo clippy --all-targets -- -D warnings
 
@@ -219,7 +223,7 @@ cargo clippy --all-targets -- -D warnings
 cd frontend && npm test
 npx next typegen && npm run lint && npm run typecheck
 
-# End-to-end (Playwright, desktop + mobile, 21 tests each, including an axe accessibility scan;
+# End-to-end (Playwright, desktop + mobile, 23 tests each, including an axe accessibility scan;
 # starts the backend in demo mode if needed)
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:e2e
 ```

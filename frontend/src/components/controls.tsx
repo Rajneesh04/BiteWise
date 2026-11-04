@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 export const btnPrimary =
@@ -23,6 +23,86 @@ export function Group({ title, aside, children, id }: { title: string; aside?: R
         {aside}
       </div>
       {children}
+    </section>
+  );
+}
+
+/**
+ * One collapsible step of the input studio. Collapsed, it shows a one-line summary of the current
+ * choice, so every step stays visible; open, it shows its controls and a button to the next step.
+ */
+export function Step({
+  id,
+  number,
+  title,
+  summary,
+  open,
+  done,
+  attention,
+  aside,
+  nextLabel,
+  onToggle,
+  onNext,
+  children,
+}: {
+  id: string;
+  number: number;
+  title: string;
+  /** Current choice in a few words, shown when collapsed. */
+  summary: ReactNode;
+  open: boolean;
+  /** Already looked at: shows a check instead of the number. */
+  done?: boolean;
+  /** Needs input before planning (e.g. no ingredients yet). */
+  attention?: boolean;
+  aside?: ReactNode;
+  nextLabel?: string;
+  onToggle: () => void;
+  onNext?: () => void;
+  children: ReactNode;
+}) {
+  const panelId = `${id}-panel`;
+  const headId = `${id}-head`;
+  return (
+    <section className="border-t border-line first:border-t-0" data-testid={`step-${id}`} data-open={open ? "true" : "false"}>
+      <h2 className="m-0">
+        <button
+          type="button"
+          id={headId}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+          data-testid={`step-${id}-toggle`}
+          className="group flex w-full items-center gap-3 py-3.5 text-left"
+        >
+          <span
+            aria-hidden
+            className={`num grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${
+              attention ? "bg-brick-wash text-brick" : done || open ? "bg-ink text-canvas" : "border border-line-strong text-stone"
+            }`}
+          >
+            {done && !attention && !open ? <Check className="size-3.5" /> : number}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="display block text-[1.35rem] leading-tight text-ink">{title}</span>
+            {!open && (
+              <span className={`mt-0.5 block truncate text-[12px] ${attention ? "font-medium text-brick" : "text-stone"}`} data-testid={`step-${id}-summary`}>
+                {summary}
+              </span>
+            )}
+          </span>
+          {open && aside}
+          <ChevronDown aria-hidden className={`size-4 shrink-0 text-stone transition-transform group-hover:text-ink ${open ? "rotate-180" : ""}`} />
+        </button>
+      </h2>
+      <div id={panelId} role="region" aria-labelledby={headId} hidden={!open} className="pb-5 pl-9">
+        {children}
+        {onNext && nextLabel && (
+          <button type="button" onClick={onNext} className={`${btnQuiet} mt-4 -ml-2.5`} data-testid={`step-${id}-next`}>
+            Next: {nextLabel} <ChevronDown className="size-4 -rotate-90" />
+          </button>
+        )}
+      </div>
     </section>
   );
 }
