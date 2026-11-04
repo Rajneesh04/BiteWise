@@ -119,7 +119,7 @@ async fn every_demo_template_is_fully_verifiable() {
                 let mut p = prefs(&["onion"]);
                 p.cuisine = cuisine;
                 p.max_cook_minutes = 40;
-                let Ok(r) = s.regenerate_recipe_for_slot(&p, Some(slot), avoid.clone(), 0).await else { break };
+                let Ok(r) = s.regenerate_recipe_for_slot(&p, Some(slot), avoid.clone(), 0, None).await else { break };
                 assert_eq!(r.nutrition.status, NutritionStatus::Verified, "{}", r.name);
                 assert!(template_names_for(slot).contains(&r.name.as_str()), "{} is not a {slot:?} template", r.name);
                 avoid.push(r.name.clone());

@@ -10,7 +10,7 @@ fn db() -> StaticNutritionDb {
 }
 
 fn query<'a>(slot: MealSlot, prefs: &'a Preferences, ex: &'a ExclusionSet) -> CandidateQuery<'a> {
-    CandidateQuery { slot, prefs, exclusions: ex, max_minutes: prefs.max_cook_minutes + 10, avoid_names: &[], avoid_proteins: &[], variation: 1, min_count: 10 }
+    CandidateQuery { slot, prefs, exclusions: ex, max_minutes: prefs.max_cook_minutes + 10, avoid_names: &[], avoid_proteins: &[], variation: 1, min_count: 10, request: None }
 }
 
 #[test]

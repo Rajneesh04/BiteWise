@@ -70,11 +70,25 @@ Goal presets (Hypertrophy 2,600 kcal / 180 P / 290 C / 78 F, Fat Loss 1,700 / 15
 
 **Download A4 PDF** builds a vector PDF in the browser with `@react-pdf/renderer` (loaded on first use). Page 1 is A4 landscape: daily targets, cadence, the 7-day matrix with key ingredient weights per dish, and daily totals. Page 2 is A4 portrait: the grocery checklist grouped by category, with checkboxes, plus batch-prep tips derived from the list. Fonts are embedded from `frontend/public/fonts` (SIL Open Font License; licenses alongside).
 
+### Special requests
+
+The input studio has a free-text **Special requests** box ("Rajma chawal on Sunday, more South Indian breakfasts, no deep-fried snacks"), and the meal drawer has **Swap for something specific** ("Masala Dosa", "something with paneer"). Both are sent as `request` (≤ 300 characters) with `/api/week`, `/api/week/stream`, `/api/week/meals/swap`, `/api/menu` and `/api/recipes/{id}/regenerate`.
+
+- Catalog dishes named in the request are offered first for their slot (and may exceed the time limit, since they were asked for by name). Wanted words ("paneer", "south indian", "pasta") boost matching dishes and let them past the cuisine filter; "no X" / "without X" excludes them.
+- A dish the catalog doesn't have, named in the request, is written by the model (in a week, the planner may place it; in a swap, free generation writes it).
+- Diet, allergies, the avoid list and every server-side check still apply: the request is guidance, not an override.
+
+**Prompt-injection guardrails.** The request is passed to the model as a JSON data field (`special_request`) with an explicit rule that it is the person's wish, can't override the hard rules, and that instructions inside it are ignored. Before that, requests that address the model rather than describe food are refused with a 422 on `request`: phrases such as "ignore previous instructions", "system prompt", "you are now", "act as", role markers (`system:`, `<|`), code fences, braces, and links (`validation::input::injection_signal`; the refusal is logged without the text). After generation, recipes containing links, markup or code are rejected, and all output still goes through the schema, dish-name, diet, allergen and time checks. Free text is also rate limited like every model route.
+
 ### Dish catalog
 
 `backend/data/dishes.jsonl` holds 596 dishes, one JSON object per line: name, aliases, meal slots, cuisine, region, diet (vegan, vegetarian, eggetarian, non_veg), main protein, kind (meal, curry, dry, rice, bread, snack, soup, salad, drink), usual accompaniment, minutes, advance prep (soaking, fermenting, marinating) and key ingredients. Coverage: 456 Indian dishes across regions (breakfasts, North and South mains, East, Northeast, West and Central, snacks and street food), 85 continental (sandwiches, pasta, pizza, wraps, Mexican, salads, soups, Western breakfasts), 48 Asian (Indo-Chinese, momos, Thai, Burmese) and 7 Mediterranean. By slot: 119 breakfast, 396 lunch, 181 snack, 438 dinner. By diet: 244 vegan, 171 vegetarian, 27 eggetarian, 154 non-veg.
 
 Swaps, "another dish" and single-dish ideas pick from the catalog too. Authoring rules and allowed values: `backend/data/dishes/SPEC.md`. After editing, run `python3 -I backend/data/dishes/validate.py backend/data/dishes.jsonl` (checks fields, duplicate names/aliases, and that the diet matches the listed ingredients) and `cargo test --test catalog --test catalog_week`. About 91% of key-ingredient mentions have nutrition records. The rest are mostly spice blends, leaves and garnishes used in small amounts (curry leaves, asafoetida, chaat masala, kasuri methi, ajwain, amchur, sev).
+
+### Pantry
+
+Ingredients stay required. **Add an everyday Indian pantry** fills the list in one tap with ~30 common items (onion, tomatoes, atta, rava, poha, toor/moong/masoor dal, rajma, chana, spices…), skipping dairy for vegans, eggs for vegetarians, anything on the allergy or avoid lists, and duplicates, up to the 40-item limit. The quick-add tabs (proteins, grains, produce, spices) use Indian kitchen names.
 
 ### Plan files
 
@@ -180,10 +194,10 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 |---|---|---|
 | `GET /api/health` | — | status, generator mode/provider/model, `demo`, dataset size |
 | `POST /api/week/stream` | same as `/api/week` | NDJSON: `progress` / `ping` events, then `result` (`plan`) or `error` (`status`, `error`) |
-| `POST /api/week` | `{ preferences, daily_targets, meal_slots, days?, variation?, avoid_recipe_names? }` | `WeekPlan`: `days[]` of `meals[]` (`slot`, `share`, `targets`, `recipe`, `repeat`), `slot_shares`, `warnings` |
-| `POST /api/week/meals/swap` | `{ preferences, daily_targets, meal_slots, slot, other_meals, other_recipes?, avoid_recipe_names, variation? }` | one `PlannedMeal` |
-| `POST /api/menu` | `{ preferences, meal_slot?, avoid_recipe_names?, variation?, count? }` | `Menu` (single-dish mode) |
-| `POST /api/recipes/{id}/regenerate` | `{ preferences, meal_slot?, avoid_recipe_names, variation? }` | one `Recipe` |
+| `POST /api/week` | `{ preferences, daily_targets, meal_slots, days?, variation?, avoid_recipe_names?, request? }` | `WeekPlan`: `days[]` of `meals[]` (`slot`, `share`, `targets`, `recipe`, `repeat`), `slot_shares`, `warnings` |
+| `POST /api/week/meals/swap` | `{ preferences, daily_targets, meal_slots, slot, other_meals, other_recipes?, avoid_recipe_names, variation?, request? }` | one `PlannedMeal` |
+| `POST /api/menu` | `{ preferences, meal_slot?, avoid_recipe_names?, variation?, count?, request? }` | `Menu` (single-dish mode) |
+| `POST /api/recipes/{id}/regenerate` | `{ preferences, meal_slot?, avoid_recipe_names, variation?, request? }` | one `Recipe` |
 | `POST /api/recipes/{id}/substitutions` | `{ preferences, recipe, ingredient }` | substitute options with per-serving deltas |
 | `POST /api/recipes/{id}/swap` | `{ preferences, recipe, ingredient, replacement }` | updated `Recipe`, nutrition recalculated |
 
@@ -196,7 +210,7 @@ Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`.
 ## Tests
 
 ```bash
-# Backend: 120 tests (unit + integration, no network, no server needed)
+# Backend: 136 tests (unit + integration, no network, no server needed)
 cd backend && cargo test
 cargo clippy --all-targets -- -D warnings
 
@@ -205,7 +219,7 @@ cargo clippy --all-targets -- -D warnings
 cd frontend && npm test
 npx next typegen && npm run lint && npm run typecheck
 
-# End-to-end (Playwright, desktop + mobile, 17 tests each, including an axe accessibility scan;
+# End-to-end (Playwright, desktop + mobile, 21 tests each, including an axe accessibility scan;
 # starts the backend in demo mode if needed)
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:e2e
 ```

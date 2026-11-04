@@ -1,6 +1,8 @@
 "use client";
 
-import { Heart, RefreshCw, Replace } from "lucide-react";
+import { Heart, RefreshCw, Replace, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { REQUEST_MAX_CHARS } from "@/lib/studio";
 import { fmtInt } from "@/lib/mealPlan";
 import type { NutritionTargets, Recipe } from "@/lib/types";
 import { CloseButton, CenterModal, btnPrimary, btnQuiet, btnSecondary } from "./controls";
@@ -13,6 +15,7 @@ export default function MealDrawer({
   targets,
   saved,
   swapBusy,
+  swapError,
   onToggleSave,
   onSwapDish,
   onSwapIngredient,
@@ -23,8 +26,11 @@ export default function MealDrawer({
   targets?: NutritionTargets;
   saved: boolean;
   swapBusy?: boolean;
+  /** Why the last swap failed, if it did. */
+  swapError?: string;
   onToggleSave: () => void;
-  onSwapDish?: () => void;
+  /** Swap the dish; `request` steers the replacement ("something with paneer"). */
+  onSwapDish?: (request?: string) => void;
   onSwapIngredient: () => void;
   onClose: () => void;
 }) {
@@ -108,9 +114,11 @@ export default function MealDrawer({
         </div>
       </div>
 
+      {onSwapDish && <SwapFor busy={!!swapBusy} error={swapError} onSwap={onSwapDish} />}
+
       <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 sm:px-6">
         {onSwapDish && (
-          <button type="button" onClick={onSwapDish} disabled={swapBusy} className={btnPrimary} data-testid="drawer-swap-dish">
+          <button type="button" onClick={() => onSwapDish()} disabled={swapBusy} className={btnPrimary} data-testid="drawer-swap-dish">
             <RefreshCw className={`size-4 ${swapBusy ? "motion-safe:animate-spin" : ""}`} /> {swapBusy ? "Swapping…" : "Swap dish"}
           </button>
         )}
@@ -122,5 +130,47 @@ export default function MealDrawer({
         </button>
       </div>
     </CenterModal>
+  );
+}
+
+/** "Swap for…": tell BiteWise what to put in this meal's place. */
+function SwapFor({ busy, error, onSwap }: { busy: boolean; error?: string; onSwap: (request?: string) => void }) {
+  const [text, setText] = useState("");
+  const submit = () => {
+    const t = text.trim();
+    if (t && !busy) onSwap(t);
+  };
+  return (
+    <form
+      className="border-t border-line bg-surface px-5 py-3 sm:px-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+      data-testid="swap-for"
+    >
+      <label htmlFor="swap-request" className="text-[12px] font-medium text-stone">
+        Swap for something specific
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="swap-request"
+          data-testid="swap-request-input"
+          value={text}
+          maxLength={REQUEST_MAX_CHARS}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="e.g. Masala Dosa, or something with paneer"
+          className="min-w-0 flex-1 rounded-md border border-line-strong bg-canvas px-3 py-2 text-[14px] text-ink placeholder:text-stone/80 focus:border-ink focus:outline-none"
+        />
+        <button type="submit" disabled={busy || !text.trim()} className={btnSecondary} data-testid="swap-request-submit">
+          <Sparkles className="size-4" /> {busy ? "Swapping…" : "Swap"}
+        </button>
+      </div>
+      {error && (
+        <p className="mt-2 text-[12px] text-brick" role="alert" data-testid="swap-error">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }

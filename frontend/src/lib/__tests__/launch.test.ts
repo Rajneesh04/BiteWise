@@ -112,3 +112,40 @@ describe("api proxy rules", () => {
     expect(clientIp(h({}))).toBeNull();
   });
 });
+
+import { cleanRequest } from "../api";
+import { generalPantry, MAX_INGREDIENTS } from "../preferences";
+import { hydrateStudio as hydrate } from "../studio";
+
+describe("special requests", () => {
+  it("are trimmed, collapsed and dropped when empty", () => {
+    expect(cleanRequest("  rajma\n chawal  ")).toBe("rajma chawal");
+    expect(cleanRequest("   ")).toBeUndefined();
+    expect(cleanRequest(undefined)).toBeUndefined();
+    expect(cleanRequest("x".repeat(400))?.length).toBe(300);
+  });
+  it("are kept with the studio settings", () => {
+    expect(hydrate({ request: "no paneer" }).request).toBe("no paneer");
+    expect(hydrate({ request: 42 }).request).toBe("");
+    expect(hydrate({ request: "y".repeat(500) }).request.length).toBe(300);
+  });
+});
+
+describe("everyday pantry", () => {
+  it("adds staples without duplicates and respects the diet", () => {
+    const veg = generalPantry(["onion", "Paneer"], "vegetarian");
+    expect(veg.filter((i) => i.toLowerCase() === "onion")).toHaveLength(1);
+    expect(veg).toContain("toor dal");
+    expect(veg).toContain("curd");
+    expect(veg).not.toContain("eggs");
+    expect(veg.filter((i) => i.toLowerCase() === "paneer")).toHaveLength(1);
+    const vegan = generalPantry([], "vegan");
+    expect(vegan.some((i) => ["curd", "milk", "paneer", "ghee", "eggs"].includes(i))).toBe(false);
+    expect(generalPantry([], "eggetarian")).toContain("eggs");
+  });
+  it("skips excluded foods and stays under the limit", () => {
+    expect(generalPantry([], "vegetarian", ["peanuts", "dairy"]).some((i) => ["peanuts", "curd", "paneer"].includes(i))).toBe(false);
+    const full = generalPantry(Array.from({ length: 30 }, (_, i) => `item ${i}`), "no_preference");
+    expect(full.length).toBe(MAX_INGREDIENTS);
+  });
+});

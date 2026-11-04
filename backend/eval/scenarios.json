@@ -492,6 +492,46 @@
         "dinner"
       ],
       "days": 7
+    },
+    {
+      "id": "request-named-dishes",
+      "description": "Vegetarian with a free-text request naming dishes and a dislike.",
+      "preferences": {
+        "ingredients": [
+          "paneer",
+          "spinach",
+          "basmati rice",
+          "tomatoes",
+          "onion",
+          "yogurt",
+          "whole wheat bread",
+          "bell pepper"
+        ],
+        "include_pantry_staples": true,
+        "goal": "balanced",
+        "max_cook_minutes": 40,
+        "cuisines": [
+          "indian"
+        ],
+        "diet": "vegetarian",
+        "allergies": [],
+        "avoid": [],
+        "servings": 2
+      },
+      "daily_targets": {
+        "calories": 2100,
+        "protein_g": 110,
+        "carbs_g": 250,
+        "fat_g": 75,
+        "priority": "balance"
+      },
+      "meal_slots": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ],
+      "days": 7,
+      "request": "Rajma chawal on Sunday lunch, masala dosa for one breakfast, no deep-fried snacks"
     }
   ]
 }

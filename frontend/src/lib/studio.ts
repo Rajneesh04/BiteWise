@@ -13,7 +13,12 @@ export interface StudioState {
   priority: TargetPriority;
   /** Slot for single-dish mode. */
   singleSlot: MealSlot;
+  /** Free-text wish for the menu ("rajma chawal on Sunday, no fried snacks"). */
+  request: string;
 }
+
+/** Longest request the backend accepts. */
+export const REQUEST_MAX_CHARS = 300;
 
 export const DEFAULT_STUDIO: StudioState = {
   mode: "week",
@@ -21,6 +26,7 @@ export const DEFAULT_STUDIO: StudioState = {
   daily: DEFAULT_DAILY,
   priority: "balance",
   singleSlot: "dinner",
+  request: "",
 };
 
 const SLOT_VALUES: MealSlot[] = ["breakfast", "lunch", "snack", "dinner"];
@@ -45,6 +51,7 @@ export function hydrateStudio(stored: unknown): StudioState {
     },
     priority: s.priority === "calories" || s.priority === "protein" ? s.priority : "balance",
     singleSlot: SLOT_VALUES.includes(s.singleSlot as MealSlot) ? (s.singleSlot as MealSlot) : d.singleSlot,
+    request: typeof s.request === "string" ? s.request.slice(0, REQUEST_MAX_CHARS) : "",
   };
 }
 

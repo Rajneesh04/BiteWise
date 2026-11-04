@@ -23,6 +23,7 @@ fn scenario() -> Scenario {
         daily_targets: NutritionTargets { calories: 2100.0, protein_g: 110.0, carbs_g: Some(250.0), fat_g: Some(75.0), ..Default::default() },
         meal_slots: vec![MealSlot::Lunch, MealSlot::Dinner],
         days: 7,
+        request: None,
     }
 }
 
@@ -30,11 +31,11 @@ fn scenario() -> Scenario {
 fn shipped_scenarios_parse() {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/eval/scenarios.json")).unwrap();
     let file: ScenarioFile = serde_json::from_str(&text).unwrap();
-    assert_eq!(file.scenarios.len(), 12);
+    assert_eq!(file.scenarios.len(), 13);
     let mut ids: Vec<&str> = file.scenarios.iter().map(|s| s.id.as_str()).collect();
     ids.sort();
     ids.dedup();
-    assert_eq!(ids.len(), 12, "ids are unique");
+    assert_eq!(ids.len(), 13, "ids are unique");
     assert!(file.scenarios.iter().all(|s| s.meal_slots.len() >= 2));
 }
 
@@ -50,6 +51,7 @@ async fn score_measures_variety_fit_and_pantry_from_the_plan() {
         days: 7,
         variation: 1,
         avoid_recipe_names: vec![],
+        request: None,
     };
     let plan = s.generate_week(&req).await.unwrap();
     let m = eval::score(&plan, &sc, d.as_ref(), 1.234, None);

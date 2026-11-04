@@ -16,11 +16,71 @@ export const DEFAULT_PREFERENCES: Preferences = {
 
 /** Quick-select staples. Names match the backend nutrition dataset so macros verify. */
 export const STAPLE_GROUPS: { id: string; label: string; items: string[] }[] = [
-  { id: "proteins", label: "Proteins", items: ["paneer", "tofu", "eggs", "chicken breast", "chickpeas", "red lentils", "moong dal", "soy chunks", "greek yogurt"] },
-  { id: "grains", label: "Grains", items: ["basmati rice", "rolled oats", "quinoa", "whole wheat bread", "wheat tortilla", "pasta", "brown rice"] },
-  { id: "produce", label: "Produce", items: ["spinach", "tomatoes", "onion", "bell pepper", "broccoli", "carrot", "cucumber", "mushrooms", "banana", "apple"] },
-  { id: "spices", label: "Spices", items: ["cumin seeds", "turmeric", "garam masala", "chili powder", "black pepper", "mustard seeds"] },
+  { id: "proteins", label: "Proteins", items: ["paneer", "toor dal", "moong dal", "masoor dal", "chana dal", "rajma", "kabuli chana", "soy chunks", "tofu", "curd", "eggs", "chicken breast", "fish"] },
+  { id: "grains", label: "Grains", items: ["basmati rice", "atta", "rava", "poha", "rolled oats", "besan", "whole wheat bread", "pasta", "ragi flour"] },
+  { id: "produce", label: "Produce", items: ["onion", "tomatoes", "potato", "spinach", "cauliflower", "green peas", "okra", "carrot", "bottle gourd", "capsicum", "mushrooms", "banana"] },
+  { id: "spices", label: "Spices", items: ["cumin seeds", "mustard seeds", "turmeric", "chili powder", "coriander powder", "garam masala", "curry leaves", "asafoetida"] },
 ];
+
+/** A typical Indian home kitchen, added in one tap. Diet-specific items are filtered by {@link generalPantry}. */
+export const GENERAL_PANTRY: { item: string; needs?: "dairy" | "egg" }[] = [
+  { item: "onion" },
+  { item: "tomatoes" },
+  { item: "potato" },
+  { item: "ginger" },
+  { item: "garlic" },
+  { item: "green chili" },
+  { item: "coriander leaves" },
+  { item: "lemon" },
+  { item: "spinach" },
+  { item: "cauliflower" },
+  { item: "green peas" },
+  { item: "carrot" },
+  { item: "basmati rice" },
+  { item: "atta" },
+  { item: "rava" },
+  { item: "poha" },
+  { item: "toor dal" },
+  { item: "moong dal" },
+  { item: "masoor dal" },
+  { item: "rajma" },
+  { item: "kabuli chana" },
+  { item: "besan" },
+  { item: "peanuts" },
+  { item: "cumin seeds" },
+  { item: "mustard seeds" },
+  { item: "turmeric" },
+  { item: "chili powder" },
+  { item: "coriander powder" },
+  { item: "garam masala" },
+  { item: "curd", needs: "dairy" },
+  { item: "milk", needs: "dairy" },
+  { item: "paneer", needs: "dairy" },
+  { item: "ghee", needs: "dairy" },
+  { item: "eggs", needs: "egg" },
+];
+
+/** Most ingredients the backend accepts in one request. */
+export const MAX_INGREDIENTS = 40;
+
+/**
+ * `current` plus the everyday pantry, skipping what the diet or exclusions rule out and what's
+ * already listed, capped at {@link MAX_INGREDIENTS}.
+ */
+export function generalPantry(current: string[], diet: DietPreference, exclusions: string[] = []): string[] {
+  const noDairy = diet === "vegan";
+  const noEgg = diet === "vegan" || diet === "vegetarian" || diet === "high_protein_veg";
+  const excluded = exclusions.map((e) => e.toLowerCase().trim()).filter(Boolean);
+  const out = [...current];
+  for (const { item, needs } of GENERAL_PANTRY) {
+    if (out.length >= MAX_INGREDIENTS) break;
+    if ((needs === "dairy" && noDairy) || (needs === "egg" && noEgg)) continue;
+    if (excluded.some((e) => item.includes(e) || e.includes(item) || (e === "dairy" && needs === "dairy"))) continue;
+    if (out.some((v) => v.toLowerCase() === item)) continue;
+    out.push(item);
+  }
+  return out;
+}
 
 export const DIETS: { value: DietPreference; label: string }[] = [
   { value: "vegetarian", label: "Vegetarian" },

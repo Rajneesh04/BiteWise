@@ -48,7 +48,7 @@ fn recipe(name: &str) -> Value {
 
 /// Options as (name, main protein) per slot.
 fn options_with_protein(prompt: &str) -> Vec<(String, Vec<(String, String)>)> {
-    let block = prompt.split("DISH_OPTIONS").nth(1).unwrap_or("");
+    let block = prompt.split("DISH_OPTIONS (").nth(1).unwrap_or("");
     let mut out: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for line in block.lines().skip(1) {
         if line.trim().is_empty() {
@@ -72,7 +72,7 @@ fn options_with_protein(prompt: &str) -> Vec<(String, Vec<(String, String)>)> {
 
 /// Option names per slot from the planner prompt's DISH_OPTIONS block.
 fn options(prompt: &str) -> Vec<(String, Vec<String>)> {
-    let block = prompt.split("DISH_OPTIONS").nth(1).unwrap_or("");
+    let block = prompt.split("DISH_OPTIONS (").nth(1).unwrap_or("");
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     for line in block.lines().skip(1) {
         if line.trim().is_empty() {
@@ -162,6 +162,7 @@ fn req(diet: DietPreference, slots: &[MealSlot]) -> WeekRequest {
         days: 7,
         variation: 3,
         avoid_recipe_names: vec![],
+        request: None,
     }
 }
 
@@ -273,6 +274,7 @@ async fn swap_picks_a_catalog_dish_with_a_different_protein() {
             avoid_recipe_names: names(&plan),
             variation: 11,
             other_recipes: vec![other.recipe.clone()],
+            request: None,
         })
         .await
         .unwrap();
@@ -289,7 +291,7 @@ async fn swap_picks_a_catalog_dish_with_a_different_protein() {
 async fn dish_ideas_come_from_the_catalog() {
     let (svc, _) = service(Planner::Lazy);
     let cat = Catalog::builtin();
-    let menu = svc.generate_menu_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), vec![], 5, 3).await.unwrap();
+    let menu = svc.generate_menu_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), vec![], 5, 3, None).await.unwrap();
     assert_eq!(menu.recipes.len(), 3);
     let mut proteins = Vec::new();
     for r in &menu.recipes {
@@ -301,7 +303,7 @@ async fn dish_ideas_come_from_the_catalog() {
             proteins.push(p.clone());
         }
     }
-    let one = svc.regenerate_recipe_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), menu.recipes.iter().map(|r| r.name.clone()).collect(), 6).await.unwrap();
+    let one = svc.regenerate_recipe_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), menu.recipes.iter().map(|r| r.name.clone()).collect(), 6, None).await.unwrap();
     assert!(cat.find(&one.name).is_some());
     assert!(!menu.recipes.iter().any(|r| r.name == one.name));
 }

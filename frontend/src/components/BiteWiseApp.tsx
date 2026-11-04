@@ -138,6 +138,7 @@ export default function BiteWiseApp() {
               mealSlots: studio.mealSlots,
               variation: variation.current,
               avoidRecipeNames: avoid,
+              request: studio.request,
             },
             { signal: ctrl.signal, onProgress: setProgress, turnstileToken: token },
           );
@@ -149,7 +150,7 @@ export default function BiteWiseApp() {
         } else {
           const targets = singleDishTargets(studio.daily, studio.mealSlots, studio.singleSlot, studio.priority);
           const p = { ...prefs, targets };
-          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot, ctrl.signal);
+          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot, ctrl.signal, studio.request);
           setSingle({ menu, prefs: p, slot: studio.singleSlot });
           setCellErrors({});
         }
@@ -196,7 +197,7 @@ export default function BiteWiseApp() {
 
   // ----- week actions -----
 
-  const swapWeekDish = async (dayIndex: number, slot: MealSlot) => {
+  const swapWeekDish = async (dayIndex: number, slot: MealSlot, request?: string) => {
     if (!week) return;
     const key = mealKey(dayIndex, slot);
     const day = week.plan.days[dayIndex];
@@ -214,6 +215,7 @@ export default function BiteWiseApp() {
         otherRecipes: day.meals.filter((m) => m.slot !== slot).map((m) => m.recipe),
         avoidRecipeNames: mealsOf(week.plan).map((m) => m.recipe.name),
         variation: variation.current,
+        request,
       });
       // Replace only this meal; the rest of the week stays exactly as it was.
       setWeek((w) =>
@@ -294,13 +296,13 @@ export default function BiteWiseApp() {
 
   // ----- single-dish actions -----
 
-  const regenerateSingle = async (recipe: Recipe) => {
+  const regenerateSingle = async (recipe: Recipe, request?: string) => {
     if (!single) return;
     markBusy(recipe.id, true);
     setCellError(recipe.id, null);
     variation.current += 1;
     try {
-      const fresh = await api.regenerate(recipe.id, single.prefs, single.menu.recipes.map((r) => r.name), variation.current, single.slot);
+      const fresh = await api.regenerate(recipe.id, single.prefs, single.menu.recipes.map((r) => r.name), variation.current, single.slot, request);
       setSingle((s) => s && { ...s, menu: { ...s.menu, recipes: s.menu.recipes.map((r) => (r.id === recipe.id ? fresh : r)) } });
       setToast(`Replaced with ${fresh.name}`);
     } catch (e) {
@@ -495,9 +497,10 @@ export default function BiteWiseApp() {
           saved={saved.some((s) => s.recipe.id === drawerData.recipe.id)}
           swapBusy={drawer?.kind === "week" ? busy.has(mealKey(drawer.day, drawer.slot)) : busy.has(drawerData.recipe.id)}
           onToggleSave={() => toggleSave(drawerData.recipe)}
-          onSwapDish={() => {
-            if (drawer?.kind === "week") void swapWeekDish(drawer.day, drawer.slot);
-            else void regenerateSingle(drawerData.recipe).then(() => setDrawer(null));
+          swapError={drawer?.kind === "week" ? cellErrors[mealKey(drawer.day, drawer.slot)] : cellErrors[drawerData.recipe.id]}
+          onSwapDish={(request) => {
+            if (drawer?.kind === "week") void swapWeekDish(drawer.day, drawer.slot, request);
+            else void regenerateSingle(drawerData.recipe, request).then(() => setDrawer(null));
           }}
           onSwapIngredient={() => {
             const d = drawer;

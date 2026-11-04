@@ -45,6 +45,7 @@ fn ctx() -> GenerationContext {
         avoid_main_proteins: vec![],
         dish_options: vec![],
         dish_notes: vec![],
+        user_request: None,
     }
 }
 

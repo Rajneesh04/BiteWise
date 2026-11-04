@@ -30,6 +30,9 @@ pub struct Scenario {
     pub meal_slots: Vec<MealSlot>,
     #[serde(default = "seven")]
     pub days: usize,
+    /// Optional free-text request, as typed in the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
 }
 
 fn seven() -> usize {

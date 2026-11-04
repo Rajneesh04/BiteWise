@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::ai::{DraftIngredient, DraftRecipe, GenerationContext, GenerationError, MealPlanContext, PlannedDish, RecipeGenerator};
 use crate::nutrition::calc::compare_with_model_estimate;
 use crate::nutrition::{calculate, Macros, NutritionSource, QuantifiedIngredient};
-use crate::recipes::catalog::{CandidateQuery as DishQuery, Catalog, Dish};
+use crate::recipes::catalog::{request_score, CandidateQuery as DishQuery, Catalog, Dish, RequestTerms};
 use crate::recipes::model::{
     DayPlan, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck, WeekPlan,
     DAY_NAMES,
@@ -17,7 +17,7 @@ use crate::recipes::variety::{self, Labeled, VarietyRules};
 use crate::recipes::substitutes::{dataset_candidates, CandidateQuery};
 use crate::validation::safety::{check_ingredient, check_recipe, ExclusionSet, IngredientSafety};
 use crate::validation::input::validate_cadence;
-use crate::validation::{assess_targets, check_recipe_targets, validate_client_recipe, validate_preferences, FieldError, RequestAssessment};
+use crate::validation::{assess_targets, clean_request, check_recipe_targets, validate_client_recipe, validate_preferences, FieldError, RequestAssessment};
 
 pub const MENU_SIZE: usize = 3;
 /// Extra minutes over the requested limit before a recipe is rejected.
@@ -54,6 +54,8 @@ pub struct WeekRequest {
     pub days: usize,
     pub variation: u64,
     pub avoid_recipe_names: Vec<String>,
+    /// Free-text wish for the week ("rajma chawal on Sunday, no fried snacks").
+    pub request: Option<String>,
 }
 
 /// Replace one meal in a day while keeping the day near its targets.
@@ -71,6 +73,8 @@ pub struct WeekSwapRequest {
     /// The day's other recipes (optional). Their main proteins are worked out
     /// server-side so the replacement keeps the day varied.
     pub other_recipes: Vec<Recipe>,
+    /// What the person wants instead ("something with paneer", "Masala Dosa").
+    pub request: Option<String>,
 }
 
 pub struct MenuService {
@@ -141,6 +145,21 @@ struct Checked {
     prefs: Preferences,
     assessment: RequestAssessment,
     exclusions: ExclusionSet,
+    /// The person's request, normalized. A dish they named keeps their diet and
+    /// allergy rules but may exceed the time limit.
+    request_text: Option<String>,
+}
+
+impl Checked {
+    fn with_request(mut self, plan: Option<&MealPlanContext>) -> Self {
+        self.request_text = plan.and_then(|p| p.request.as_deref()).map(crate::recipes::catalog::key);
+        self
+    }
+
+    fn named_in_request(&self, dish: &str) -> bool {
+        let k = crate::recipes::catalog::key(dish);
+        k.len() >= 4 && self.request_text.as_ref().is_some_and(|t| format!(" {t} ").contains(&format!(" {k} ")))
+    }
 }
 
 impl MenuService {
@@ -161,7 +180,17 @@ impl MenuService {
 
     /// Catalog dishes for one slot, best first.
     #[allow(clippy::too_many_arguments)]
-    fn slot_options<'c>(&self, cat: &'c Catalog, c: &Checked, slot: MealSlot, avoid_names: &[String], avoid_proteins: &[String], variation: u64, min_count: usize) -> Vec<&'c Dish> {
+    fn slot_options<'c>(
+        &self,
+        cat: &'c Catalog,
+        c: &Checked,
+        slot: MealSlot,
+        avoid_names: &[String],
+        avoid_proteins: &[String],
+        variation: u64,
+        min_count: usize,
+        request: Option<&RequestTerms>,
+    ) -> Vec<&'c Dish> {
         let q = DishQuery {
             slot,
             prefs: &c.prefs,
@@ -171,8 +200,27 @@ impl MenuService {
             avoid_proteins,
             variation,
             min_count,
+            request,
         };
         cat.candidates(&q, self.db.as_ref())
+    }
+
+    /// Catalog dishes the request names that suit this slot and the person's diet, allergies and time.
+    fn named_dishes<'c>(&self, cat: &'c Catalog, c: &Checked, slot: MealSlot, request: Option<&str>) -> Vec<&'c Dish> {
+        let Some(text) = request else { return Vec::new() };
+        // Asked for by name: diet and allergies still apply, the time limit doesn't.
+        let q = DishQuery {
+            slot,
+            prefs: &c.prefs,
+            exclusions: &c.exclusions,
+            max_minutes: u32::MAX,
+            avoid_names: &[],
+            avoid_proteins: &[],
+            variation: 0,
+            min_count: 0,
+            request: None,
+        };
+        cat.mentioned(text).into_iter().filter(|d| cat.suits(d, &q, self.db.as_ref())).collect()
     }
 
     /// Variety key for a written recipe: the catalog's main protein when the
@@ -209,7 +257,7 @@ impl MenuService {
         }
         let assessment = assess_targets(&prefs.targets);
         let exclusions = ExclusionSet::new(&prefs.allergies, &prefs.avoid);
-        Ok(Checked { prefs, assessment, exclusions })
+        Ok(Checked { prefs, assessment, exclusions, request_text: None })
     }
 
     fn context(&self, prefs: &Preferences, avoid: Vec<String>, variation: u64, meal_plan: Option<MealPlanContext>) -> GenerationContext {
@@ -229,10 +277,11 @@ impl MenuService {
             avoid_recipe_names: avoid,
             variation,
             retry_feedback: None,
-            meal_plan,
             avoid_main_proteins: Vec::new(),
             dish_options: Vec::new(),
             dish_notes: Vec::new(),
+            user_request: meal_plan.as_ref().and_then(|p| p.request.clone()),
+            meal_plan,
         }
     }
 
@@ -240,7 +289,7 @@ impl MenuService {
         self.menu_inner(prefs, avoid, variation, count, None).await
     }
 
-    /// Recipes for one meal slot (single-dish mode).
+    /// Recipes for one meal slot (single-dish mode), optionally steered by a free-text request.
     pub async fn generate_menu_for_slot(
         &self,
         prefs: &Preferences,
@@ -248,8 +297,11 @@ impl MenuService {
         avoid: Vec<String>,
         variation: u64,
         count: usize,
+        request: Option<String>,
     ) -> Result<Menu, ServiceError> {
-        self.menu_inner(prefs, avoid, variation, count, slot.map(MealPlanContext::single)).await
+        let request = clean_request(request.as_deref()).map_err(ServiceError::Invalid)?;
+        let plan = slot.map(|s| MealPlanContext { request, ..MealPlanContext::single(s) });
+        self.menu_inner(prefs, avoid, variation, count, plan).await
     }
 
     async fn menu_inner(
@@ -261,21 +313,37 @@ impl MenuService {
         plan: Option<MealPlanContext>,
     ) -> Result<Menu, ServiceError> {
         let count = count.clamp(1, 7);
-        let c = self.check(prefs)?;
+        let c = self.check(prefs)?.with_request(plan.as_ref());
         let mut recipes: Vec<Recipe> = Vec::new();
         let mut rejections = Vec::new();
         let mut from_catalog = false;
         if let (Some(cat), Some(p)) = (self.catalog(), plan.as_ref()) {
-            // Distinct main proteins among the best options, then write them in one call.
-            let options = self.slot_options(cat, &c, p.slot, &avoid, &[], variation, count);
+            // Dishes the request names first, then options matching its words, then the
+            // best options with distinct main proteins. A request for something the
+            // catalog doesn't have goes to free generation.
+            let terms = p.request.as_deref().map(RequestTerms::parse);
+            let options = self.slot_options(cat, &c, p.slot, &avoid, &[], variation, count, terms.as_ref());
+            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref());
+            let wants = terms.as_ref().filter(|t| !t.want.is_empty());
+            let matching: Vec<&Dish> = match wants {
+                Some(t) => options.iter().copied().filter(|d| request_score(d, t) == t.want.len()).collect(),
+                None => options.clone(),
+            };
+            let off_catalog = wants.is_some() && named.is_empty() && matching.is_empty();
             let mut picked: Vec<&Dish> = Vec::new();
-            for d in options.iter().take(count * 4) {
+            for d in named.iter().chain(matching.iter()).copied().take(count * 4) {
                 if picked.len() == count {
                     break;
+                }
+                if picked.iter().any(|x| x.id == d.id) {
+                    continue;
                 }
                 if d.main_protein.is_none() || !picked.iter().any(|x| x.main_protein == d.main_protein) {
                     picked.push(d);
                 }
+            }
+            if off_catalog {
+                picked.clear();
             }
             if !picked.is_empty() {
                 from_catalog = true;
@@ -360,8 +428,11 @@ impl MenuService {
         slot: Option<MealSlot>,
         avoid: Vec<String>,
         variation: u64,
+        request: Option<String>,
     ) -> Result<Recipe, ServiceError> {
-        self.regen_inner(prefs, avoid, variation, slot.map(MealPlanContext::single), Vec::new()).await
+        let request = clean_request(request.as_deref()).map_err(ServiceError::Invalid)?;
+        let plan = slot.map(|s| MealPlanContext { request, ..MealPlanContext::single(s) });
+        self.regen_inner(prefs, avoid, variation, plan, Vec::new()).await
     }
 
     async fn regen_inner(
@@ -372,14 +443,26 @@ impl MenuService {
         plan: Option<MealPlanContext>,
         avoid_proteins: Vec<String>,
     ) -> Result<Recipe, ServiceError> {
-        let c = self.check(prefs)?;
+        let c = self.check(prefs)?.with_request(plan.as_ref());
         if let (Some(cat), Some(p)) = (self.catalog(), plan.as_ref()) {
-            // Choose a catalog dish (rotating through the best few) and write it.
-            let options = self.slot_options(cat, &c, p.slot, &avoid, &avoid_proteins, variation, 1);
-            let take = options.len().min(6);
+            // A dish the request names wins; otherwise rotate through the best few options
+            // (those matching the request's words, when it has any). A request for
+            // something the catalog doesn't have goes to free generation below.
+            let terms = p.request.as_deref().map(RequestTerms::parse);
+            let named = self.named_dishes(cat, &c, p.slot, p.request.as_deref());
+            let options = self.slot_options(cat, &c, p.slot, &avoid, &avoid_proteins, variation, 1, terms.as_ref());
+            // Every wanted word must match; otherwise the person asked for something the
+            // catalog doesn't have, and free generation writes it.
+            let options: Vec<&Dish> = match terms.as_ref().filter(|t| !t.want.is_empty()) {
+                _ if !named.is_empty() => named,
+                Some(t) => options.into_iter().filter(|d| request_score(d, t) == t.want.len()).collect(),
+                None => options,
+            };
+            let take = if p.request.is_some() { options.len().min(3) } else { options.len().min(6) };
             let job = SlotJob { slot: p.slot, share: p.share.unwrap_or(1.0), prefs: prefs.clone(), plan: p.clone() };
+            let start = if p.request.is_some() { 0 } else { variation as usize };
             for k in 0..take.min(3) {
-                let dish = options[(variation as usize + k) % take];
+                let dish = options[(start + k) % take];
                 match self.write_chunk(&job, std::slice::from_ref(&dish.name), variation.wrapping_add(k as u64)).await {
                     Ok(mut written) => match written.pop() {
                         Some(Ok(r)) => return Ok(r),
@@ -413,8 +496,11 @@ impl MenuService {
     /// Validate a draft and turn it into a checked recipe, or explain the rejection.
     fn finalize(&self, mut d: DraftRecipe, c: &Checked) -> Result<Recipe, String> {
         let p = &c.prefs;
+        if let Some(problem) = unsafe_output(&d) {
+            return Err(format!("{} was rejected: {problem}", d.name));
+        }
         let total_time = d.prep_minutes + d.cook_minutes;
-        if total_time > p.max_cook_minutes + TIME_SLACK_MINUTES {
+        if total_time > p.max_cook_minutes + TIME_SLACK_MINUTES && !c.named_in_request(&d.name) {
             return Err(format!("{} takes {total_time} minutes, over the {} minute limit", d.name, p.max_cook_minutes));
         }
         // Normalize to the requested serving count.
@@ -670,6 +756,7 @@ impl MenuService {
     /// [`Self::generate_week_with_stats`], reporting progress to `progress`.
     pub async fn generate_week_observed(&self, req: &WeekRequest, progress: ProgressFn<'_>) -> Result<(WeekPlan, WeekStats), ServiceError> {
         let slots = validate_cadence(&req.meal_slots, &req.daily_targets, req.days)?;
+        let request = clean_request(req.request.as_deref()).map_err(ServiceError::Invalid)?;
         let days = req.days;
         let shares = slot_shares(&slots);
         let jobs: Vec<SlotJob> = shares
@@ -684,6 +771,7 @@ impl MenuService {
                     share: Some(share),
                     all_shares: shares.clone(),
                     days,
+                    request: request.clone(),
                 };
                 SlotJob { slot, share, prefs, plan }
             })
@@ -693,6 +781,7 @@ impl MenuService {
 
         let base = self.check(&jobs[0].prefs)?;
         let mut plan_ctx = self.context(&base.prefs, req.avoid_recipe_names.clone(), req.variation, None);
+        plan_ctx.user_request = request.clone();
         let slot_targets_list: Vec<(MealSlot, NutritionTargets)> = jobs.iter().map(|j| (j.slot, j.prefs.targets.clone())).collect();
 
         let catalog_names = match self.catalog() {
@@ -786,10 +875,15 @@ impl MenuService {
         progress: ProgressFn<'_>,
         base_ctx: &GenerationContext,
     ) -> Result<Option<Vec<(MealSlot, Vec<String>)>>, ServiceError> {
+        let terms = jobs.first().and_then(|j| j.plan.request.as_deref()).map(RequestTerms::parse);
         let mut options: Vec<Vec<&Dish>> = Vec::new();
         for job in jobs {
             let c = self.check(&job.prefs)?;
-            let opts = self.slot_options(cat, &c, job.slot, &req.avoid_recipe_names, &[], req.variation, days * 2);
+            let mut opts = self.slot_options(cat, &c, job.slot, &req.avoid_recipe_names, &[], req.variation, days * 2, terms.as_ref());
+            // Dishes the request names go first, even if they were used before.
+            let named = self.named_dishes(cat, &c, job.slot, job.plan.request.as_deref());
+            opts.retain(|d| !named.iter().any(|n| n.id == d.id));
+            let opts: Vec<&Dish> = named.into_iter().chain(opts).collect();
             if opts.len() < CATALOG_MIN_OPTIONS {
                 tracing::info!(slot = job.slot.label(), options = opts.len(), "too few catalog dishes; using free generation");
                 return Ok(None);
@@ -801,7 +895,8 @@ impl MenuService {
         let mut ctx = base_ctx.clone();
         ctx.dish_options = jobs.iter().zip(&options).map(|(j, o)| (j.slot, o.iter().take(shown).map(|d| d.brief()).collect())).collect();
         let slot_targets: Vec<(MealSlot, NutritionTargets)> = jobs.iter().map(|j| (j.slot, j.prefs.targets.clone())).collect();
-        let mut picks: Vec<Vec<Option<&Dish>>> = jobs.iter().map(|_| vec![None; days]).collect();
+        let mut picks: Vec<Vec<Option<Pick>>> = jobs.iter().map(|_| vec![None; days]).collect();
+        let request_text = jobs.first().and_then(|j| j.plan.request.as_deref()).map(crate::recipes::catalog::key).unwrap_or_default();
 
         progress(WeekProgress::Planning { attempt: 1 });
         match self.generator.plan_week(&ctx, &slot_targets, days, rules.max_per_week).await {
@@ -811,7 +906,16 @@ impl MenuService {
                 for (j, job) in jobs.iter().enumerate() {
                     let Some((_, dishes)) = plan.iter().find(|(s, _)| *s == job.slot) else { continue };
                     for (d, pd) in dishes.iter().take(days).enumerate() {
-                        let hit = cat.find(&pd.name).filter(|x| options[j].iter().take(shown).any(|o| o.id == x.id));
+                        let in_catalog = cat.find(&pd.name);
+                        let hit = match in_catalog {
+                            Some(x) => options[j].iter().take(shown).find(|o| o.id == x.id).map(|o| Pick::Dish(o)),
+                            // A dish the person asked for by name that the catalog doesn't have.
+                            None => {
+                                let k = crate::recipes::catalog::key(&pd.name);
+                                (k.len() >= 4 && format!(" {request_text} ").contains(&format!(" {k} ")))
+                                    .then(|| Pick::Custom { name: pd.name.clone(), protein: pd.main_protein.clone() })
+                            }
+                        };
                         if hit.is_none() {
                             stats.off_catalog += 1;
                         }
@@ -830,7 +934,7 @@ impl MenuService {
         Ok(Some(
             jobs.iter()
                 .zip(picks)
-                .map(|(job, row)| (job.slot, row.into_iter().flatten().map(|d| d.name.clone()).collect()))
+                .map(|(job, row)| (job.slot, row.into_iter().flatten().map(|p| p.name().to_string()).collect()))
                 .collect(),
         ))
     }
@@ -1045,10 +1149,10 @@ impl MenuService {
 
     /// Write one chunk of named dishes and run each through the usual checks.
     async fn write_chunk(&self, job: &SlotJob, names: &[String], variation: u64) -> Result<Vec<Result<Recipe, String>>, ServiceError> {
-        let c = self.check(&job.prefs)?;
+        let c = self.check(&job.prefs)?.with_request(Some(&job.plan));
         let mut ctx = self.context(&c.prefs, Vec::new(), variation, Some(job.plan.clone()));
         if let Some(cat) = self.catalog() {
-            ctx.dish_notes = names.iter().filter_map(|n| cat.find(n).map(|d| (n.clone(), d.brief()))).collect();
+            ctx.dish_notes = names.iter().filter_map(|n| cat.find(n).map(|d| (n.clone(), d.notes()))).collect();
         }
         let drafts = self.generator.write_named(&ctx, names).await?;
         Ok(names
@@ -1200,6 +1304,7 @@ impl MenuService {
             share: Some(share),
             all_shares: shares,
             days: 1,
+            request: clean_request(req.request.as_deref()).map_err(ServiceError::Invalid)?,
         };
         // Keep the day varied: don't build the replacement around a protein the other meals already use.
         let mut avoid_proteins: Vec<String> = Vec::new();
@@ -1216,43 +1321,96 @@ impl MenuService {
     }
 }
 
+/// A planned cell: a catalog dish, or a dish the person asked for by name
+/// that the catalog doesn't have.
+#[derive(Debug, Clone)]
+enum Pick<'d> {
+    Dish(&'d Dish),
+    Custom { name: String, protein: Option<String> },
+}
+
+impl Pick<'_> {
+    fn name(&self) -> &str {
+        match self {
+            Pick::Dish(d) => &d.name,
+            Pick::Custom { name, .. } => name,
+        }
+    }
+    fn key(&self) -> String {
+        match self {
+            Pick::Dish(d) => d.id.clone(),
+            Pick::Custom { name, .. } => crate::recipes::catalog::key(name),
+        }
+    }
+    fn protein(&self) -> Option<String> {
+        match self {
+            Pick::Dish(d) => d.main_protein.clone(),
+            Pick::Custom { protein, .. } => protein.clone(),
+        }
+    }
+}
+
 /// Make the chosen dishes distinct and within the variety rules, keeping the
-/// planner's picks where they already fit. Cells are filled day by day from
-/// each slot's ranked options; if nothing fits, an unused dish, then any dish.
-/// Returns how many cells were changed.
-fn repair_picks<'d>(picks: &mut [Vec<Option<&'d Dish>>], options: &[Vec<&'d Dish>], rules: VarietyRules) -> usize {
+/// planner's picks where they already fit and always keeping dishes the person
+/// asked for by name. Cells are filled day by day from each slot's ranked
+/// options; if nothing fits, an unused dish, then any dish. Returns how many
+/// cells were changed.
+fn repair_picks<'d>(picks: &mut [Vec<Option<Pick<'d>>>], options: &[Vec<&'d Dish>], rules: VarietyRules) -> usize {
     use std::collections::{HashMap, HashSet};
     let days = picks.first().map(|r| r.len()).unwrap_or(0);
-    let mut used: HashSet<&'d str> = HashSet::new();
-    let mut week: HashMap<&'d str, usize> = HashMap::new();
+    let mut used: HashSet<String> = HashSet::new();
+    let mut week: HashMap<String, usize> = HashMap::new();
     let mut changed = 0;
     for d in 0..days {
-        let mut today: HashMap<&'d str, usize> = HashMap::new();
+        let mut today: HashMap<String, usize> = HashMap::new();
         for j in 0..picks.len() {
-            let fits = |x: &'d Dish, used: &HashSet<&'d str>, today: &HashMap<&'d str, usize>, week: &HashMap<&'d str, usize>| {
-                !used.contains(x.id.as_str())
-                    && x.main_protein.as_deref().is_none_or(|p| today.get(p).copied().unwrap_or(0) < rules.max_per_day && week.get(p).copied().unwrap_or(0) < rules.max_per_week)
+            let fits = |x: &Pick<'d>, used: &HashSet<String>, today: &HashMap<String, usize>, week: &HashMap<String, usize>| {
+                !used.contains(&x.key())
+                    && x.protein().is_none_or(|p| today.get(&p).copied().unwrap_or(0) < rules.max_per_day && week.get(&p).copied().unwrap_or(0) < rules.max_per_week)
             };
-            let original = picks[j][d];
-            let choice = original
-                .filter(|x| fits(x, &used, &today, &week))
-                .or_else(|| options[j].iter().copied().find(|x| fits(x, &used, &today, &week)))
-                .or_else(|| options[j].iter().copied().find(|x| !used.contains(x.id.as_str())))
-                .or_else(|| options[j].first().copied());
-            if choice.map(|c| c.id.as_str()) != original.map(|c| c.id.as_str()) {
+            let original = picks[j][d].clone();
+            let choice = match original.clone() {
+                Some(custom @ Pick::Custom { .. }) => Some(custom),
+                other => other
+                    .filter(|x| fits(x, &used, &today, &week))
+                    .or_else(|| options[j].iter().map(|o| Pick::Dish(o)).find(|x| fits(x, &used, &today, &week)))
+                    .or_else(|| options[j].iter().map(|o| Pick::Dish(o)).find(|x| !used.contains(&x.key())))
+                    .or_else(|| options[j].first().map(|o| Pick::Dish(o))),
+            };
+            if choice.as_ref().map(|c| c.key()) != original.as_ref().map(|c| c.key()) {
                 changed += 1;
             }
-            picks[j][d] = choice;
-            if let Some(c) = choice {
-                used.insert(c.id.as_str());
-                if let Some(p) = c.main_protein.as_deref() {
-                    *today.entry(p).or_default() += 1;
+            if let Some(c) = &choice {
+                used.insert(c.key());
+                if let Some(p) = c.protein() {
+                    *today.entry(p.clone()).or_default() += 1;
                     *week.entry(p).or_default() += 1;
                 }
             }
+            picks[j][d] = choice;
         }
     }
     changed
+}
+
+/// Generated text must be plain recipe text: no links, markup or code, which
+/// would only appear if the model followed instructions smuggled into a request.
+fn unsafe_output(d: &DraftRecipe) -> Option<&'static str> {
+    let fields = std::iter::once(d.name.as_str())
+        .chain(std::iter::once(d.description.as_str()))
+        .chain(d.steps.iter().map(String::as_str))
+        .chain(d.match_reasons.iter().map(String::as_str))
+        .chain(d.ingredients.iter().map(|i| i.name.as_str()));
+    for f in fields {
+        let lower = f.to_lowercase();
+        if lower.contains("http://") || lower.contains("https://") || lower.contains("www.") {
+            return Some("recipes can't contain links");
+        }
+        if lower.contains("<script") || lower.contains("</") || lower.contains("```") || lower.contains("<|") {
+            return Some("recipes can't contain markup or code");
+        }
+    }
+    None
 }
 
 fn round3(v: f64) -> f64 {

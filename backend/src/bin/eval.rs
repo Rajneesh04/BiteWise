@@ -214,6 +214,7 @@ async fn run(a: RunArgs) {
                 days: sc.days,
                 variation: 1 + rep as u64 * 101,
                 avoid_recipe_names: vec![],
+                request: sc.request.clone(),
             };
             let before = built.usage.as_ref().map(|u| u.snapshot());
             let started = Instant::now();

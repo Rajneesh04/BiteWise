@@ -227,6 +227,7 @@ async fn provider_calls_are_capped_across_requests() {
         avoid_main_proteins: vec![],
         dish_options: vec![],
         dish_notes: vec![],
+        user_request: None,
     };
     let calls = (0..6).map(|_| {
         let g = generator.clone();

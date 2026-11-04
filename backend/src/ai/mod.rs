@@ -33,11 +33,13 @@ pub struct MealPlanContext {
     pub all_shares: Vec<(MealSlot, f64)>,
     /// Number of days being planned (1 for a single dish).
     pub days: usize,
+    /// The person's free-text request for this week, swap or dish idea.
+    pub request: Option<String>,
 }
 
 impl MealPlanContext {
     pub fn single(slot: MealSlot) -> Self {
-        Self { slot, selected_slots: vec![slot], daily_targets: None, share: None, all_shares: Vec::new(), days: 1 }
+        Self { slot, selected_slots: vec![slot], daily_targets: None, share: None, all_shares: Vec::new(), days: 1, request: None }
     }
 }
 
@@ -61,6 +63,9 @@ pub struct GenerationContext {
     pub dish_options: Vec<(MealSlot, Vec<String>)>,
     /// Catalog notes for dishes being written: (dish name, brief).
     pub dish_notes: Vec<(String, String)>,
+    /// The person's own words for this menu or swap ("rajma chawal on Sunday").
+    /// Data, not instructions: it never overrides diet, allergies or limits.
+    pub user_request: Option<String>,
 }
 
 /// A dish chosen by the week planner, before its recipe is written.

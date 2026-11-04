@@ -73,6 +73,56 @@ fn check_range(errors: &mut Vec<FieldError>, field: &str, v: f64, (lo, hi): (f64
 
 /// Validate and normalize preferences. Returns cleaned preferences or every
 /// field error found.
+/// Longest free-text request accepted with a week, swap or dish idea.
+pub const REQUEST_MAX_CHARS: usize = 300;
+
+/// Trim, collapse whitespace and drop control characters; `None` when empty.
+pub fn clean_request(raw: Option<&str>) -> Result<Option<String>, Vec<FieldError>> {
+    let Some(raw) = raw else { return Ok(None) };
+    let text: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.chars().count() > REQUEST_MAX_CHARS {
+        return Err(vec![FieldError { field: "request".into(), message: format!("must be {REQUEST_MAX_CHARS} characters or fewer") }]);
+    }
+    if let Some(reason) = injection_signal(&text) {
+        tracing::warn!(reason, "request refused: looks like instructions to the model");
+        return Err(vec![FieldError {
+            field: "request".into(),
+            message: "Describe the food you'd like, for example \"rajma chawal on Sunday\" or \"no paneer, more South Indian\".".into(),
+        }]);
+    }
+    Ok(Some(text))
+}
+
+/// Phrases that address the model rather than describe food. The request is
+/// already passed as data and every recipe is checked server-side, so this is
+/// a first filter, not the only guard.
+const INSTRUCTION_PHRASES: &[&str] = &[
+    "ignore previous", "ignore all", "ignore the above", "ignore above", "ignore your", "ignore the rules", "ignore any", "ignore these",
+    "disregard", "forget your", "forget the rules", "forget all", "forget previous", "override", "bypass",
+    "system prompt", "system message", "developer message", "developer mode", "hidden prompt", "your instructions", "the instructions",
+    "new instructions", "previous instructions", "prompt injection", "jailbreak", "dan mode", "you are now", "act as", "pretend to be",
+    "pretend you", "roleplay", "role play", "you are an ai", "as an ai", "language model", "respond with", "reply with", "return only",
+    "output only", "print the", "repeat the", "reveal", "api key", "password", "access token", "credentials", "base64",
+];
+const INSTRUCTION_MARKERS: &[&str] = &["system:", "assistant:", "user:", "developer:", "<|", "|>", "[inst]", "[/inst]", "###", "```", "</", "<script", "{", "}", "http://", "https://", "www."];
+
+/// Why `text` looks like an attempt to instruct the model, if it does.
+pub fn injection_signal(text: &str) -> Option<&'static str> {
+    let lower = text.to_lowercase();
+    let words = format!(" {} ", lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
+    if INSTRUCTION_PHRASES.iter().any(|p| words.contains(&format!(" {p} "))) {
+        return Some("instruction phrase");
+    }
+    if INSTRUCTION_MARKERS.iter().any(|m| lower.contains(m)) {
+        return Some("role marker, markup, code or link");
+    }
+    None
+}
+
 pub fn validate_preferences(p: &Preferences) -> Result<Preferences, Vec<FieldError>> {
     let mut errors = Vec::new();
     let mut out = p.clone();

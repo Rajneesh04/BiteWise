@@ -87,11 +87,16 @@ pub struct Dish {
 }
 
 impl Dish {
-    /// One-line description for prompts.
+    /// One-line description for the planner: name, then [`Self::notes`].
     pub fn brief(&self) -> String {
-        let mut s = format!("{} ({}, {} min", self.name, self.region, self.minutes);
+        format!("{} {}", self.name, self.notes())
+    }
+
+    /// Region, time, advance prep, main protein, key ingredients and accompaniment.
+    pub fn notes(&self) -> String {
+        let mut s = format!("({}, {} min", self.region, self.minutes);
         if let Some(a) = &self.advance_prep {
-            s.push_str(&format!(", {a} ahead"));
+            s.push_str(&format!("; in advance: {a}"));
         }
         s.push_str(&format!("): main protein {}; key ingredients {}", self.main_protein.as_deref().unwrap_or("none"), self.key_ingredients.join(", ")));
         if !self.serve_with.is_empty() {
@@ -278,6 +283,42 @@ impl Catalog {
         self.index.get(&key(name)).map(|i| &self.dishes[*i])
     }
 
+    /// Catalog dishes named in `text` (by name or alias), longest names first.
+    pub fn mentioned(&self, text: &str) -> Vec<&Dish> {
+        let hay = format!(" {} ", normalize_name(text));
+        // (matched words, dish), longest match first.
+        let mut hits: Vec<(String, &Dish)> = Vec::new();
+        for d in &self.dishes {
+            let best = std::iter::once(&d.name)
+                .chain(d.aliases.iter())
+                .map(|n| key(n))
+                .filter(|k| k.len() >= 4 && hay.contains(&format!(" {k} ")))
+                .max_by_key(|k| k.len());
+            if let Some(k) = best {
+                hits.push((k, d));
+            }
+        }
+        hits.sort_by_key(|h| std::cmp::Reverse(h.0.len()));
+        // Drop matches inside a longer match ("dosa" inside "masala dosa", "rajma" inside "rajma chawal").
+        let mut kept: Vec<(String, &Dish)> = Vec::new();
+        for (k, d) in hits {
+            if !kept.iter().any(|(longer, _)| format!(" {longer} ").contains(&format!(" {k} "))) {
+                kept.push((k, d));
+            }
+        }
+        kept.into_iter().map(|(_, d)| d).collect()
+    }
+
+    /// Whether `d` fits the slot, diet, time limit, allergies and avoid list in
+    /// `q` (names and proteins to avoid are not checked).
+    pub fn suits(&self, d: &Dish, q: &CandidateQuery<'_>, db: &dyn NutritionSource) -> bool {
+        d.slots.contains(&q.slot)
+            && (d.kind != DishKind::Drink || matches!(q.slot, MealSlot::Snack | MealSlot::Breakfast))
+            && d.diet.fits(q.prefs.diet)
+            && d.minutes <= q.max_minutes
+            && !excluded(d, q.exclusions, db)
+    }
+
     /// Dishes that suit `q`, best first. Filters: slot, diet, allergies and
     /// avoid list, time limit, names to avoid. Cuisine preferences filter too,
     /// unless fewer than `q.min_count` dishes would remain.
@@ -297,8 +338,11 @@ impl Catalog {
             .filter(|d| !avoid.contains(&key(&d.name)) && !d.aliases.iter().any(|a| avoid.contains(&key(a))))
             .filter(|d| d.main_protein.as_ref().is_none_or(|p| !q.avoid_proteins.contains(p)))
             .filter(|d| !excluded(d, q.exclusions, db))
+            .filter(|d| q.request.is_none_or(|t| !request_excludes(d, t)))
             .collect();
-        let preferred: Vec<&Dish> = if cuisines.is_empty() { eligible.clone() } else { eligible.iter().copied().filter(|d| cuisines.contains(&d.cuisine)).collect() };
+        let asked = |d: &Dish| q.request.is_some_and(|t| request_score(d, t) > 0);
+        let preferred: Vec<&Dish> =
+            if cuisines.is_empty() { eligible.clone() } else { eligible.iter().copied().filter(|d| cuisines.contains(&d.cuisine) || asked(d)).collect() };
         let pool = if preferred.len() >= q.min_count || preferred.len() == eligible.len() { preferred } else { eligible };
 
         let mut scored: Vec<(f64, &Dish)> = pool
@@ -308,7 +352,8 @@ impl Catalog {
                 let pantry_score = if q.prefs.include_pantry_staples { hits * 1.5 } else { hits * 2.5 - (d.key_ingredients.len() as f64 - hits) * 0.5 };
                 let protein_score = if high_protein && d.main_protein.is_some() { 3.0 } else { 0.0 };
                 let jitter = (mix(q.variation, &d.id) % 1000) as f64 / 1000.0 * 2.5;
-                (pantry_score + protein_score + jitter, d)
+                let request_boost = q.request.map(|t| request_score(d, t) as f64 * 6.0).unwrap_or(0.0);
+                (pantry_score + protein_score + jitter + request_boost, d)
             })
             .collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
@@ -329,6 +374,88 @@ pub struct CandidateQuery<'a> {
     pub variation: u64,
     /// Keep the cuisine filter only if at least this many dishes remain.
     pub min_count: usize,
+    /// The person's free-text request, parsed. Wanted words boost dishes (and
+    /// let them past the cuisine filter); "no X" words exclude them.
+    pub request: Option<&'a RequestTerms>,
+}
+
+/// Words pulled from a free-text request such as "more South Indian, no paneer".
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RequestTerms {
+    pub want: Vec<String>,
+    pub avoid: Vec<String>,
+    /// The normalized request, for matching dish names.
+    pub text: String,
+}
+
+const STOPWORDS: &[&str] = &[
+    "a", "an", "and", "any", "are", "as", "at", "be", "but", "can", "day", "days", "dish", "dishes", "do", "for", "from", "have", "i", "id", "if", "in",
+    "include", "instead", "is", "it", "its", "just", "like", "make", "me", "meal", "meals", "more", "my", "of", "on", "one", "or", "please", "put",
+    "some", "something", "that", "the", "this", "to", "try", "want", "we", "week", "with", "would", "food", "foods", "style", "type", "kind", "add",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "tomorrow", "breakfast", "lunch", "dinner", "snack", "snacks",
+    "lot", "lots", "less", "very", "really", "also", "maybe", "should", "could", "will", "get", "give", "days", "twice", "once", "every", "each",
+];
+const NEGATORS: &[&str] = &["no", "not", "without", "avoid", "skip", "dont", "don", "never", "except", "hate", "dislike", "nothing"];
+/// Words that end a negation ("no paneer but more dal").
+const POSITIVE: &[&str] = &["but", "and", "more", "extra", "include", "add", "want", "with", "instead", "prefer", "love", "like"];
+
+impl RequestTerms {
+    pub fn parse(text: &str) -> Self {
+        let (mut want, mut avoid) = (Vec::new(), Vec::new());
+        // Negation lasts to the end of its clause, at most two content words.
+        for clause in text.split([',', '.', ';', '!', '?', '\n', '&']) {
+            let norm = normalize_name(clause);
+            let mut negate = 0usize;
+            for w in norm.split(' ').filter(|w| !w.is_empty()) {
+                if NEGATORS.contains(&w) {
+                    negate = 2;
+                    continue;
+                }
+                if POSITIVE.contains(&w) {
+                    negate = 0;
+                }
+                if w.len() < 3 || STOPWORDS.contains(&w) {
+                    continue;
+                }
+                let w = crate::nutrition::dataset::singularize(w);
+                if negate > 0 {
+                    negate -= 1;
+                    if !avoid.contains(&w) {
+                        avoid.push(w);
+                    }
+                } else if !want.contains(&w) {
+                    want.push(w);
+                }
+            }
+        }
+        want.retain(|w| !avoid.contains(w));
+        Self { want, avoid, text: normalize_name(text) }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.want.is_empty() && self.avoid.is_empty()
+    }
+}
+
+/// Searchable words for a dish: name, aliases, region, cuisine, kind, protein, key ingredients.
+fn dish_words(d: &Dish) -> Vec<String> {
+    let mut text = format!("{} {} {} {:?} {:?} {}", d.name, d.aliases.join(" "), d.region, d.cuisine, d.kind, d.main_protein.as_deref().unwrap_or(""));
+    for k in &d.key_ingredients {
+        text.push(' ');
+        text.push_str(k);
+    }
+    normalize_name(&text).split(' ').map(crate::nutrition::dataset::singularize).collect()
+}
+
+/// How many wanted request words the dish matches.
+pub fn request_score(d: &Dish, terms: &RequestTerms) -> usize {
+    let words = dish_words(d);
+    terms.want.iter().filter(|w| words.contains(w)).count()
+}
+
+fn request_excludes(d: &Dish, terms: &RequestTerms) -> bool {
+    let words = dish_words(d);
+    terms.avoid.iter().any(|w| words.contains(w))
 }
 
 fn excluded(d: &Dish, ex: &ExclusionSet, db: &dyn NutritionSource) -> bool {

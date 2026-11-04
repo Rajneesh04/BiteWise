@@ -29,6 +29,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Trimmed request, or undefined when empty (so the field is left out). */
+export function cleanRequest(r?: string | null): string | undefined {
+  const t = (r ?? "").replace(/\s+/g, " ").trim();
+  return t ? t.slice(0, 300) : undefined;
+}
+
 export const MESSAGES = {
   network: "Can't reach BiteWise right now. Check your connection and try again.",
   unavailable: "The BiteWise kitchen is temporarily unavailable. Please try again in a minute.",
@@ -151,16 +157,22 @@ export const api = {
     count = 3,
     mealSlot: MealSlot | null = null,
     signal?: AbortSignal,
+    request?: string,
   ) {
-    return post<Menu>("/api/menu", { preferences, avoid_recipe_names: avoidRecipeNames, variation, count, meal_slot: mealSlot }, signal);
+    return post<Menu>(
+      "/api/menu",
+      { preferences, avoid_recipe_names: avoidRecipeNames, variation, count, meal_slot: mealSlot, request: cleanRequest(request) },
+      signal,
+    );
   },
 
-  regenerate(recipeId: string, preferences: Preferences, avoidRecipeNames: string[], variation: number, mealSlot: MealSlot | null = null) {
+  regenerate(recipeId: string, preferences: Preferences, avoidRecipeNames: string[], variation: number, mealSlot: MealSlot | null = null, request?: string) {
     return post<Recipe>(`/api/recipes/${encodeURIComponent(recipeId)}/regenerate`, {
       preferences,
       avoid_recipe_names: avoidRecipeNames,
       variation,
       meal_slot: mealSlot,
+      request: cleanRequest(request),
     });
   },
 
@@ -180,7 +192,16 @@ export const api = {
    * targets are split across only those slots. Abort `signal` to cancel (the server stops too).
    */
   async createWeek(
-    req: { preferences: Preferences; daily: DailyTargets; priority: TargetPriority; mealSlots: MealSlot[]; variation: number; avoidRecipeNames?: string[] },
+    req: {
+      preferences: Preferences;
+      daily: DailyTargets;
+      priority: TargetPriority;
+      mealSlots: MealSlot[];
+      variation: number;
+      avoidRecipeNames?: string[];
+      /** Free-text wish for the week. */
+      request?: string;
+    },
     opts: { signal?: AbortSignal; onProgress?: (p: WeekProgress) => void; turnstileToken?: string | null } = {},
   ): Promise<WeekPlan> {
     const signal = AbortSignal.any([...(opts.signal ? [opts.signal] : []), AbortSignal.timeout(WEEK_CLIENT_TIMEOUT_MS)]);
@@ -193,6 +214,7 @@ export const api = {
         days: 7,
         variation: req.variation,
         avoid_recipe_names: req.avoidRecipeNames ?? [],
+        request: cleanRequest(req.request),
       },
       signal,
       opts.turnstileToken ? { "x-turnstile-token": opts.turnstileToken } : {},
@@ -213,6 +235,8 @@ export const api = {
     otherRecipes: Recipe[];
     avoidRecipeNames: string[];
     variation: number;
+    /** What to put in this meal's place ("something with paneer"). */
+    request?: string;
   }) {
     return post<PlannedMeal>("/api/week/meals/swap", {
       preferences: req.preferences,
@@ -223,6 +247,7 @@ export const api = {
       other_recipes: req.otherRecipes,
       avoid_recipe_names: req.avoidRecipeNames,
       variation: req.variation,
+      request: cleanRequest(req.request),
     });
   },
 

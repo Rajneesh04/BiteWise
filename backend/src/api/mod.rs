@@ -81,6 +81,9 @@ pub struct MenuRequest {
     /// Which meal these recipes are for (single-dish mode).
     #[serde(default)]
     pub meal_slot: Option<MealSlot>,
+    /// Free-text wish ("something with paneer", "Masala Dosa"), up to 300 characters.
+    #[serde(default)]
+    pub request: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +97,8 @@ pub struct RegenerateRequest {
     pub variation: u64,
     #[serde(default)]
     pub meal_slot: Option<MealSlot>,
+    #[serde(default)]
+    pub request: Option<String>,
 }
 
 fn seven() -> usize {
@@ -113,6 +118,9 @@ pub struct WeekBody {
     pub variation: u64,
     #[serde(default)]
     pub avoid_recipe_names: Vec<String>,
+    /// Free-text wish for the week, up to 300 characters.
+    #[serde(default)]
+    pub request: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,6 +140,9 @@ pub struct WeekSwapBody {
     /// The day's other recipes, so the replacement doesn't repeat their main protein.
     #[serde(default)]
     pub other_recipes: Vec<Recipe>,
+    /// What to put in this meal's place ("something with paneer"), up to 300 characters.
+    #[serde(default)]
+    pub request: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -301,7 +312,7 @@ async fn health(State(s): State<AppState>) -> Json<HealthResponse> {
 async fn create_menu(State(s): State<AppState>, body: Result<Json<MenuRequest>, JsonRejection>) -> ApiResult<Menu> {
     let Json(req) = body?;
     let count = req.count.unwrap_or(3);
-    let menu = s.service.generate_menu_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation, count).await?;
+    let menu = s.service.generate_menu_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation, count, req.request).await?;
     Ok(Json(menu))
 }
 
@@ -313,6 +324,7 @@ fn week_request(b: WeekBody) -> WeekRequest {
         days: b.days,
         variation: b.variation,
         avoid_recipe_names: b.avoid_recipe_names,
+        request: b.request,
     }
 }
 
@@ -439,6 +451,7 @@ async fn swap_week_meal(State(s): State<AppState>, body: Result<Json<WeekSwapBod
             avoid_recipe_names: b.avoid_recipe_names,
             variation: b.variation,
             other_recipes: b.other_recipes,
+            request: b.request,
         })
         .await?;
     Ok(Json(meal))
@@ -451,7 +464,7 @@ async fn regenerate(
 ) -> ApiResult<Recipe> {
     let Json(req) = body?;
     tracing::info!(replacing = %id, "regenerate recipe");
-    let recipe = s.service.regenerate_recipe_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation).await?;
+    let recipe = s.service.regenerate_recipe_for_slot(&req.preferences, req.meal_slot, req.avoid_recipe_names, req.variation, req.request).await?;
     Ok(Json(recipe))
 }
 

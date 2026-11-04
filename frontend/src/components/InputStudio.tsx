@@ -18,10 +18,10 @@ import {
   slotTargets,
   type GoalPreset,
 } from "@/lib/mealPlan";
-import { CUISINES, DIETS, HIGH_SPEED_MINUTES, RELAXED_MINUTES, STAPLE_GROUPS } from "@/lib/preferences";
-import type { StudioState } from "@/lib/studio";
+import { CUISINES, DIETS, HIGH_SPEED_MINUTES, MAX_INGREDIENTS, RELAXED_MINUTES, STAPLE_GROUPS, generalPantry } from "@/lib/preferences";
+import { REQUEST_MAX_CHARS, type StudioState } from "@/lib/studio";
 import type { DailyTargets, FieldError, MealSlot, Preferences } from "@/lib/types";
-import { Group, NumberField, Pill, Segmented, Stepper, btnPrimary } from "./controls";
+import { Group, NumberField, Pill, Segmented, Stepper, btnPrimary, btnQuiet } from "./controls";
 import TermInput from "./TermInput";
 
 export const MACRO_COLORS = { kcal: "#1c1b18", protein: "#4a6b53", carbs: "#d49a35", fat: "#3b5266" };
@@ -99,6 +99,25 @@ export default function InputStudio({
             {errorsFor("ingredients").map((e) => (
               <FieldMsg key={e.message}>Ingredients: {e.message}</FieldMsg>
             ))}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={btnQuiet}
+                data-testid="add-general-pantry"
+                disabled={prefs.ingredients.length >= MAX_INGREDIENTS}
+                onClick={() => set("ingredients", generalPantry(prefs.ingredients, prefs.diet, [...prefs.allergies, ...prefs.avoid]))}
+              >
+                <Check className="size-4" /> Add an everyday Indian pantry
+              </button>
+              {prefs.ingredients.length > 0 && (
+                <button type="button" className={btnQuiet} data-testid="clear-ingredients" onClick={() => set("ingredients", [])}>
+                  Clear all
+                </button>
+              )}
+              <span className="num ml-auto text-[11px] text-stone">
+                {prefs.ingredients.length} / {MAX_INGREDIENTS}
+              </span>
+            </div>
             <QuickStaples values={prefs.ingredients} onChange={(v) => set("ingredients", v)} />
             <div className="mt-4">
               <Segmented
@@ -195,6 +214,31 @@ export default function InputStudio({
             <div className="mt-4">
               <Stepper id="servings" label="Cooking for" value={prefs.servings} min={1} max={8} onChange={(v) => set("servings", v)} suffix={prefs.servings === 1 ? "person" : "people"} />
             </div>
+          </Group>
+
+          <Group title="Special requests" id="g-request" aside={<span className="text-[12px] text-stone">Optional</span>}>
+            <label htmlFor="request" className="sr-only">
+              Anything specific for this {week ? "week" : "meal"}
+            </label>
+            <textarea
+              id="request"
+              data-testid="request-input"
+              value={studio.request}
+              maxLength={REQUEST_MAX_CHARS}
+              rows={3}
+              onChange={(e) => onStudio({ ...studio, request: e.target.value.slice(0, REQUEST_MAX_CHARS) })}
+              placeholder={week ? "e.g. Rajma chawal on Sunday, more South Indian breakfasts, no deep-fried snacks" : "e.g. something with paneer, or Masala Dosa"}
+              className="w-full resize-y rounded-md border border-line-strong bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-stone/80 focus:border-ink focus:outline-none"
+            />
+            <div className="mt-1 flex justify-between gap-3 text-[11px] text-stone">
+              <span>Name dishes, days or things to skip. Your diet, allergies and time limit still apply.</span>
+              <span className="num shrink-0">
+                {studio.request.length}/{REQUEST_MAX_CHARS}
+              </span>
+            </div>
+            {errorsFor("request").map((e) => (
+              <FieldMsg key={e.message}>{e.message}</FieldMsg>
+            ))}
           </Group>
 
           <Group title="Exclusions" id="g-exclusions">

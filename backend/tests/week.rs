@@ -57,6 +57,7 @@ fn week_req(slots: &[MealSlot]) -> WeekRequest {
         days: 7,
         variation: 1,
         avoid_recipe_names: vec![],
+        request: None,
     }
 }
 
@@ -248,6 +249,7 @@ async fn swapping_one_meal_targets_what_the_day_still_needs() {
         avoid_recipe_names: all_names(&plan),
         variation: 9,
         other_recipes: wed.meals.iter().filter(|m| m.slot != Lunch).map(|m| m.recipe.clone()).collect(),
+        request: None,
     };
     let meal = s.swap_week_meal(&req).await.unwrap();
     assert_eq!(meal.slot, Lunch);
@@ -284,10 +286,12 @@ fn plan_ctx(slot: MealSlot, slots: &[MealSlot]) -> GenerationContext {
             share: Some(share),
             all_shares: shares,
             days: 7,
+            request: None,
         }),
         avoid_main_proteins: vec![],
         dish_options: vec![],
         dish_notes: vec![],
+        user_request: None,
     }
 }
 
@@ -607,7 +611,7 @@ fn smallest_fix_drops_later_same_day_repeats_then_latest_over_cap() {
 fn dominant_protein_comes_from_ingredient_weights() {
     let s = demo_service();
     let d = db();
-    let menu = futures::executor::block_on(s.generate_menu_for_slot(&base_prefs(), Some(Lunch), vec![], 0, 3)).unwrap();
+    let menu = futures::executor::block_on(s.generate_menu_for_slot(&base_prefs(), Some(Lunch), vec![], 0, 3, None)).unwrap();
     for r in &menu.recipes {
         let p = dominant_protein(r, d.as_ref());
         assert!(p.is_some(), "{} has no protein centre", r.name);
@@ -652,6 +656,7 @@ async fn swapped_dish_avoids_the_days_other_proteins() {
                 avoid_recipe_names: all_names(&plan),
                 variation: day as u64,
                 other_recipes: vec![other],
+                request: None,
             })
             .await
             .unwrap();
