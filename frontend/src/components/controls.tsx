@@ -296,6 +296,47 @@ export function SlideOver({
   );
 }
 
+/** Centered modal popup with rounded edges. */
+export function CenterModal({
+  labelledBy,
+  onClose,
+  children,
+  width = "max-w-2xl",
+  testId,
+}: {
+  labelledBy: string;
+  onClose: () => void;
+  children: ReactNode;
+  width?: string;
+  testId?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, onClose);
+  useEffect(() => {
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-6 bg-ink/35" onClick={onClose}>
+      <div
+        ref={ref}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={labelledBy}
+        data-testid={testId}
+        onClick={(e) => e.stopPropagation()}
+        className={`flex max-h-[90vh] w-full ${width} flex-col rounded-2xl sm:rounded-3xl border border-line bg-surface shadow-2xl outline-none overflow-hidden`}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function CloseButton({ onClick, label = "Close" }: { onClick: () => void; label?: string }) {
   return (
     <button type="button" onClick={onClick} aria-label={label} className={iconBtn}>

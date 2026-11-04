@@ -29,6 +29,7 @@
 
   --animate-drawer: drawer 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-fade: fade 0.2s ease-out both;
+  --animate-pop: pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
 
   @keyframes drawer {
@@ -38,6 +39,10 @@
   @keyframes fade {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+  @keyframes pop {
+    from { transform: scale(0.96) translateY(4px); }
+    to { transform: scale(1) translateY(0); }
   }
   @keyframes shimmer {
     from { background-position: -480px 0; }

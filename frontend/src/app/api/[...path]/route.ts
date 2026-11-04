@@ -11,7 +11,7 @@ import { verifyTurnstile } from "@/lib/server/turnstile";
  *   BITEWISE_TRUSTED_PROXY_HOPS proxies in front of this app that append to X-Forwarded-For (default 1)
  *   TURNSTILE_SECRET_KEY      when set, week generation requires a Turnstile token (x-turnstile-token)
  */
-async function proxy(req: Request, ctx: RouteContext<"/api/[...path]">): Promise<Response> {
+async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const { path } = await ctx.params;
   const cls = matchRoute(req.method, path);
   if (!cls) return errorJson(404, "not_found", "Unknown API route.");

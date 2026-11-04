@@ -1,47 +1,80 @@
 "use client";
 
-import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ChevronDown, ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { formatQuantity, ingredientName } from "@/lib/format";
 import type { Recipe } from "@/lib/types";
 
 /** Full recipe body: exact quantities, method, fit notes, substitutions and the fine print. */
 export default function RecipeDetails({ recipe }: { recipe: Recipe }) {
   const { nutrition, safety, target_check } = recipe;
+  const [ingredientsOpen, setIngredientsOpen] = useState(true);
+  const [methodOpen, setMethodOpen] = useState(true);
+
   return (
-    <div className="space-y-7 text-[14px]" data-testid="recipe-details">
-      <section>
-        <div className="mb-2 flex items-baseline justify-between">
-          <h3 className="display text-[1.35rem]">Ingredients</h3>
-          <span className="num text-[12px] text-stone">
-            for {recipe.servings} serving{recipe.servings > 1 ? "s" : ""}
-          </span>
-        </div>
-        <table className="w-full text-[13px]">
-          <tbody>
-            {recipe.ingredients.map((i) => (
-              <tr key={i.name} className="border-b border-line last:border-0">
-                <td className="num w-[6.5rem] py-1.5 pr-3 text-right align-top text-ink">{formatQuantity(i.quantity, i.unit)}</td>
-                <td className="py-1.5 align-top">
-                  {ingredientName(i)}
-                  {i.needs_shopping && <span className="ml-2 text-[11px] font-semibold text-terracotta-deep">to buy</span>}
-                  {!i.needs_shopping && i.pantry_staple && <span className="ml-2 text-[11px] text-stone">pantry</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="space-y-6 text-[14px]" data-testid="recipe-details">
+      <section className="rounded-md border border-line bg-surface/80 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setIngredientsOpen((o) => !o)}
+          aria-expanded={ingredientsOpen}
+          className="flex w-full items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-canvas/60"
+        >
+          <div className="flex items-baseline gap-2">
+            <h3 className="display text-[1.25rem] text-ink">Ingredients</h3>
+            <span className="num text-[12px] text-stone">
+              ({recipe.ingredients.length} items for {recipe.servings} serving{recipe.servings > 1 ? "s" : ""})
+            </span>
+          </div>
+          <ChevronDown className={`size-4 text-stone transition-transform duration-200 ${ingredientsOpen ? "rotate-180" : ""}`} />
+        </button>
+        {ingredientsOpen && (
+          <div className="border-t border-line px-4 py-2">
+            <table className="w-full text-[13px]">
+              <tbody>
+                {recipe.ingredients.map((i) => (
+                  <tr key={i.name} className="border-b border-line last:border-0">
+                    <td className="num w-[6.5rem] py-1.5 pr-3 text-right align-top text-ink">{formatQuantity(i.quantity, i.unit)}</td>
+                    <td className="py-1.5 align-top">
+                      {ingredientName(i)}
+                      {i.needs_shopping && <span className="ml-2 text-[11px] font-semibold text-terracotta-deep">to buy</span>}
+                      {!i.needs_shopping && i.pantry_staple && <span className="ml-2 text-[11px] text-stone">pantry</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
-      <section>
-        <h3 className="display mb-2 text-[1.35rem]">Method</h3>
-        <ol className="space-y-3">
-          {recipe.steps.map((s, idx) => (
-            <li key={idx} className="flex gap-3">
-              <span className="num w-5 shrink-0 pt-px text-right text-[13px] font-semibold text-terracotta-deep">{idx + 1}</span>
-              <span className="leading-relaxed">{s}</span>
-            </li>
-          ))}
-        </ol>
+      <section className="rounded-md border border-line bg-surface/80 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setMethodOpen((o) => !o)}
+          aria-expanded={methodOpen}
+          className="flex w-full items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-canvas/60"
+        >
+          <div className="flex items-baseline gap-2">
+            <h3 className="display text-[1.25rem] text-ink">Method</h3>
+            <span className="num text-[12px] text-stone">
+              ({recipe.steps.length} step{recipe.steps.length > 1 ? "s" : ""})
+            </span>
+          </div>
+          <ChevronDown className={`size-4 text-stone transition-transform duration-200 ${methodOpen ? "rotate-180" : ""}`} />
+        </button>
+        {methodOpen && (
+          <div className="border-t border-line px-4 py-3">
+            <ol className="space-y-3">
+              {recipe.steps.map((s, idx) => (
+                <li key={idx} className="flex gap-3">
+                  <span className="num w-5 shrink-0 pt-px text-right text-[13px] font-semibold text-terracotta-deep">{idx + 1}</span>
+                  <span className="leading-relaxed">{s}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </section>
 
       {recipe.match_reasons.length > 0 && (

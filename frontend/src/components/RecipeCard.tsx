@@ -1,6 +1,7 @@
 "use client";
 
-import { Heart, RefreshCw } from "lucide-react";
+import { ChevronDown, Heart, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { TARGET_LABEL, formatQuantity, ingredientName, totalMinutes } from "@/lib/format";
 import { fmtInt } from "@/lib/mealPlan";
 import type { NutritionTargets, Recipe } from "@/lib/types";
@@ -31,6 +32,8 @@ export default function RecipeCard({
   onToggleSave: () => void;
   onRegenerate: () => void;
 }) {
+  const [collapsibleOpen, setCollapsibleOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"all" | "ingredients" | "method">("all");
   const m = recipe.nutrition.per_serving;
   const verifiable = recipe.nutrition.status !== "unverifiable";
   const target = TARGET_LABEL[recipe.target_check.status];
@@ -101,32 +104,92 @@ export default function RecipeCard({
         </p>
       </div>
 
-      <div className="grid gap-5 border-t border-line px-5 py-4 2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <section aria-label="Ingredients">
-          <h4 className="mb-1.5 text-[13px] font-semibold">Ingredients</h4>
-          <ul className="text-[13px]">
-            {recipe.ingredients.map((i) => (
-              <li key={i.name} className="flex gap-3 border-b border-line/70 py-1 last:border-0">
-                <span className="num w-16 shrink-0 text-right text-ink">{formatQuantity(i.quantity, i.unit)}</span>
-                <span className="min-w-0">
-                  {ingredientName(i)}
-                  {i.needs_shopping && <span className="ml-1.5 text-[11px] font-semibold text-terracotta-deep">to buy</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section aria-label="Method">
-          <h4 className="mb-1.5 text-[13px] font-semibold">Method</h4>
-          <ol className="space-y-2 text-[13px] leading-relaxed">
-            {recipe.steps.map((s, idx) => (
-              <li key={idx} className="flex gap-2.5">
-                <span className="num w-4 shrink-0 text-right font-semibold text-terracotta-deep">{idx + 1}</span>
-                <span>{s}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+      <div className="border-t border-line px-5 py-3">
+        <button
+          type="button"
+          onClick={() => setCollapsibleOpen((prev) => !prev)}
+          aria-expanded={collapsibleOpen}
+          aria-controls={`recipe-collapsible-${recipe.id}`}
+          className="flex w-full items-center justify-between rounded-md border border-line bg-canvas/50 px-3.5 py-2 text-[13px] font-medium text-ink transition-colors hover:border-line-strong hover:bg-canvas"
+        >
+          <span className="flex items-center gap-2">
+            <span className="font-semibold">Ingredients and Method</span>
+            <span className="num text-[11px] text-stone">
+              ({recipe.ingredients.length} items · {recipe.steps.length} steps)
+            </span>
+          </span>
+          <span className="flex items-center gap-1.5 text-[12px] text-stone">
+            <span>{collapsibleOpen ? "Hide" : "Open"}</span>
+            <ChevronDown className={`size-4 transition-transform duration-200 ${collapsibleOpen ? "rotate-180" : ""}`} />
+          </span>
+        </button>
+
+        {collapsibleOpen && (
+          <div id={`recipe-collapsible-${recipe.id}`} className="mt-3.5 space-y-3 motion-safe:animate-fade">
+            <div className="flex items-center gap-1 rounded-md border border-line bg-canvas/60 p-1 w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveTab("all")}
+                className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  activeTab === "all" ? "bg-surface text-ink shadow-sm" : "text-stone hover:text-ink"
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("ingredients")}
+                className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  activeTab === "ingredients" ? "bg-surface text-ink shadow-sm" : "text-stone hover:text-ink"
+                }`}
+              >
+                Ingredients ({recipe.ingredients.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("method")}
+                className={`rounded px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  activeTab === "method" ? "bg-surface text-ink shadow-sm" : "text-stone hover:text-ink"
+                }`}
+              >
+                Method ({recipe.steps.length})
+              </button>
+            </div>
+
+            <div className={`grid gap-5 ${activeTab === "all" ? "2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]" : ""}`}>
+              {(activeTab === "all" || activeTab === "ingredients") && (
+                <section aria-label="Ingredients">
+                  <h4 className="mb-1.5 text-[13px] font-semibold text-ink">Ingredients</h4>
+                  <ul className="text-[13px]">
+                    {recipe.ingredients.map((i) => (
+                      <li key={i.name} className="flex gap-3 border-b border-line/70 py-1 last:border-0">
+                        <span className="num w-16 shrink-0 text-right text-ink">{formatQuantity(i.quantity, i.unit)}</span>
+                        <span className="min-w-0">
+                          {ingredientName(i)}
+                          {i.needs_shopping && <span className="ml-1.5 text-[11px] font-semibold text-terracotta-deep">to buy</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {(activeTab === "all" || activeTab === "method") && (
+                <section aria-label="Method">
+                  <h4 className="mb-1.5 text-[13px] font-semibold text-ink">Method</h4>
+                  <ol className="space-y-2 text-[13px] leading-relaxed">
+                    {recipe.steps.map((s, idx) => (
+                      <li key={idx} className="flex gap-2.5">
+                        <span className="num w-4 shrink-0 text-right font-semibold text-terracotta-deep">{idx + 1}</span>
+                        <span>{s}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="mt-auto flex gap-2 border-t border-line px-5 py-3">

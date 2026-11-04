@@ -3,10 +3,10 @@
 import { Heart, RefreshCw, Replace } from "lucide-react";
 import { fmtInt } from "@/lib/mealPlan";
 import type { NutritionTargets, Recipe } from "@/lib/types";
-import { CloseButton, SlideOver, btnPrimary, btnQuiet, btnSecondary } from "./controls";
+import { CloseButton, CenterModal, btnPrimary, btnQuiet, btnSecondary } from "./controls";
 import RecipeDetails from "./RecipeDetails";
 
-/** Slide-over with the full recipe, its numbers against the meal's target, and actions. */
+/** Centered round-edge modal popup with the full recipe, macro targets, and actions. */
 export default function MealDrawer({
   context,
   recipe,
@@ -36,15 +36,15 @@ export default function MealDrawer({
     ["Fat", m.fat_g, targets?.fat_g, "g", "text-slate"],
   ];
   return (
-    <SlideOver labelledBy="meal-drawer-title" onClose={onClose} testId="meal-drawer">
-      <div className="flex items-center justify-between border-b border-line px-5 py-3">
+    <CenterModal labelledBy="meal-drawer-title" onClose={onClose} testId="meal-drawer" width="max-w-2xl">
+      <div className="flex items-center justify-between border-b border-line px-5 py-3 sm:px-6">
         <p className="text-[13px] font-medium text-stone">{context}</p>
         <CloseButton onClick={onClose} label="Close recipe" />
       </div>
 
       <div className="flex-1 overflow-y-auto scroll-quiet focus-visible:outline-2" tabIndex={0} role="region" aria-label="Recipe">
-        <div className="px-5 pb-8 pt-6 sm:px-7">
-          <h2 id="meal-drawer-title" className="display text-[2.35rem] text-ink">
+        <div className="px-5 pb-7 pt-5 sm:px-7">
+          <h2 id="meal-drawer-title" className="display text-[2rem] sm:text-[2.35rem] text-ink leading-tight">
             {recipe.name}
           </h2>
           {recipe.traditional_name && recipe.traditional_name.toLowerCase() !== recipe.name.toLowerCase() && (
@@ -52,8 +52,8 @@ export default function MealDrawer({
               After the classic <span className="font-medium text-ink">{recipe.traditional_name}</span>
             </p>
           )}
-          <p className="mt-3 max-w-prose text-[14px] leading-relaxed text-stone">{recipe.description}</p>
-          <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-stone">
+          <p className="mt-2.5 max-w-prose text-[14px] leading-relaxed text-stone">{recipe.description}</p>
+          <dl className="num mt-3.5 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-stone">
             <div>
               <dt className="inline">Prep </dt>
               <dd className="inline text-ink">{recipe.prep_minutes} min</dd>
@@ -102,13 +102,13 @@ export default function MealDrawer({
             </tbody>
           </table>
 
-          <div className="mt-7">
+          <div className="mt-6 border-t border-line pt-5">
             <RecipeDetails recipe={recipe} />
           </div>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 sm:px-6">
         {onSwapDish && (
           <button type="button" onClick={onSwapDish} disabled={swapBusy} className={btnPrimary} data-testid="drawer-swap-dish">
             <RefreshCw className={`size-4 ${swapBusy ? "motion-safe:animate-spin" : ""}`} /> {swapBusy ? "Swapping…" : "Swap dish"}
@@ -121,6 +121,6 @@ export default function MealDrawer({
           <Heart className={`size-4 ${saved ? "fill-terracotta text-terracotta" : ""}`} /> {saved ? "Saved" : "Save"}
         </button>
       </div>
-    </SlideOver>
+    </CenterModal>
   );
 }
