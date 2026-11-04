@@ -1,31 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { addIngredients, axeViolations, cell, openStep, planWeek, signIn, stubGoogle } from "./helpers";
 
-// Runs against the Rust backend in demo mode (see playwright.config.ts).
+// Runs against the Rust backend in demo mode (see playwright.config.ts). Every test starts as a
+// fresh guest (new browser context); tests that need member features sign in first.
 
-/** Expands a sidebar step (one is open at a time). */
-async function openStep(page: Page, id: string) {
-  const step = page.getByTestId(`step-${id}`);
-  if ((await step.getAttribute("data-open")) !== "true") await page.getByTestId(`step-${id}-toggle`).click();
-  await expect(step).toHaveAttribute("data-open", "true");
-}
-
-async function addIngredients(page: Page, text = "paneer, spinach, basmati rice, rolled oats, banana, chickpeas, tomatoes, onion") {
-  await openStep(page, "pantry");
-  const input = page.getByTestId("ingredients-input");
-  await input.fill(text);
-  await input.press("Enter");
-}
-
-async function planWeek(page: Page) {
-  await addIngredients(page);
-  await page.getByTestId("generate").click();
-  await expect(page.getByTestId("meal-cell").first()).toBeVisible({ timeout: 30_000 });
-}
-
-const cell = (page: Page, day: number, slot: string) => page.locator(`[data-testid="meal-cell"][data-day="${day}"][data-slot="${slot}"]`);
-
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, context }) => {
+  await stubGoogle(context);
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -61,6 +41,7 @@ test("macro ledger shows Atwater math and fixes a mismatch", async ({ page }) =>
 });
 
 test("generates seven days rendering only the selected slots, with daily totals", async ({ page }) => {
+  await signIn(page);
   await page.getByTestId("slot-breakfast").click();
   await page.getByTestId("slot-snack").click();
   await planWeek(page);
@@ -70,7 +51,8 @@ test("generates seven days rendering only the selected slots, with daily totals"
   await expect(page.getByTestId("day-footer")).toHaveCount(7);
   await expect(page.getByTestId("day-footer").first()).toContainText(/\d[\d,]* kcal/);
   await expect(page.getByTestId("day-footer").first()).toContainText(/\d+g P/);
-  await expect(page.getByTestId("banner-info")).toContainText("Demo mode");
+  await expect(page.getByTestId("meal-macros")).toHaveCount(21);
+  await expect(page.getByTestId("banner-info")).toContainText("Sample dishes: the full kitchen is offline right now.");
 });
 
 test("swapping one dish keeps the rest of the week intact", async ({ page }) => {
@@ -89,6 +71,7 @@ test("swapping one dish keeps the rest of the week intact", async ({ page }) => 
 });
 
 test("meal drawer shows exact gram weights and steps, and ingredient swaps recalculate", async ({ page }) => {
+  await signIn(page);
   await planWeek(page);
   await cell(page, 0, "dinner").getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
@@ -129,6 +112,7 @@ test("grocery checklist aggregates the week and ticks persist with the plan acro
 });
 
 test("downloads an A4 PDF", async ({ page }) => {
+  await signIn(page);
   await planWeek(page);
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 45_000 }), page.getByTestId("download-pdf").click()]);
   expect(download.suggestedFilename()).toMatch(/^bitewise-week-\d{4}-\d{2}-\d{2}\.pdf$/);
@@ -216,6 +200,7 @@ test("reports an error event from the week stream", async ({ page }) => {
 });
 
 test("exports a plan and imports it into a fresh browser", async ({ page }, testInfo) => {
+  await signIn(page);
   await planWeek(page);
   const first = await cell(page, 0, "lunch").getByTestId("meal-title").textContent();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-plan").click()]);
@@ -223,7 +208,13 @@ test("exports a plan and imports it into a fresh browser", async ({ page }, test
   const file = testInfo.outputPath("plan.json");
   await download.saveAs(file);
 
+  // A signed-in browser with nothing stored gets the week back from the account...
   await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(cell(page, 0, "lunch").getByTestId("meal-title")).toHaveText(first ?? "", { timeout: 15_000 });
+  // ...and a fresh browser on the same account can import the file.
+  await page.evaluate(() => localStorage.clear());
+  await page.route("**/api/plans/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "No plan." } }) }));
   await page.reload();
   await expect(page.getByTestId("empty-week")).toBeVisible();
   await page.getByTestId("import-plan-input").setInputFiles(file);
@@ -269,20 +260,37 @@ test("legal pages, robots and the API allowlist", async ({ page, request }) => {
   expect(await robots.text()).toContain("Disallow: /api/");
   expect((await request.post("/api/metrics")).status()).toBe(404);
   expect((await request.get("/api/week")).status()).toBe(404);
+  // The non-streaming week endpoint is no longer reachable from the browser.
+  expect((await request.post("/api/week", { data: {} })).status()).toBe(404);
   const cfg = await request.get("/api/client-config");
   expect(await cfg.json()).toEqual({ turnstileSiteKey: null });
 });
 
-test("no serious accessibility violations", async ({ page }) => {
-  const scan = async () => {
-    const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-    return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`);
-  };
+test("no serious accessibility violations, as a guest and as a member", async ({ page }) => {
+  const scan = () => axeViolations(page);
+  // Guest: empty studio, a week with macro locks, the drawer, the sign-in prompt.
   expect(await scan()).toEqual([]);
   await planWeek(page);
   expect(await scan()).toEqual([]);
   await cell(page, 0, "lunch").getByTestId("meal-title").click();
   await expect(page.getByTestId("meal-drawer")).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("download-pdf").click();
+  await expect(page.getByTestId("sign-in-prompt")).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  // Member: the same week with macros, the drawer and the account menu.
+  await signIn(page);
+  await expect(page.getByTestId("meal-macros").first()).toBeVisible({ timeout: 15_000 });
+  expect(await scan()).toEqual([]);
+  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await expect(page.getByTestId("drawer-macros")).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("account-button").click();
+  await expect(page.getByTestId("account-menu")).toBeVisible();
   expect(await scan()).toEqual([]);
   await page.goto("/privacy");
   expect(await scan()).toEqual([]);

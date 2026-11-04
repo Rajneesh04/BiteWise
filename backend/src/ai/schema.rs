@@ -263,8 +263,7 @@ impl LlmRecipe {
                 })
                 .filter(|s| !s.ingredient.is_empty() && !s.alternative.is_empty())
                 .collect(),
-            model_calories_per_serving: Some(self.estimated_calories_per_serving)
-                .filter(|c| c.is_finite() && *c > 0.0),
+            model_calories_per_serving: Some(self.estimated_calories_per_serving).filter(|c| c.is_finite() && *c > 0.0),
         })
     }
 }

@@ -78,7 +78,7 @@ pub fn calculate(lines: &[QuantifiedIngredient], servings: u32, db: &dyn Nutriti
                 matched_record: None,
                 grams: None,
                 macros: None,
-                issue: Some("not in the nutrition dataset".into()),
+                issue: Some("nutrition not available".into()),
             });
             continue;
         };
@@ -112,17 +112,12 @@ pub fn calculate(lines: &[QuantifiedIngredient], servings: u32, db: &dyn Nutriti
     let mut notes = Vec::new();
     let status = if unverified.is_empty() {
         NutritionStatus::Verified
-    } else if matched_grams <= 0.0
-        || unmatched_grams / (matched_grams + unmatched_grams) > MAX_UNMATCHED_WEIGHT_SHARE
-        || unmatched_unknown_weight > 1
+    } else if matched_grams <= 0.0 || unmatched_grams / (matched_grams + unmatched_grams) > MAX_UNMATCHED_WEIGHT_SHARE || unmatched_unknown_weight > 1
     {
-        notes.push(format!(
-            "Nutrition could not be verified: no reliable data for {}.",
-            unverified.join(", ")
-        ));
+        notes.push(format!("Nutrition could not be verified: no reliable data for {}.", unverified.join(", ")));
         NutritionStatus::Unverifiable
     } else {
-        notes.push(format!("Totals exclude {}, which is not in the nutrition dataset.", unverified.join(", ")));
+        notes.push(format!("Totals leave out {}: nutrition not available.", unverified.join(", ")));
         NutritionStatus::Partial
     };
 
@@ -148,15 +143,11 @@ pub fn calculate(lines: &[QuantifiedIngredient], servings: u32, db: &dyn Nutriti
 
 /// The ingredient that contributes the most calories, for explanations.
 pub fn top_calorie_source(report: &NutritionReport) -> Option<&LineNutrition> {
-    report
-        .lines
-        .iter()
-        .filter(|l| l.macros.is_some())
-        .max_by(|a, b| {
-            let ca = a.macros.map(|m| m.calories).unwrap_or(0.0);
-            let cb = b.macros.map(|m| m.calories).unwrap_or(0.0);
-            ca.total_cmp(&cb)
-        })
+    report.lines.iter().filter(|l| l.macros.is_some()).max_by(|a, b| {
+        let ca = a.macros.map(|m| m.calories).unwrap_or(0.0);
+        let cb = b.macros.map(|m| m.calories).unwrap_or(0.0);
+        ca.total_cmp(&cb)
+    })
 }
 
 /// Compare a model-supplied estimate with the computed value. Returns a note

@@ -6,7 +6,7 @@ export default function DisclaimerPage() {
   return (
     <>
       <h1>Health disclaimer</h1>
-      <p className="updated">Last updated 25 October 2026</p>
+      <p className="updated">Last updated 4 November 2026</p>
 
       <h2>Not medical advice</h2>
       <p>

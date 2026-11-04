@@ -8,16 +8,17 @@ use crate::nutrition::calc::compare_with_model_estimate;
 use crate::nutrition::{calculate, Macros, NutritionSource, QuantifiedIngredient};
 use crate::recipes::catalog::{request_score, CandidateQuery as DishQuery, Catalog, Dish, RequestTerms};
 use crate::recipes::model::{
-    DayPlan, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck, WeekPlan,
-    DAY_NAMES,
+    DayPlan, MealSlot, Menu, NutritionTargets, PlannedMeal, Preferences, Recipe, RecipeIngredient, SubstituteOption, TargetCheck, WeekPlan, DAY_NAMES,
 };
 use crate::recipes::plan::{remaining_targets, slot_share_table, slot_shares, slot_targets};
 use crate::recipes::scaling::scale_quantities;
-use crate::recipes::variety::{self, Labeled, VarietyRules};
 use crate::recipes::substitutes::{dataset_candidates, CandidateQuery};
-use crate::validation::safety::{check_ingredient, check_recipe, ExclusionSet, IngredientSafety};
+use crate::recipes::variety::{self, Labeled, VarietyRules};
 use crate::validation::input::validate_cadence;
-use crate::validation::{assess_targets, clean_request, check_recipe_targets, validate_client_recipe, validate_preferences, FieldError, RequestAssessment};
+use crate::validation::safety::{check_ingredient, check_recipe, ExclusionSet, IngredientSafety};
+use crate::validation::{
+    assess_targets, check_recipe_targets, clean_request, validate_client_recipe, validate_preferences, FieldError, RequestAssessment,
+};
 
 pub const MENU_SIZE: usize = 3;
 /// Extra minutes over the requested limit before a recipe is rejected.
@@ -366,7 +367,9 @@ impl MenuService {
                             }
                         }
                     }
-                    Err(ServiceError::Generation(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout))) => return Err(e.into()),
+                    Err(ServiceError::Generation(
+                        e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout),
+                    )) => return Err(e.into()),
                     Err(e) => tracing::warn!(error = %e, "catalog menu failed"),
                 }
             }
@@ -477,7 +480,9 @@ impl MenuService {
                         Some(Err(reason)) => tracing::info!(%reason, dish = %dish.name, "catalog dish rejected"),
                         None => {}
                     },
-                    Err(ServiceError::Generation(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout))) => return Err(e.into()),
+                    Err(ServiceError::Generation(
+                        e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout),
+                    )) => return Err(e.into()),
                     Err(e) => tracing::warn!(error = %e, dish = %dish.name, "catalog dish failed"),
                 }
             }
@@ -523,7 +528,7 @@ impl MenuService {
             return Err(format!("{} was rejected: {} (excluded: {})", d.name, v.reason, v.term));
         }
         if let Some(name) = safety.diet_violations.first() {
-            return Err(format!("{} was rejected: {name} does not fit a {:?} diet", d.name, p.diet));
+            return Err(format!("{} was rejected: {name} does not fit a {} diet", d.name, p.diet.label()));
         }
         // Substitution hints must not reintroduce excluded ingredients.
         d.substitutions.retain(|h| self.substitute_allowed(&h.alternative, c));
@@ -535,9 +540,7 @@ impl MenuService {
         }
         let mut target_check = check_recipe_targets(&nutrition, &p.targets, &c.assessment);
         if total_time > p.max_cook_minutes {
-            target_check
-                .explanations
-                .push(format!("Takes about {total_time} minutes, a little over your {}-minute limit.", p.max_cook_minutes));
+            target_check.explanations.push(format!("Takes about {total_time} minutes, a little over your {}-minute limit.", p.max_cook_minutes));
         }
 
         Ok(Recipe {
@@ -575,9 +578,10 @@ impl MenuService {
             .map(|i| {
                 let record = self.db.lookup(&i.name);
                 let staple = record.is_some_and(|r| r.is_pantry_staple());
-                let user_has = p.ingredients.iter().any(|u| {
-                    u.eq_ignore_ascii_case(&i.name) || matches!((self.db.lookup(u), record), (Some(a), Some(b)) if a.name == b.name)
-                });
+                let user_has = p
+                    .ingredients
+                    .iter()
+                    .any(|u| u.eq_ignore_ascii_case(&i.name) || matches!((self.db.lookup(u), record), (Some(a), Some(b)) if a.name == b.name));
                 RecipeIngredient {
                     name: i.name.clone(),
                     quantity: i.quantity,
@@ -597,21 +601,10 @@ impl MenuService {
         let nutrition = calculate(&lines, recipe.servings, self.db.as_ref());
         let target_check: TargetCheck = check_recipe_targets(&nutrition, &c.prefs.targets, &c.assessment);
         let safety = check_recipe(ingredients.iter().map(|i| i.name.as_str()), self.db.as_ref(), &c.exclusions, c.prefs.diet.as_class());
-        Recipe {
-            ingredients: self.annotate(&ingredients, &c.prefs),
-            nutrition,
-            target_check,
-            safety: safety.report,
-            ..recipe.clone()
-        }
+        Recipe { ingredients: self.annotate(&ingredients, &c.prefs), nutrition, target_check, safety: safety.report, ..recipe.clone() }
     }
 
-    pub async fn suggest_substitutions(
-        &self,
-        prefs: &Preferences,
-        recipe: &Recipe,
-        ingredient: &str,
-    ) -> Result<Vec<SubstituteOption>, ServiceError> {
+    pub async fn suggest_substitutions(&self, prefs: &Preferences, recipe: &Recipe, ingredient: &str) -> Result<Vec<SubstituteOption>, ServiceError> {
         let c = self.check(prefs)?;
         validate_client_recipe(recipe)?;
         let Some(line) = recipe.ingredients.iter().find(|i| i.name.eq_ignore_ascii_case(ingredient)) else {
@@ -669,8 +662,7 @@ impl MenuService {
                     reason,
                     per_serving_after: ok.then_some(after.per_serving),
                     calories_change_per_serving: ok.then(|| (after.per_serving.calories - before.per_serving.calories).round()),
-                    protein_change_per_serving: ok
-                        .then(|| ((after.per_serving.protein_g - before.per_serving.protein_g) * 10.0).round() / 10.0),
+                    protein_change_per_serving: ok.then(|| ((after.per_serving.protein_g - before.per_serving.protein_g) * 10.0).round() / 10.0),
                 }
             })
             .collect())
@@ -686,10 +678,7 @@ impl MenuService {
     ) -> Result<Recipe, ServiceError> {
         let c = self.check(prefs)?;
         validate_client_recipe(recipe)?;
-        let replacement = DraftIngredient {
-            name: crate::validation::input::clean_term(&replacement.name).to_lowercase(),
-            ..replacement
-        };
+        let replacement = DraftIngredient { name: crate::validation::input::clean_term(&replacement.name).to_lowercase(), ..replacement };
         if replacement.name.is_empty() || !replacement.quantity.is_finite() || replacement.quantity <= 0.0 {
             return Err(ServiceError::Invalid(vec![FieldError {
                 field: "replacement".into(),
@@ -702,17 +691,15 @@ impl MenuService {
         match check_ingredient(&replacement.name, self.db.as_ref(), &c.exclusions) {
             IngredientSafety::Violates(v) => return Err(ServiceError::Unsafe(format!("Can't swap in {}: {}.", replacement.name, v.reason))),
             IngredientSafety::Unknown if c.exclusions.has_allergies() => {
-                return Err(ServiceError::Unsafe(format!(
-                    "Can't confirm {} is free of your allergens, so it wasn't swapped in.",
-                    replacement.name
-                )))
+                return Err(ServiceError::Unsafe(format!("Can't confirm {} is free of your allergens, so it wasn't swapped in.", replacement.name)))
             }
             _ => {}
         }
         if let Some(r) = self.db.lookup(&replacement.name)
-            && !r.allows_diet(c.prefs.diet.as_class()) {
-                return Err(ServiceError::Unsafe(format!("{} doesn't fit your {:?} diet.", replacement.name, c.prefs.diet)));
-            }
+            && !r.allows_diet(c.prefs.diet.as_class())
+        {
+            return Err(ServiceError::Unsafe(format!("{} doesn't fit your {} diet.", replacement.name, c.prefs.diet.label())));
+        }
 
         let old_name = line.name.clone();
         let new_lines = replace_line(&recipe.ingredients, &old_name, &DraftSubstituteRef(&replacement).into());
@@ -799,55 +786,57 @@ impl MenuService {
         let mut grid = match catalog_names {
             Some(names) => self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?,
             None => {
-            // Plan dish names; retry with explicit feedback while variety rules are broken.
-            let mut best: Option<(usize, WeekDishes)> = None;
-            let mut planner_error: Option<GenerationError> = None;
-            let mut planner_supported = true;
-            let attempts = if self.variety { PLAN_ATTEMPTS } else { 1 };
-            for attempt in 0..attempts {
-                if planner_supported {
-                    progress(WeekProgress::Planning { attempt: attempt + 1 });
-                }
-                match self.generator.plan_week(&plan_ctx, &slot_targets_list, days, rules.max_per_week).await {
-                    Ok(Some(plan)) => {
-                        stats.planner_attempts += 1;
-                        let labels = self.plan_labels(&jobs, &plan);
-                        let bad = if self.variety { variety::cells_to_replace(&labels, rules).len() } else { 0 };
-                        if best.as_ref().is_none_or(|(n, _)| bad < *n) {
-                            best = Some((bad, plan));
+                // Plan dish names; retry with explicit feedback while variety rules are broken.
+                let mut best: Option<(usize, WeekDishes)> = None;
+                let mut planner_error: Option<GenerationError> = None;
+                let mut planner_supported = true;
+                let attempts = if self.variety { PLAN_ATTEMPTS } else { 1 };
+                for attempt in 0..attempts {
+                    if planner_supported {
+                        progress(WeekProgress::Planning { attempt: attempt + 1 });
+                    }
+                    match self.generator.plan_week(&plan_ctx, &slot_targets_list, days, rules.max_per_week).await {
+                        Ok(Some(plan)) => {
+                            stats.planner_attempts += 1;
+                            let labels = self.plan_labels(&jobs, &plan);
+                            let bad = if self.variety { variety::cells_to_replace(&labels, rules).len() } else { 0 };
+                            if best.as_ref().is_none_or(|(n, _)| bad < *n) {
+                                best = Some((bad, plan));
+                            }
+                            if bad == 0 || attempt + 1 == attempts {
+                                break;
+                            }
+                            let feedback = variety::describe(&variety::check(&labels, rules), &slots, rules);
+                            tracing::info!(%feedback, "week plan breaks variety rules; asking again");
+                            stats.planner_feedback.push(feedback.clone());
+                            plan_ctx.retry_feedback = Some(feedback);
+                            plan_ctx.variation = plan_ctx.variation.wrapping_add(17);
                         }
-                        if bad == 0 || attempt + 1 == attempts {
+                        Ok(None) => {
+                            planner_supported = false;
                             break;
                         }
-                        let feedback = variety::describe(&variety::check(&labels, rules), &slots, rules);
-                        tracing::info!(%feedback, "week plan breaks variety rules; asking again");
-                        stats.planner_feedback.push(feedback.clone());
-                        plan_ctx.retry_feedback = Some(feedback);
-                        plan_ctx.variation = plan_ctx.variation.wrapping_add(17);
-                    }
-                    Ok(None) => {
-                        planner_supported = false;
-                        break;
-                    }
-                    Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => return Err(e.into()),
-                    Err(e) => {
-                        tracing::warn!(error = %e, "week planning failed");
-                        planner_error = Some(e);
-                        break;
+                        Err(e @ (GenerationError::Authentication | GenerationError::RateLimited { .. } | GenerationError::Timeout)) => {
+                            return Err(e.into())
+                        }
+                        Err(e) => {
+                            tracing::warn!(error = %e, "week planning failed");
+                            planner_error = Some(e);
+                            break;
+                        }
                     }
                 }
-            }
                 match best {
-                Some((bad, plan)) => {
-                    stats.path = "planned".into();
-                    stats.plan_variety_cells = bad;
-                    let names = plan.into_iter().map(|(slot, dishes)| (slot, dishes.into_iter().map(|d| d.name).collect())).collect();
-                    self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?
-                }
-                None => {
-                    stats.path = if planner_supported && planner_error.is_some() { "batches_after_plan_error" } else { "batches" }.into();
-                    self.week_by_batches(req, &jobs, days, progress).await?
-                }
+                    Some((bad, plan)) => {
+                        stats.path = "planned".into();
+                        stats.plan_variety_cells = bad;
+                        let names = plan.into_iter().map(|(slot, dishes)| (slot, dishes.into_iter().map(|d| d.name).collect())).collect();
+                        self.week_from_names(req, &jobs, names, days, &mut stats, progress).await?
+                    }
+                    None => {
+                        stats.path = if planner_supported && planner_error.is_some() { "batches_after_plan_error" } else { "batches" }.into();
+                        self.week_by_batches(req, &jobs, days, progress).await?
+                    }
                 }
             }
         };
@@ -939,12 +928,7 @@ impl MenuService {
             }
         }
         stats.plan_variety_cells = repair_picks(&mut picks, &options, rules);
-        Ok(Some(
-            jobs.iter()
-                .zip(picks)
-                .map(|(job, row)| (job.slot, row.into_iter().flatten().map(|p| p.name().to_string()).collect()))
-                .collect(),
-        ))
+        Ok(Some(jobs.iter().zip(picks).map(|(job, row)| (job.slot, row.into_iter().flatten().map(|p| p.name().to_string()).collect())).collect()))
     }
 
     /// Planner labels as variety cells (slot index follows `jobs`).
@@ -1173,7 +1157,13 @@ impl MenuService {
     }
 
     /// Slot-by-slot generation for generators without a planning step.
-    async fn week_by_batches(&self, req: &WeekRequest, jobs: &[SlotJob], days: usize, progress: ProgressFn<'_>) -> Result<Vec<Vec<Cell>>, ServiceError> {
+    async fn week_by_batches(
+        &self,
+        req: &WeekRequest,
+        jobs: &[SlotJob],
+        days: usize,
+        progress: ProgressFn<'_>,
+    ) -> Result<Vec<Vec<Cell>>, ServiceError> {
         use futures::StreamExt;
 
         let total = jobs.len() * days;
@@ -1183,7 +1173,17 @@ impl MenuService {
             .map(move |i| {
                 let job = &jobs[i];
                 async move {
-                    (i, self.menu_inner(&job.prefs, req.avoid_recipe_names.clone(), req.variation.wrapping_add(i as u64 * 7_919), days, Some(job.plan.clone())).await)
+                    (
+                        i,
+                        self.menu_inner(
+                            &job.prefs,
+                            req.avoid_recipe_names.clone(),
+                            req.variation.wrapping_add(i as u64 * 7_919),
+                            days,
+                            Some(job.plan.clone()),
+                        )
+                        .await,
+                    )
                 }
             })
             .buffer_unordered(jobs.len().max(1))
@@ -1233,7 +1233,14 @@ impl MenuService {
     }
 
     /// Fill empty cells by repeating the slot's other dishes, then build days.
-    fn assemble_week(&self, req: &WeekRequest, slots: &[MealSlot], jobs: &[SlotJob], mut grid: Vec<Vec<Cell>>, days: usize) -> Result<WeekPlan, ServiceError> {
+    fn assemble_week(
+        &self,
+        req: &WeekRequest,
+        slots: &[MealSlot],
+        jobs: &[SlotJob],
+        mut grid: Vec<Vec<Cell>>,
+        days: usize,
+    ) -> Result<WeekPlan, ServiceError> {
         let mut warnings = assess_targets(&req.daily_targets).warnings;
         for (job, row) in jobs.iter().zip(grid.iter_mut()) {
             let distinct: Vec<Recipe> = row.iter().flatten().map(|(r, _)| r.clone()).collect();
@@ -1290,9 +1297,7 @@ impl MenuService {
         if !slots.contains(&req.slot) {
             return Err(ServiceError::Invalid(vec![FieldError { field: "slot".into(), message: "must be one of the selected meal slots".into() }]));
         }
-        let valid = |m: &Macros| {
-            [m.calories, m.protein_g, m.carbs_g, m.fat_g].iter().all(|v| v.is_finite() && *v >= 0.0) && m.calories <= 10_000.0
-        };
+        let valid = |m: &Macros| [m.calories, m.protein_g, m.carbs_g, m.fat_g].iter().all(|v| v.is_finite() && *v >= 0.0) && m.calories <= 10_000.0;
         if req.other_meals.len() >= slots.len() || !req.other_meals.iter().all(valid) {
             return Err(ServiceError::Invalid(vec![FieldError {
                 field: "other_meals".into(),
@@ -1374,7 +1379,9 @@ fn repair_picks<'d>(picks: &mut [Vec<Option<Pick<'d>>>], options: &[Vec<&'d Dish
         for j in 0..picks.len() {
             let fits = |x: &Pick<'d>, used: &HashSet<String>, today: &HashMap<String, usize>, week: &HashMap<String, usize>| {
                 !used.contains(&x.key())
-                    && x.protein().is_none_or(|p| today.get(&p).copied().unwrap_or(0) < rules.max_per_day && week.get(&p).copied().unwrap_or(0) < rules.max_per_week)
+                    && x.protein().is_none_or(|p| {
+                        today.get(&p).copied().unwrap_or(0) < rules.max_per_day && week.get(&p).copied().unwrap_or(0) < rules.max_per_week
+                    })
             };
             let original = picks[j][d].clone();
             let choice = match original.clone() {

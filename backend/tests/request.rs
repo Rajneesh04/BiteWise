@@ -130,7 +130,12 @@ fn service(planner: Planner) -> (MenuService, Arc<Mock>) {
 }
 
 fn prefs() -> Preferences {
-    Preferences { ingredients: vec!["paneer".into(), "spinach".into(), "rice".into()], diet: DietPreference::Vegetarian, max_cook_minutes: 40, ..Default::default() }
+    Preferences {
+        ingredients: vec!["paneer".into(), "spinach".into(), "rice".into()],
+        diet: DietPreference::Vegetarian,
+        max_cook_minutes: 40,
+        ..Default::default()
+    }
 }
 
 fn daily() -> NutritionTargets {
@@ -189,19 +194,22 @@ fn request_boosts_excludes_and_passes_the_cuisine_filter() {
     let p = Preferences { cuisines: vec![Cuisine::Indian], ..prefs() };
     fn q<'a>(p: &'a Preferences, ex: &'a ExclusionSet, terms: Option<&'a RequestTerms>) -> CandidateQuery<'a> {
         CandidateQuery {
-        slot: Dinner,
-        prefs: p,
-        exclusions: ex,
-        max_minutes: 50,
-        avoid_names: &[],
-        avoid_proteins: &[],
-        variation: 1,
-        min_count: 10,
-        request: terms,
+            slot: Dinner,
+            prefs: p,
+            exclusions: ex,
+            max_minutes: 50,
+            avoid_names: &[],
+            avoid_proteins: &[],
+            variation: 1,
+            min_count: 10,
+            request: terms,
         }
     }
     let no_paneer = RequestTerms::parse("no paneer this week");
-    assert!(!c.candidates(&q(&p, &ex, Some(&no_paneer)), db.as_ref()).iter().any(|d| d.main_protein.as_deref() == Some("paneer") || d.key_ingredients.iter().any(|k| k == "paneer")));
+    assert!(!c
+        .candidates(&q(&p, &ex, Some(&no_paneer)), db.as_ref())
+        .iter()
+        .any(|d| d.main_protein.as_deref() == Some("paneer") || d.key_ingredients.iter().any(|k| k == "paneer")));
     let pasta = RequestTerms::parse("pasta one night");
     let list = c.candidates(&q(&p, &ex, Some(&pasta)), db.as_ref());
     assert!(list[0].name.to_lowercase().contains("pasta"), "pasta first despite the Indian-only cuisine filter: {}", list[0].name);
@@ -282,7 +290,14 @@ async fn dish_ideas_follow_the_request() {
     assert!(!menu.recipes.is_empty());
     for r in &menu.recipes {
         let d = cat.find(&r.name).expect("catalog dish");
-        assert!(d.region.contains("south") || ["tamil", "kerala", "karnataka", "andhra", "hyderabadi", "chettinad", "mangalorean"].contains(&d.region.as_str()) || d.name.to_lowercase().contains("south"), "{} ({})", d.name, d.region);
+        assert!(
+            d.region.contains("south")
+                || ["tamil", "kerala", "karnataka", "andhra", "hyderabadi", "chettinad", "mangalorean"].contains(&d.region.as_str())
+                || d.name.to_lowercase().contains("south"),
+            "{} ({})",
+            d.name,
+            d.region
+        );
     }
 }
 
@@ -296,7 +311,8 @@ async fn api_rejects_long_requests() {
         "meal_slots": ["lunch", "dinner"],
         "request": "x".repeat(301),
     });
-    let req = Request::builder().method("POST").uri("/api/week").header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+    let req =
+        Request::builder().method("POST").uri("/api/week").header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let v: Value = serde_json::from_slice(&res.into_body().collect().await.unwrap().to_bytes()).unwrap();
@@ -374,7 +390,14 @@ impl CompletionBackend for Linky {
         "linky"
     }
     async fn complete(&self, call: LlmCall) -> Result<String, GenerationError> {
-        let name = call.prompt.split("DISHES_TO_WRITE:\n").nth(1).and_then(|r| r.lines().next()).and_then(|l| l.split_once(". ")).map(|(_, n)| n.split(" — ").next().unwrap_or(n).to_string()).unwrap_or("Odd Dish".into());
+        let name = call
+            .prompt
+            .split("DISHES_TO_WRITE:\n")
+            .nth(1)
+            .and_then(|r| r.lines().next())
+            .and_then(|l| l.split_once(". "))
+            .map(|(_, n)| n.split(" — ").next().unwrap_or(n).to_string())
+            .unwrap_or("Odd Dish".into());
         let mut r = recipe(&name);
         r["description"] = json!("Full recipe at https://example.com/recipe");
         Ok(json!({ "recipes": [r] }).to_string())

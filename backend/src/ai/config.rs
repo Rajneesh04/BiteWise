@@ -13,9 +13,9 @@ use rig_core::providers::registry::ProviderRef;
 
 use super::demo::DemoGenerator;
 use super::prompt_set::{PromptError, PromptSet, DEFAULT_PROMPT_VERSION};
-use super::usage::UsageMeter;
 use super::providers::ProviderProfile;
 use super::rig_generator::{LlmRecipeGenerator, RigBackend};
+use super::usage::UsageMeter;
 use super::RecipeGenerator;
 use crate::nutrition::NutritionSource;
 
@@ -98,8 +98,7 @@ pub struct BuiltGenerator {
 
 /// A bare Rig backend for `model_ref` (used by the eval judge).
 pub fn build_backend(model_ref: &str) -> Result<RigBackend, ConfigError> {
-    let reference =
-        ProviderRef::parse(model_ref).map_err(|e| ConfigError::Model { reference: model_ref.to_string(), reason: e.to_string() })?;
+    let reference = ProviderRef::parse(model_ref).map_err(|e| ConfigError::Model { reference: model_ref.to_string(), reason: e.to_string() })?;
     let vendor = reference.id().map(|id| id.vendor()).unwrap_or("custom");
     let model = reference.completion_model().map_err(|e| ConfigError::Credentials(e.to_string()))?;
     Ok(RigBackend::new(model, reference.model(), ProviderProfile::for_vendor(vendor)))
@@ -111,8 +110,8 @@ pub fn build_generator(settings: &AiSettings, db: Arc<dyn NutritionSource>) -> R
         return Ok(demo("demo mode active".into()));
     }
 
-    let reference = ProviderRef::parse(&settings.model_ref)
-        .map_err(|e| ConfigError::Model { reference: settings.model_ref.clone(), reason: e.to_string() })?;
+    let reference =
+        ProviderRef::parse(&settings.model_ref).map_err(|e| ConfigError::Model { reference: settings.model_ref.clone(), reason: e.to_string() })?;
     let vendor = reference.id().map(|id| id.vendor()).unwrap_or("custom");
     let key_var = reference.id().and_then(|id| id.api_key_env());
 
@@ -121,7 +120,10 @@ pub fn build_generator(settings: &AiSettings, db: Arc<dyn NutritionSource>) -> R
             let prompts = PromptSet::load(&settings.prompt_version, settings.prompts_dir.as_deref())?;
             let meter = Arc::new(UsageMeter::default());
             let backend = RigBackend::new(model, reference.model(), ProviderProfile::for_vendor(vendor)).with_meter(meter.clone());
-            let generator = LlmRecipeGenerator::new(backend, settings.timeout, settings.max_attempts).with_prompts(prompts).with_meter(meter.clone()).with_max_inflight(settings.max_inflight);
+            let generator = LlmRecipeGenerator::new(backend, settings.timeout, settings.max_attempts)
+                .with_prompts(prompts)
+                .with_meter(meter.clone())
+                .with_max_inflight(settings.max_inflight);
             Ok(BuiltGenerator { generator: Arc::new(generator), demo_reason: None, usage: Some(meter) })
         }
         Err(e) => {

@@ -10,7 +10,17 @@ fn db() -> StaticNutritionDb {
 }
 
 fn query<'a>(slot: MealSlot, prefs: &'a Preferences, ex: &'a ExclusionSet) -> CandidateQuery<'a> {
-    CandidateQuery { slot, prefs, exclusions: ex, max_minutes: prefs.max_cook_minutes + 10, avoid_names: &[], avoid_proteins: &[], variation: 1, min_count: 10, request: None }
+    CandidateQuery {
+        slot,
+        prefs,
+        exclusions: ex,
+        max_minutes: prefs.max_cook_minutes + 10,
+        avoid_names: &[],
+        avoid_proteins: &[],
+        variation: 1,
+        min_count: 10,
+        request: None,
+    }
 }
 
 #[test]
@@ -64,7 +74,11 @@ fn candidates_respect_slot_diet_time_and_allergies() {
     let gluten = ExclusionSet::new(&["gluten".into()], &[]);
     let any = Preferences::default();
     for d in c.candidates(&query(MealSlot::Dinner, &any, &gluten), &db) {
-        assert!(!d.key_ingredients.iter().any(|k| k.contains("wheat") || k.contains("maida") || k.contains("pasta") || k.contains("bread")), "{} has gluten", d.name);
+        assert!(
+            !d.key_ingredients.iter().any(|k| k.contains("wheat") || k.contains("maida") || k.contains("pasta") || k.contains("bread")),
+            "{} has gluten",
+            d.name
+        );
     }
     let avoid = ExclusionSet::new(&[], &["chicken".into()]);
     assert!(!c.candidates(&query(MealSlot::Dinner, &any, &avoid), &db).iter().any(|d| d.name.to_lowercase().contains("chicken")));

@@ -34,7 +34,8 @@ fn dataset_loads_and_energy_dense_records_are_atwater_consistent() {
 fn rejects_invalid_dataset_records() {
     let bad = r#"{"ingredients":[{"name":"x","category":"grain","diet":"vegan","per_100g":{"calories":100,"protein_g":80,"carbs_g":30,"fat_g":0}}]}"#;
     assert!(StaticNutritionDb::from_json(bad).is_err());
-    let negative = r#"{"ingredients":[{"name":"x","category":"grain","diet":"vegan","per_100g":{"calories":-1,"protein_g":0,"carbs_g":0,"fat_g":0}}]}"#;
+    let negative =
+        r#"{"ingredients":[{"name":"x","category":"grain","diet":"vegan","per_100g":{"calories":-1,"protein_g":0,"carbs_g":0,"fat_g":0}}]}"#;
     assert!(StaticNutritionDb::from_json(negative).is_err());
 }
 
@@ -118,11 +119,7 @@ fn salt_and_water_contribute_nothing() {
 #[test]
 fn minor_unknown_ingredient_makes_report_partial() {
     let db = db();
-    let r = calculate(
-        &[line("chickpeas", 300.0, Unit::G), line("rice", 100.0, Unit::G), line("sumac", 1.0, Unit::Tsp)],
-        2,
-        &db,
-    );
+    let r = calculate(&[line("chickpeas", 300.0, Unit::G), line("rice", 100.0, Unit::G), line("sumac", 1.0, Unit::Tsp)], 2, &db);
     assert_eq!(r.status, NutritionStatus::Partial);
     assert_eq!(r.unverified_ingredients, vec!["sumac".to_string()]);
     assert!(r.notes.iter().any(|n| n.contains("sumac")));

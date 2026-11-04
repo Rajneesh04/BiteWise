@@ -3,7 +3,9 @@
 
 pub mod ai;
 pub mod api;
+pub mod entitlements;
 pub mod eval;
 pub mod nutrition;
 pub mod recipes;
+pub mod store;
 pub mod validation;

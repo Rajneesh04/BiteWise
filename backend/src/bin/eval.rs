@@ -135,13 +135,14 @@ async fn main() {
 }
 
 async fn run(a: RunArgs) {
-    let file: ScenarioFile = match std::fs::read_to_string(&a.scenarios).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("cannot read {}: {e}", a.scenarios.display());
-            std::process::exit(1)
-        }
-    };
+    let file: ScenarioFile =
+        match std::fs::read_to_string(&a.scenarios).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string())) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("cannot read {}: {e}", a.scenarios.display());
+                std::process::exit(1)
+            }
+        };
     let scenarios: Vec<_> = file.scenarios.into_iter().filter(|s| a.only.is_empty() || a.only.contains(&s.id)).collect();
     if scenarios.is_empty() {
         eprintln!("no scenarios selected");
@@ -278,7 +279,13 @@ async fn run(a: RunArgs) {
 
     let jsonl: String = records.iter().map(|r| serde_json::to_string(r).unwrap_or_default() + "\n").collect();
     let _ = std::fs::write(run_dir.join("results.jsonl"), jsonl);
-    let mut card = format!("# Eval {}\n\nModel `{}`, prompt `{}`, variety check {}.\n\n", run_dir.display(), source.model, version, if a.variety { "on" } else { "off" });
+    let mut card = format!(
+        "# Eval {}\n\nModel `{}`, prompt `{}`, variety check {}.\n\n",
+        run_dir.display(),
+        source.model,
+        version,
+        if a.variety { "on" } else { "off" }
+    );
     card.push_str(&eval::scorecard(&records));
     let missing = eval::missing_ingredients(&records);
     if !missing.is_empty() {

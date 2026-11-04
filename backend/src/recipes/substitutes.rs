@@ -8,8 +8,7 @@ use crate::validation::safety::{check_ingredient, ExclusionSet, IngredientSafety
 
 fn compatible(a: Category, b: Category) -> bool {
     use Category::*;
-    a == b
-        || matches!((a, b), (Protein, Legume) | (Legume, Protein) | (Nut, Seed) | (Seed, Nut) | (Protein, Dairy) | (Dairy, Protein))
+    a == b || matches!((a, b), (Protein, Legume) | (Legume, Protein) | (Nut, Seed) | (Seed, Nut) | (Protein, Dairy) | (Dairy, Protein))
 }
 
 pub struct CandidateQuery<'a> {
@@ -52,7 +51,7 @@ pub fn dataset_candidates(db: &dyn NutritionSource, q: &CandidateQuery) -> Vec<D
             };
             let have = user_has(&r.name);
             let protein_after = r.per_100g.protein_g * target_grams / 100.0;
-            let mut reason = if have { "You already have it".to_string() } else { format!("Similar {:?}", r.category).to_lowercase() };
+            let mut reason = if have { "You already have it".to_string() } else { format!("Similar {}", category_label(r.category)) };
             let dp = protein_after - original_protein;
             if dp.abs() >= 2.0 {
                 reason.push_str(&format!("; {:+.0} g protein for the recipe", dp));
@@ -67,4 +66,23 @@ pub fn dataset_candidates(db: &dyn NutritionSource, q: &CandidateQuery) -> Vec<D
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
     scored.into_iter().take(q.limit).map(|(_, s)| s).collect()
+}
+
+/// Plain-language name of an ingredient group, for substitute reasons.
+pub fn category_label(c: Category) -> &'static str {
+    match c {
+        Category::Grain => "grain",
+        Category::Legume => "legume",
+        Category::Protein => "protein",
+        Category::Dairy => "dairy",
+        Category::Fat => "fat",
+        Category::Vegetable => "vegetable",
+        Category::Aromatic => "aromatic",
+        Category::Fruit => "fruit",
+        Category::Herb => "herb",
+        Category::Nut => "nut",
+        Category::Seed => "seed",
+        Category::Condiment => "condiment",
+        Category::Spice => "spice",
+    }
 }

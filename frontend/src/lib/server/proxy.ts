@@ -13,11 +13,19 @@ interface Allowed {
 
 const ID = "[A-Za-z0-9_-]{1,80}";
 
-/** Every backend path the browser may reach. Anything else is a 404 without touching the backend. */
+/**
+ * Every backend path the browser may reach. Anything else is a 404 without touching the backend.
+ * `POST /api/auth/session` is deliberately absent: only the sign-in route handlers call it.
+ */
 const ALLOWED: Allowed[] = [
   { method: "GET", pattern: /^health$/, cls: "cheap" },
+  { method: "GET", pattern: /^me$/, cls: "cheap" },
+  { method: "GET", pattern: /^plans\/latest$/, cls: "cheap" },
+  { method: "GET", pattern: new RegExp(`^plans/${ID}$`), cls: "cheap" },
+  { method: "POST", pattern: /^events$/, cls: "cheap" },
+  { method: "POST", pattern: /^feedback$/, cls: "cheap" },
+  { method: "GET", pattern: /^admin\/(summary|feedback)$/, cls: "cheap" },
   { method: "POST", pattern: /^menu$/, cls: "ai" },
-  { method: "POST", pattern: /^week$/, cls: "week" },
   { method: "POST", pattern: /^week\/stream$/, cls: "week" },
   { method: "POST", pattern: /^week\/meals\/swap$/, cls: "ai" },
   { method: "POST", pattern: new RegExp(`^recipes/${ID}/(regenerate|substitutions)$`), cls: "ai" },
@@ -69,8 +77,36 @@ export function clientIp(get: (name: string) => string | null, headerName?: stri
   return ip ? ip.slice(0, 64) : null;
 }
 
+let warnedNoClientIp = false;
+
+/**
+ * Log once per process (a JSON line) when a request arrives with no determinable client IP: the
+ * backend then sees every visitor as this server and skips per-IP guest limits.
+ */
+export function warnIfNoClientIp(ip: string | null): void {
+  if (ip || warnedNoClientIp) return;
+  warnedNoClientIp = true;
+  console.warn(
+    JSON.stringify({
+      msg: "no client IP on request; per-IP guest limits are off",
+      hint: "set BITEWISE_CLIENT_IP_HEADER (e.g. cf-connecting-ip) or BITEWISE_TRUSTED_PROXY_HOPS to match the proxies in front of this app",
+    }),
+  );
+}
+
+/** Tests only. */
+export function resetClientIpWarning(): void {
+  warnedNoClientIp = false;
+}
+
 /** Response headers worth passing from the backend to the browser. */
 export const PASS_RESPONSE_HEADERS = ["content-type", "cache-control", "retry-after", "x-request-id", "x-accel-buffering"];
+
+/** Query string forwarded to the backend (admin paging and ranges), capped in length. */
+export function forwardedSearch(url: string): string {
+  const search = new URL(url).search;
+  return search.length > 1 && search.length <= 512 ? search : "";
+}
 
 export function errorJson(status: number, code: string, message: string, retryAfterSecs?: number): Response {
   const headers: Record<string, string> = { "content-type": "application/json", "cache-control": "no-store" };

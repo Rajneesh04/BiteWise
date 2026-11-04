@@ -93,10 +93,23 @@ impl DietPreference {
         matches!(self, DietPreference::Vegetarian | DietPreference::HighProteinVeg | DietPreference::Vegan)
     }
 
+    /// Short plain-language name ("vegetarian", "non-vegetarian").
+    pub fn label(self) -> &'static str {
+        match self {
+            DietPreference::Vegetarian => "vegetarian",
+            DietPreference::HighProteinVeg => "high-protein vegetarian",
+            DietPreference::Eggetarian => "eggetarian",
+            DietPreference::Vegan => "vegan",
+            DietPreference::NoPreference => "non-vegetarian",
+        }
+    }
+
     pub fn describe(self) -> &'static str {
         match self {
             DietPreference::Vegetarian => "vegetarian (no meat, fish or eggs; dairy is fine)",
-            DietPreference::HighProteinVeg => "high-protein vegetarian (no meat, fish or eggs; lean on paneer, tofu, soy, lentils, beans, greek yogurt)",
+            DietPreference::HighProteinVeg => {
+                "high-protein vegetarian (no meat, fish or eggs; lean on paneer, tofu, soy, lentils, beans, greek yogurt)"
+            }
             DietPreference::Eggetarian => "eggetarian (vegetarian plus eggs; no meat or fish)",
             DietPreference::Vegan => "vegan (no meat, fish, eggs, dairy or honey)",
             DietPreference::NoPreference => "non-vegetarian (meat, fish, eggs and dairy all allowed)",

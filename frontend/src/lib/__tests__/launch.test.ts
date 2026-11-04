@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readWeekStream, ApiError } from "../api";
 import { parsePlan, serializePlan, planFileName } from "../planFile";
-import { backendBase, clientIp, matchRoute } from "../server/proxy";
+import { backendBase, clientIp, forwardedSearch, matchRoute } from "../server/proxy";
 import { DEFAULT_PREFERENCES } from "../preferences";
 import { DEFAULT_STUDIO } from "../studio";
 import type { WeekPlan, WeekProgress } from "../types";
@@ -92,10 +92,33 @@ describe("api proxy rules", () => {
     expect(matchRoute("POST", ["menu"])).toBe("ai");
     expect(matchRoute("POST", ["recipes", "abc-123", "regenerate"])).toBe("ai");
     expect(matchRoute("POST", ["recipes", "abc-123", "swap"])).toBe("cheap");
+    expect(matchRoute("GET", ["me"])).toBe("cheap");
+    expect(matchRoute("GET", ["plans", "latest"])).toBe("cheap");
+    expect(matchRoute("GET", ["plans", "wk_abc-123"])).toBe("cheap");
+    expect(matchRoute("POST", ["events"])).toBe("cheap");
+    expect(matchRoute("POST", ["feedback"])).toBe("cheap");
+    expect(matchRoute("GET", ["admin", "summary"])).toBe("cheap");
+    expect(matchRoute("GET", ["admin", "feedback"])).toBe("cheap");
+    expect(matchRoute("POST", ["week", "meals", "swap"])).toBe("ai");
+    expect(matchRoute("POST", ["recipes", "abc-123", "substitutions"])).toBe("ai");
+    // The non-streaming week endpoint and the backend-only session endpoint are not reachable.
+    expect(matchRoute("POST", ["week"])).toBeNull();
+    expect(matchRoute("POST", ["auth", "session"])).toBeNull();
+    expect(matchRoute("GET", ["admin", "users"])).toBeNull();
+    expect(matchRoute("POST", ["me"])).toBeNull();
+    expect(matchRoute("GET", ["plans"])).toBeNull();
+    expect(matchRoute("GET", ["plans", "a", "b"])).toBeNull();
+    expect(matchRoute("GET", ["events"])).toBeNull();
     expect(matchRoute("GET", ["week"])).toBeNull();
     expect(matchRoute("POST", ["metrics"])).toBeNull();
     expect(matchRoute("POST", ["recipes", "..", "swap"])).toBeNull();
     expect(matchRoute("POST", ["recipes", "a/b", "swap"])).toBeNull();
+  });
+
+  it("forwards short query strings only", () => {
+    expect(forwardedSearch("http://x/api/admin/summary?days=7")).toBe("?days=7");
+    expect(forwardedSearch("http://x/api/me")).toBe("");
+    expect(forwardedSearch(`http://x/api/me?${"a".repeat(600)}`)).toBe("");
   });
 
   it("normalizes the backend URL", () => {

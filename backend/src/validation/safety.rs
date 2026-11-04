@@ -79,11 +79,8 @@ impl ExclusionSet {
     pub fn new(allergies: &[String], avoid: &[String]) -> Self {
         let mk = |raw: &String, is_allergy: bool| {
             let toks = tokens(raw);
-            let mut allergens: Vec<Allergen> = ALLERGEN_KEYWORDS
-                .iter()
-                .filter(|(kw, _)| contains_seq(&toks, &tokens(kw)))
-                .flat_map(|(_, a)| a.iter().copied())
-                .collect();
+            let mut allergens: Vec<Allergen> =
+                ALLERGEN_KEYWORDS.iter().filter(|(kw, _)| contains_seq(&toks, &tokens(kw))).flat_map(|(_, a)| a.iter().copied()).collect();
             // "peanut" should not also imply tree nuts via the bare "nut" keyword.
             if toks.iter().any(|t| t == "peanut" || t == "groundnut") && !toks.iter().any(|t| t == "nut") {
                 allergens.retain(|a| *a != Allergen::TreeNut);
@@ -92,12 +89,7 @@ impl ExclusionSet {
             allergens.dedup();
             ExclusionTerm { raw: raw.clone(), tokens: toks, allergens, is_allergy }
         };
-        let terms = allergies
-            .iter()
-            .map(|a| mk(a, true))
-            .chain(avoid.iter().map(|a| mk(a, false)))
-            .filter(|t| !t.tokens.is_empty())
-            .collect();
+        let terms = allergies.iter().map(|a| mk(a, true)).chain(avoid.iter().map(|a| mk(a, false))).filter(|t| !t.tokens.is_empty()).collect();
         Self { terms }
     }
 
@@ -153,7 +145,11 @@ pub fn check_ingredient(name: &str, db: &dyn NutritionSource, ex: &ExclusionSet)
             });
         }
     }
-    if record.is_none() { IngredientSafety::Unknown } else { IngredientSafety::NoConflict }
+    if record.is_none() {
+        IngredientSafety::Unknown
+    } else {
+        IngredientSafety::NoConflict
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -199,15 +195,11 @@ pub fn check_recipe<'a>(
         AllergenStatus::NotApplicable
     } else if unknown.is_empty() {
         notes.push(
-            "No conflicts with your exclusions were found in the listed ingredients. Always check product labels for cross-contamination."
-                .into(),
+            "No conflicts with your exclusions were found in the listed ingredients. Always check product labels for cross-contamination.".into(),
         );
         AllergenStatus::NoConflictsFound
     } else {
-        notes.push(format!(
-            "Could not confirm allergen safety for {}: not in the ingredient dataset. Check labels before cooking.",
-            unknown.join(", ")
-        ));
+        notes.push(format!("Could not confirm allergen safety for {}. Check labels before cooking.", unknown.join(", ")));
         AllergenStatus::Uncertain
     };
     if !diet_unknown.is_empty() {

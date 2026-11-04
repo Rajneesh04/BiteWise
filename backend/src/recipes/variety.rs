@@ -135,7 +135,8 @@ pub fn cells_to_replace(cells: &[Labeled], rules: VarietyRules) -> Vec<(usize, u
 
 /// Plain-language feedback for the planner naming every broken rule.
 pub fn describe(violations: &[Violation], slots: &[MealSlot], rules: VarietyRules) -> String {
-    let cell = |(slot, day): (usize, usize)| format!("{} {}", &DAY_NAMES[day][..3], slots.get(slot).map(|s| s.label().to_lowercase()).unwrap_or_default());
+    let cell =
+        |(slot, day): (usize, usize)| format!("{} {}", &DAY_NAMES[day][..3], slots.get(slot).map(|s| s.label().to_lowercase()).unwrap_or_default());
     let parts: Vec<String> = violations
         .iter()
         .map(|v| match v {

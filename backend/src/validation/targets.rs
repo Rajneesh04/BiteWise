@@ -46,10 +46,7 @@ pub fn assess_targets(t: &NutritionTargets) -> RequestAssessment {
         let partial = protein_kcal + c * 4.0;
         if partial > t.calories * 1.1 {
             infeasible = true;
-            warnings.push(format!(
-                "Protein plus your other macro target already exceeds {:.0} kcal.",
-                t.calories
-            ));
+            warnings.push(format!("Protein plus your other macro target already exceeds {:.0} kcal.", t.calories));
         }
     }
     RequestAssessment { infeasible, warnings }
@@ -70,10 +67,7 @@ pub fn check_recipe_targets(report: &NutritionReport, t: &NutritionTargets, requ
             status: TargetStatus::Unverifiable,
             calories_delta_pct: None,
             protein_delta_g: None,
-            explanations: vec![format!(
-                "Targets could not be checked: nutrition data is missing for {}.",
-                report.unverified_ingredients.join(", ")
-            )],
+            explanations: vec![format!("Targets could not be checked: nutrition data is missing for {}.", report.unverified_ingredients.join(", "))],
         };
     }
     let m = report.per_serving;
@@ -85,10 +79,7 @@ pub fn check_recipe_targets(report: &NutritionReport, t: &NutritionTargets, requ
     let mut on = cal_pct.abs() <= cal_tol && m.protein_g >= t.protein_g * prot_frac;
     let mut near = cal_pct.abs() <= cal_tol * 2.0 && m.protein_g >= t.protein_g * (prot_frac - 0.15);
 
-    for (label, target, actual, tol) in [
-        ("Carbs", t.carbs_g, m.carbs_g, 0.25),
-        ("Fat", t.fat_g, m.fat_g, 0.3),
-    ] {
+    for (label, target, actual, tol) in [("Carbs", t.carbs_g, m.carbs_g, 0.25), ("Fat", t.fat_g, m.fat_g, 0.3)] {
         if let Some(target) = target {
             let allowed = (target * tol).max(5.0);
             let delta = actual - target;
@@ -108,13 +99,8 @@ pub fn check_recipe_targets(report: &NutritionReport, t: &NutritionTargets, requ
     }
 
     if cal_pct.abs() > cal_tol {
-        let driver = if cal_pct > 0.0 {
-            top_calorie_source(report)
-                .map(|l| format!(", mostly from {}", l.name))
-                .unwrap_or_default()
-        } else {
-            String::new()
-        };
+        let driver =
+            if cal_pct > 0.0 { top_calorie_source(report).map(|l| format!(", mostly from {}", l.name)).unwrap_or_default() } else { String::new() };
         explanations.push(format!(
             "Calories are {:.0}% {} the {:.0} kcal target{driver}.",
             cal_pct.abs(),
@@ -129,10 +115,7 @@ pub fn check_recipe_targets(report: &NutritionReport, t: &NutritionTargets, requ
         ));
     }
     if report.status == NutritionStatus::Partial {
-        explanations.push(format!(
-            "Totals exclude {}, so actual values may be slightly higher.",
-            report.unverified_ingredients.join(", ")
-        ));
+        explanations.push(format!("Totals exclude {}, so actual values may be slightly higher.", report.unverified_ingredients.join(", ")));
     }
 
     let status = if request.infeasible {

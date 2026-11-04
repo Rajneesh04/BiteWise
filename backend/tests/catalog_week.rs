@@ -157,7 +157,13 @@ fn prefs(diet: DietPreference) -> Preferences {
 fn req(diet: DietPreference, slots: &[MealSlot]) -> WeekRequest {
     WeekRequest {
         preferences: prefs(diet),
-        daily_targets: NutritionTargets { calories: 2100.0, protein_g: 110.0, carbs_g: Some(250.0), fat_g: Some(75.0), priority: TargetPriority::Balance },
+        daily_targets: NutritionTargets {
+            calories: 2100.0,
+            protein_g: 110.0,
+            carbs_g: Some(250.0),
+            fat_g: Some(75.0),
+            priority: TargetPriority::Balance,
+        },
         meal_slots: slots.to_vec(),
         days: 7,
         variation: 3,
@@ -303,7 +309,10 @@ async fn dish_ideas_come_from_the_catalog() {
             proteins.push(p.clone());
         }
     }
-    let one = svc.regenerate_recipe_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), menu.recipes.iter().map(|r| r.name.clone()).collect(), 6, None).await.unwrap();
+    let one = svc
+        .regenerate_recipe_for_slot(&prefs(DietPreference::Vegan), Some(Breakfast), menu.recipes.iter().map(|r| r.name.clone()).collect(), 6, None)
+        .await
+        .unwrap();
     assert!(cat.find(&one.name).is_some());
     assert!(!menu.recipes.iter().any(|r| r.name == one.name));
 }

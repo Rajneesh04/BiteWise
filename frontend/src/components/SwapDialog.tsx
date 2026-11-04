@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { useAccount } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import { ingredientLine } from "@/lib/format";
 import type { Preferences, Recipe, SubstituteOption } from "@/lib/types";
@@ -26,6 +27,8 @@ export default function SwapDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useModal(dialogRef, onClose);
+  const { can, handleGateError, refresh } = useAccount();
+  const macros = can("macros");
 
   const load = async (ingredient: string) => {
     setApplyError(null);
@@ -33,7 +36,10 @@ export default function SwapDialog({
     try {
       const res = await api.substitutions(recipe, ingredient, prefs);
       setPhase({ kind: "options", ingredient, options: res.options });
+      void refresh();
     } catch (e) {
+      // Sign-in and quota answers get their own dialog; this one steps aside.
+      if (handleGateError(e)) return onClose();
       setPhase({ kind: "error", ingredient, message: e instanceof ApiError ? e.message : "Couldn't fetch substitutes." });
     }
   };
@@ -45,6 +51,7 @@ export default function SwapDialog({
       const updated = await api.swap(recipe, ingredient, { name: o.name, quantity: o.quantity, unit: o.unit }, prefs);
       onSwapped(updated, ingredient, o.name);
     } catch (e) {
+      if (handleGateError(e)) return onClose();
       setApplyError(e instanceof ApiError ? e.message : "Swap failed.");
     } finally {
       setApplying(null);
@@ -137,7 +144,9 @@ export default function SwapDialog({
                         <p className="font-semibold">{ingredientLine(o)}</p>
                         <p className="mt-0.5 text-xs text-stone">{o.reason}</p>
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                          {o.calories_change_per_serving != null ? (
+                          {!macros ? (
+                            <span className="rounded-sm bg-canvas px-2 py-0.5 text-stone">sign in to see the nutrition change</span>
+                          ) : o.calories_change_per_serving != null ? (
                             <>
                               <Delta value={o.calories_change_per_serving} unit=" kcal" />
                               <Delta value={o.protein_change_per_serving ?? 0} unit=" g protein" positiveGood />
@@ -145,7 +154,7 @@ export default function SwapDialog({
                           ) : (
                             <span className="rounded-sm bg-canvas px-2 py-0.5 text-stone">nutrition unverified</span>
                           )}
-                          <span className="text-stone">per serving</span>
+                          {macros && <span className="text-stone">per serving</span>}
                         </div>
                       </div>
                       <button

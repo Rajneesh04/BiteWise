@@ -8,15 +8,17 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use bitewise_backend::ai::demo::{template_names_for, DemoGenerator};
+use bitewise_backend::ai::prompt_set::PromptSet;
 use bitewise_backend::ai::prompts::menu_prompt;
 use bitewise_backend::ai::rig_generator::{CompletionBackend, LlmCall, LlmRecipeGenerator};
 use bitewise_backend::ai::{GenerationContext, GenerationError, MealPlanContext};
 use bitewise_backend::api::{router, AppState};
 use bitewise_backend::nutrition::{Macros, NutritionSource, StaticNutritionDb};
 use bitewise_backend::recipes::model::{Cuisine, DietPreference, MealSlot, NutritionTargets, Preferences, TargetPriority, WeekPlan};
-use bitewise_backend::ai::prompt_set::PromptSet;
 use bitewise_backend::recipes::plan::{remaining_targets, slot_shares, slot_targets};
-use bitewise_backend::recipes::variety::{cells_to_replace, check, describe, dominant_protein, forbidden_for, protein_key, Labeled, VarietyRules, Violation};
+use bitewise_backend::recipes::variety::{
+    cells_to_replace, check, describe, dominant_protein, forbidden_for, protein_key, Labeled, VarietyRules, Violation,
+};
 use bitewise_backend::recipes::{MenuService, ServiceError, WeekRequest, WeekSwapRequest};
 use bitewise_backend::validation::validate_cadence;
 use http_body_util::BodyExt;
@@ -158,11 +160,8 @@ async fn week_plan_renders_only_selected_slots_for_seven_days() {
     assert_eq!(ids.len(), 21);
     // Within a slot, a name only recurs on days flagged as repeats.
     for slot in [Lunch, Snack, Dinner] {
-        let fresh: Vec<&str> = plan
-            .days
-            .iter()
-            .flat_map(|d| d.meals.iter().filter(|m| m.slot == slot && !m.repeat).map(|m| m.recipe.name.as_str()))
-            .collect();
+        let fresh: Vec<&str> =
+            plan.days.iter().flat_map(|d| d.meals.iter().filter(|m| m.slot == slot && !m.repeat).map(|m| m.recipe.name.as_str())).collect();
         let mut dedup = fresh.clone();
         dedup.sort();
         dedup.dedup();
@@ -414,11 +413,8 @@ impl CompletionBackend for Handle {
             return Ok(json!({ "slots": slots }).to_string());
         }
         if let Some(rest) = p.split("DISHES_TO_WRITE:\n").nth(1) {
-            let names: Vec<String> = rest
-                .lines()
-                .take_while(|l| !l.trim().is_empty())
-                .filter_map(|l| l.split_once(". ").map(|(_, n)| n.to_string()))
-                .collect();
+            let names: Vec<String> =
+                rest.lines().take_while(|l| !l.trim().is_empty()).filter_map(|l| l.split_once(". ").map(|(_, n)| n.to_string())).collect();
             let recipes: Vec<Value> = names
                 .iter()
                 .map(|n| {
@@ -437,7 +433,8 @@ impl CompletionBackend for Handle {
         }
         if p.contains("Create ONE new") {
             // Pick a protein the prompt does not forbid.
-            let forbidden = p.split("main proteins (they are already used enough this week): ").nth(1).and_then(|t| t.split(". ").next()).unwrap_or("");
+            let forbidden =
+                p.split("main proteins (they are already used enough this week): ").nth(1).and_then(|t| t.split(". ").next()).unwrap_or("");
             let protein = PROTEINS.iter().rev().find(|x| !forbidden.split(", ").any(|f| f == **x)).unwrap_or(&"tofu");
             let mut n = r.singles.lock().unwrap();
             *n += 1;
@@ -590,14 +587,7 @@ fn lab(slot: usize, day: usize, p: &str) -> Labeled {
 fn smallest_fix_drops_later_same_day_repeats_then_latest_over_cap() {
     let rules = VarietyRules { max_per_day: 1, max_per_week: 2 };
     // paneer: Mon lunch + Mon dinner (same day), Wed lunch, Fri dinner => 4 uses, cap 2.
-    let cells = vec![
-        lab(0, 0, "paneer"),
-        lab(1, 0, "paneer"),
-        lab(0, 1, "tofu"),
-        lab(1, 1, "-"),
-        lab(0, 2, "paneer"),
-        lab(1, 4, "paneer"),
-    ];
+    let cells = vec![lab(0, 0, "paneer"), lab(1, 0, "paneer"), lab(0, 1, "tofu"), lab(1, 1, "-"), lab(0, 2, "paneer"), lab(1, 4, "paneer")];
     let v = check(&cells, rules);
     assert!(v.iter().any(|x| matches!(x, Violation::SameDay { day: 0, .. })));
     assert!(v.iter().any(|x| matches!(x, Violation::OverWeek { count: 4, .. })));
@@ -709,8 +699,15 @@ fn invented_titles_are_rejected_and_standard_names_pass() {
 
 // ---------- HTTP ----------
 
+/// Calls as one guest (the proxy's `bw_guest` cookie), so saved plans are owned.
 async fn call(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value) {
-    let req = Request::builder().method("POST").uri(path).header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+    let req = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("content-type", "application/json")
+        .header("x-bitewise-guest", "6f1c7e3a-2b4d-4c8e-9a1f-0d2e3f4a5b6c")
+        .body(Body::from(body.to_string()))
+        .unwrap();
     let res = app.clone().oneshot(req).await.unwrap();
     let status = res.status();
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
@@ -720,10 +717,10 @@ async fn call(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value
 #[tokio::test]
 async fn api_week_and_meal_swap_round_trip() {
     let app = router(AppState::new(Arc::new(demo_service()), None));
-    let prefs = json!({"ingredients": ["paneer", "spinach", "rice", "oats", "banana"], "servings": 2, "max_cook_minutes": 40, "diet": "high_protein_veg"});
+    let prefs =
+        json!({"ingredients": ["paneer", "spinach", "rice", "oats", "banana"], "servings": 2, "max_cook_minutes": 40, "diet": "high_protein_veg"});
     let daily = json!({"calories": 2200, "protein_g": 140, "carbs_g": 240, "fat_g": 70});
-    let (st, plan) =
-        call(&app, "/api/week", json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["Lunch", "snack", "Dinner"]})).await;
+    let (st, plan) = call(&app, "/api/week", json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["Lunch", "snack", "Dinner"]})).await;
     assert_eq!(st, StatusCode::OK, "{plan}");
     assert_eq!(plan["days"].as_array().unwrap().len(), 7);
     assert_eq!(plan["meal_slots"], json!(["lunch", "snack", "dinner"]));
@@ -731,11 +728,11 @@ async fn api_week_and_meal_swap_round_trip() {
     let share_sum: f64 = plan["slot_shares"].as_array().unwrap().iter().map(|s| s["share"].as_f64().unwrap()).sum();
     assert!((share_sum - 1.0).abs() < 0.005);
 
-    let others: Vec<Value> = [0, 2].iter().map(|i| plan["days"][1]["meals"][*i]["recipe"]["nutrition"]["per_serving"].clone()).collect();
+    // The server swaps from the stored plan; old clients' extra fields are ignored.
     let (st, meal) = call(
         &app,
         "/api/week/meals/swap",
-        json!({"preferences": prefs, "daily_targets": daily, "meal_slots": ["lunch", "snack", "dinner"], "slot": "snack", "other_meals": others}),
+        json!({"plan_id": plan["id"], "day": 1, "preferences": prefs, "daily_targets": daily, "meal_slots": ["lunch", "snack", "dinner"], "slot": "snack", "other_meals": []}),
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{meal}");

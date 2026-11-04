@@ -192,9 +192,8 @@ impl<B: CompletionBackend> LlmRecipeGenerator<B> {
             if let Some(m) = &self.meter {
                 m.record_call(response.is_ok());
             }
-            let outcome = response
-                .and_then(|text| parse_response::<T>(&text))
-                .and_then(|parsed| convert(parsed).map_err(GenerationError::InvalidResponse));
+            let outcome =
+                response.and_then(|text| parse_response::<T>(&text)).and_then(|parsed| convert(parsed).map_err(GenerationError::InvalidResponse));
             if let (Some(m), Err(GenerationError::InvalidResponse(_))) = (&self.meter, &outcome) {
                 m.record_invalid();
             }
@@ -259,11 +258,7 @@ fn named_recipes(menu: LlmMenu, names: &[String]) -> Result<Vec<DraftRecipe>, St
     let mut out = Vec::new();
     let mut problems = Vec::new();
     for (i, r) in menu.recipes.into_iter().enumerate() {
-        let target = if by_index {
-            Some(names[i].clone())
-        } else {
-            names.iter().find(|n| n.eq_ignore_ascii_case(r.name.trim())).cloned()
-        };
+        let target = if by_index { Some(names[i].clone()) } else { names.iter().find(|n| n.eq_ignore_ascii_case(r.name.trim())).cloned() };
         let Some(target) = target else { continue };
         let mut r = r;
         r.name = target;
@@ -328,9 +323,7 @@ impl<B: CompletionBackend> RecipeGenerator for LlmRecipeGenerator<B> {
         max_per_week: usize,
     ) -> Result<Option<Vec<(MealSlot, Vec<PlannedDish>)>>, GenerationError> {
         let prompts = self.prompts.clone();
-        self.run(ctx, |c| week_plan_prompt(c, slots, days, &prompts, max_per_week), |p: LlmWeekPlan| valid_plan(p, slots, days))
-            .await
-            .map(Some)
+        self.run(ctx, |c| week_plan_prompt(c, slots, days, &prompts, max_per_week), |p: LlmWeekPlan| valid_plan(p, slots, days)).await.map(Some)
     }
 
     async fn write_named(&self, ctx: &GenerationContext, names: &[String]) -> Result<Vec<DraftRecipe>, GenerationError> {

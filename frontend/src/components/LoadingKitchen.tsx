@@ -105,7 +105,7 @@ export default function LoadingKitchen({
         </div>
       )}
       {mode === "week" && secs > 25 && (
-        <p className="mt-4 text-[12px] text-stone">A full week is around twenty recipes, written in parallel. You can cancel at any time.</p>
+        <p className="mt-4 text-[12px] text-stone">A whole week takes a little while to cook up. Thanks for waiting; you can cancel at any time.</p>
       )}
     </div>
   );

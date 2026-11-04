@@ -3,18 +3,39 @@ import type {
   DailyTargets,
   FieldError,
   HealthResponse,
-  Macros,
+  Me,
   MealSlot,
   Menu,
   PlannedMeal,
   Preferences,
+  QuotaKind,
+  QuotaWindow,
   Recipe,
+  StoredPlan,
   SubstitutionResponse,
   TargetPriority,
   Unit,
   WeekPlan,
   WeekProgress,
 } from "./types";
+
+/** The quota a request ran into (`error.quota` on 403 sign_in_required / 429 quota_exceeded). */
+export interface QuotaInfo {
+  kind: QuotaKind;
+  limit: number | null;
+  used: number;
+  window: QuotaWindow;
+  resets_at: string | null;
+}
+
+interface ErrorBody {
+  code?: string;
+  message?: string;
+  fields?: FieldError[];
+  retry_after_secs?: number;
+  feature?: string;
+  quota?: QuotaInfo;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -23,11 +44,21 @@ export class ApiError extends Error {
     public readonly code: string,
     public readonly fields: FieldError[] = [],
     public readonly retryAfterSecs?: number,
+    /** Locked feature that caused a `sign_in_required`, e.g. "special_requests". */
+    public readonly feature?: string,
+    public readonly quota?: QuotaInfo,
   ) {
     super(message);
     this.name = "ApiError";
   }
+
+  static fromBody(status: number, err: ErrorBody): ApiError {
+    return new ApiError(err.message ?? `Request failed (${status}).`, status, err.code ?? "error", err.fields ?? [], err.retry_after_secs, err.feature, err.quota);
+  }
 }
+
+/** Errors the account UI answers with a dialog (sign-in prompt or quota) instead of an inline message. */
+export const isGateError = (e: unknown): e is ApiError => e instanceof ApiError && (e.code === "sign_in_required" || e.code === "quota_exceeded");
 
 /** Trimmed request, or undefined when empty (so the field is left out). */
 export function cleanRequest(r?: string | null): string | undefined {
@@ -50,10 +81,8 @@ export async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     /* non-JSON error body */
   }
-  const err = (body as { error?: { code?: string; message?: string; fields?: FieldError[]; retry_after_secs?: number } } | null)?.error;
-  if (err?.message) {
-    return new ApiError(err.message, res.status, err.code ?? "error", err.fields ?? [], err.retry_after_secs);
-  }
+  const err = (body as { error?: ErrorBody } | null)?.error;
+  if (err?.message) return ApiError.fromBody(res.status, err);
   if (res.status >= 500) {
     return new ApiError(MESSAGES.unavailable, res.status, "backend_unavailable");
   }
@@ -94,7 +123,7 @@ type StreamEvent =
   | ({ type: "progress" } & WeekProgress)
   | { type: "ping" }
   | { type: "result"; plan: WeekPlan }
-  | { type: "error"; status: number; error: { code: string; message: string; fields?: FieldError[]; retry_after_secs?: number } };
+  | { type: "error"; status: number; error: ErrorBody };
 
 /** Read an NDJSON week stream: report progress, return the plan or throw the error event. */
 export async function readWeekStream(body: ReadableStream<Uint8Array>, onProgress?: (p: WeekProgress) => void): Promise<WeekPlan> {
@@ -111,7 +140,7 @@ export async function readWeekStream(body: ReadableStream<Uint8Array>, onProgres
     } else if (ev.type === "result") {
       return ev.plan;
     } else if (ev.type === "error") {
-      throw new ApiError(ev.error.message, ev.status, ev.error.code, ev.error.fields ?? [], ev.error.retry_after_secs);
+      throw ApiError.fromBody(ev.status, ev.error);
     }
     return null;
   };
@@ -140,7 +169,72 @@ export async function readWeekStream(body: ReadableStream<Uint8Array>, onProgres
   throw new ApiError(MESSAGES.dropped, 0, "stream_dropped");
 }
 
+async function getJson<T>(path: string): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { cache: "no-store" });
+  } catch {
+    throw new ApiError(MESSAGES.network, 0, "network");
+  }
+  if (!res.ok) throw await toApiError(res);
+  return (await res.json()) as T;
+}
+
 export const api = {
+  /** Who the caller is, their features and quotas. Null when it can't be loaded. */
+  async getMe(): Promise<Me | null> {
+    try {
+      return await getJson<Me>("/api/me");
+    } catch {
+      return null;
+    }
+  },
+
+  /** The caller's most recent week, or null when there is none. */
+  async getLatestPlan(): Promise<StoredPlan | null> {
+    try {
+      return await getJson<StoredPlan>("/api/plans/latest");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+
+  /** One stored week of the caller, or null when it isn't theirs or doesn't exist. */
+  async getPlan(id: string): Promise<StoredPlan | null> {
+    try {
+      return await getJson<StoredPlan>(`/api/plans/${encodeURIComponent(id)}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+
+  /** A one-time nonce and the Google client id (null when Google sign-in is off). */
+  async authNonce(): Promise<{ nonce: string | null; clientId: string | null }> {
+    try {
+      const res = await fetch("/api/auth/nonce", { cache: "no-store" });
+      if (res.ok) return (await res.json()) as { nonce: string | null; clientId: string | null };
+    } catch {
+      /* fall through */
+    }
+    return { nonce: null, clientId: null };
+  },
+
+  /** Exchange a Google ID token for a session. */
+  googleSignIn(credential: string) {
+    return post<Me>("/api/auth/google", { credential });
+  },
+
+  /** Development / e2e sign-in (only when the server has BITEWISE_DEV_LOGIN=1). */
+  devSignIn(email: string, name?: string) {
+    return post<Me>("/api/auth/dev", { email, name });
+  },
+
+  async signOut(): Promise<void> {
+    await send("/api/auth/logout", {});
+  },
+
   async health(): Promise<HealthResponse | null> {
     try {
       const res = await fetch("/api/health", { cache: "no-store" });
@@ -223,28 +317,24 @@ export const api = {
     return readWeekStream(res.body, opts.onProgress);
   },
 
-  /** Regenerate one meal; the server sizes it to what the day still needs after `otherMeals`. */
+  /**
+   * Regenerate one meal of a stored plan. The server loads the plan by id (it must belong to the
+   * caller), sizes the dish to what the day still needs, saves the plan and returns the new meal.
+   */
   swapWeekMeal(req: {
-    preferences: Preferences;
-    daily: DailyTargets;
-    priority: TargetPriority;
-    mealSlots: MealSlot[];
+    planId: string;
+    /** Day index, 0 = Monday. */
+    day: number;
     slot: MealSlot;
-    otherMeals: Macros[];
-    /** The day's other recipes, so the new dish doesn't repeat their main protein. */
-    otherRecipes: Recipe[];
     avoidRecipeNames: string[];
     variation: number;
-    /** What to put in this meal's place ("something with paneer"). */
+    /** What to put in this meal's place ("something with paneer"). Members only. */
     request?: string;
   }) {
     return post<PlannedMeal>("/api/week/meals/swap", {
-      preferences: req.preferences,
-      daily_targets: { ...req.daily, priority: req.priority },
-      meal_slots: req.mealSlots,
+      plan_id: req.planId,
+      day: req.day,
       slot: req.slot,
-      other_meals: req.otherMeals,
-      other_recipes: req.otherRecipes,
       avoid_recipe_names: req.avoidRecipeNames,
       variation: req.variation,
       request: cleanRequest(req.request),

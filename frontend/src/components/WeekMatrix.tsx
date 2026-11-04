@@ -5,8 +5,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { keyIngredients } from "@/lib/grocery";
 import { SLOT_LABEL, dayTotals, deviationTone, fmtInt, sharePercents } from "@/lib/mealPlan";
 import { formatQuantity, ingredientName } from "@/lib/format";
+import { useMacrosVisible } from "@/lib/account";
 import type { DayPlan, Macros, MealSlot, NutritionTargets, PlannedMeal, WeekPlan } from "@/lib/types";
+import { LockChip } from "./Account";
 import { SLOT_TONES } from "./InputStudio";
+
+/** Shown where day totals would be, for visitors who can't see macros. */
+export const DAY_LOCK_LABEL = "Sign in to see how each day hits your targets";
 
 export const mealKey = (dayIndex: number, slot: MealSlot) => `${dayIndex}:${slot}`;
 
@@ -42,6 +47,7 @@ export default function WeekMatrix(props: Props) {
 
 function Matrix({ plan, busy, errors, onOpen, onSwap }: Props) {
   const pct = sharePercents(plan.meal_slots);
+  const macros = useMacrosVisible(plan.locked);
   return (
     <div className="overflow-x-auto scroll-quiet" data-testid="week-matrix">
       <table className="w-full min-w-[960px] table-fixed border-separate border-spacing-0">
@@ -84,6 +90,7 @@ function Matrix({ plan, busy, errors, onOpen, onSwap }: Props) {
                         <MealCell
                           meal={meal}
                           day={d}
+                          macros={macros}
                           busy={busy.has(mealKey(d.index, slot))}
                           error={errors[mealKey(d.index, slot)]}
                           onOpen={() => onOpen(d.index, slot)}
@@ -101,11 +108,17 @@ function Matrix({ plan, busy, errors, onOpen, onSwap }: Props) {
               Day total
               <span className="num mt-1 block text-[11px] font-normal text-stone">vs target</span>
             </th>
-            {plan.days.map((d) => (
-              <td key={d.index} className="border-t-2 border-ink px-1.5 py-2.5 align-top">
-                <DayFooter totals={dayTotals(d)} target={plan.daily_targets} stacked />
+            {macros && plan.days.every((d) => dayTotals(d)) ? (
+              plan.days.map((d) => (
+                <td key={d.index} className="border-t-2 border-ink px-1.5 py-2.5 align-top">
+                  <DayFooter totals={dayTotals(d)!} target={plan.daily_targets} stacked />
+                </td>
+              ))
+            ) : (
+              <td colSpan={plan.days.length} className="border-t-2 border-ink px-1.5 py-2.5 align-top">
+                <LockChip label={DAY_LOCK_LABEL} testId="lock-day-totals" />
               </td>
-            ))}
+            )}
           </tr>
         </tbody>
       </table>
@@ -114,6 +127,7 @@ function Matrix({ plan, busy, errors, onOpen, onSwap }: Props) {
 }
 
 function DayCards({ plan, busy, errors, onOpen, onSwap }: Props) {
+  const macros = useMacrosVisible(plan.locked);
   return (
     <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))]" data-testid="week-cards">
       {plan.days.map((d) => (
@@ -129,6 +143,7 @@ function DayCards({ plan, busy, errors, onOpen, onSwap }: Props) {
                 <MealCell
                   meal={m}
                   day={d}
+                  macros={macros}
                   showSlot
                   busy={busy.has(mealKey(d.index, m.slot))}
                   error={errors[mealKey(d.index, m.slot)]}
@@ -139,7 +154,10 @@ function DayCards({ plan, busy, errors, onOpen, onSwap }: Props) {
             ))}
           </div>
           <footer className="border-t-2 border-ink px-3.5 py-2.5">
-            <DayFooter totals={dayTotals(d)} target={plan.daily_targets} />
+            {(() => {
+              const totals = macros ? dayTotals(d) : null;
+              return totals ? <DayFooter totals={totals} target={plan.daily_targets} /> : <LockChip label={DAY_LOCK_LABEL} testId="lock-day-totals" />;
+            })()}
           </footer>
         </article>
       ))}
@@ -153,11 +171,13 @@ function MealCell({
   busy,
   error,
   showSlot,
+  macros,
   onOpen,
   onSwap,
 }: {
   meal: PlannedMeal;
   day: DayPlan;
+  macros: boolean;
   busy: boolean;
   error?: string;
   showSlot?: boolean;
@@ -165,8 +185,7 @@ function MealCell({
   onSwap: () => void;
 }) {
   const r = meal.recipe;
-  const m = r.nutrition.per_serving;
-  const verifiable = r.nutrition.status !== "unverifiable";
+  const nutrition = macros ? r.nutrition : null;
   const label = `${day.name} ${SLOT_LABEL[meal.slot].toLowerCase()}`;
   return (
     <div
@@ -218,7 +237,13 @@ function MealCell({
         ))}
       </ul>
       <div className="mt-auto pt-2">
-        {verifiable ? <MacroLine m={m} /> : <span className="text-[11px] text-stone">Nutrition unverified</span>}
+        {!nutrition ? (
+          <LockChip compact label="Macros" srSuffix=": sign in to see them" />
+        ) : nutrition.status !== "unverifiable" ? (
+          <MacroLine m={nutrition.per_serving} />
+        ) : (
+          <span className="text-[11px] text-stone">Nutrition unverified</span>
+        )}
         {meal.repeat && <span className="mt-1 inline-block rounded-sm bg-line/70 px-1.5 text-[10px] text-stone">Repeat</span>}
       </div>
       {error && (

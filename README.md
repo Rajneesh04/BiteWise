@@ -4,17 +4,18 @@
 
 BiteWise plans a full week of meals from the ingredients you have. You choose which meals you eat each day (at least two of breakfast, lunch, an evening or pre-workout snack, and dinner) and set daily calories, protein, carbs and fat. BiteWise splits those targets across only the meals you chose and generates Monday to Sunday. Every dish can be swapped on its own, the ingredients roll up into a grocery checklist, and the plan downloads as a two-page A4 PDF. A Single Dish mode suggests three options for one meal.
 
-An LLM writes the recipes. Deterministic Rust code calculates the nutrition, checks allergens and diet rules, and validates targets. There are no accounts, logins or paywalls; plans persist in the browser's localStorage.
+An LLM writes the recipes. Deterministic Rust code calculates the nutrition, checks allergens and diet rules, and validates targets. Visitors get one free week without an account; signing in with Google unlocks macros, PDF and plan files, and a larger monthly allowance (see [Accounts, limits and metrics](#accounts-limits-and-metrics)). Plans are stored in Postgres and cached in the browser.
 
 ```
-frontend/   Next.js 16 + React 19 + TypeScript + Tailwind 4   (browser UI, localStorage)
-backend/    Rust: Axum + Tokio + Serde + Rig                 (API, generation, nutrition)
+frontend/   Next.js 16 + React 19 + TypeScript + Tailwind 4   (browser UI, Google sign-in, API proxy)
+backend/    Rust: Axum + Tokio + Serde + Rig + sqlx          (API, generation, nutrition, accounts, quotas)
+docs/freemium.md                                             (tiers, quotas, API contract, metrics)
 .env.example
 docker-compose.yml
 render.yaml
 ```
 
-The browser only talks to the Next.js origin. `/api/*` is handled by a route handler (`frontend/src/app/api/[...path]/route.ts`) that forwards an allowlist of routes to the Rust backend, adding a shared secret and the visitor's IP. Provider credentials and the backend address never reach the browser.
+The browser only talks to the Next.js origin. `/api/*` is handled by a route handler (`frontend/src/app/api/[...path]/route.ts`) that forwards an allowlist of routes to the Rust backend, adding a shared secret, the visitor's IP, an anonymous visitor id (`bw_guest` cookie) and, for signed-in visitors, the verified Google account (`bw_session` cookie). Provider credentials and the backend address never reach the browser.
 
 ---
 
@@ -37,7 +38,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The header shows **Kitchen open** (live model), **Demo mode**, or **Offline** if the API isn't reachable.
+Open http://localhost:3000. A notice appears if the backend is in demo mode (no model key) or unreachable. Without `DATABASE_URL` the backend keeps accounts and plans in memory; for Postgres locally, use `docker compose` or set `DATABASE_URL`.
 
 Production frontend build: `npm run build && npm run start`.
 
@@ -96,7 +97,35 @@ Ingredients stay required. **Add an everyday Indian pantry** fills the list in o
 
 ### Plan files
 
-**Export** saves the current week (plan, inputs, settings) as `bitewise-week-YYYY-MM-DD.json`; **Import** loads one, for moving a plan to another browser or device. Files are validated before use (`frontend/src/lib/planFile.ts`).
+**Export** saves the current week (plan, inputs, settings) as `bitewise-week-YYYY-MM-DD.json`; **Import** loads one. Both need sign-in. Signed-in users' weeks are also saved to their account and load on any device, so files are mainly for keeping or sharing a week. Files are validated before use (`frontend/src/lib/planFile.ts`); an imported week that isn't in the account can be viewed but not swapped.
+
+---
+
+## Accounts, limits and metrics
+
+Full design: [`docs/freemium.md`](docs/freemium.md). Limits live in one file, `backend/src/entitlements.rs`; the frontend reads them from `GET /api/me`, so changing a number needs no frontend change.
+
+| | Visitor (no sign-in) | Free account (Google) |
+|---|---|---|
+| New weeks | 1 | 4 per rolling 30 days |
+| Meal swaps | 3 | 40 per rolling 30 days |
+| Single-dish ideas | 3 per day | 20 per day |
+| AI ingredient alternatives | 3 per day | 20 per day |
+| Macros, daily totals, target checks | hidden (removed server-side) | shown |
+| PDF, plan export/import | no | yes |
+| Customisation (targets, cuisines, special requests, 4 meals) | yes | yes |
+
+Admins (`BITEWISE_ADMIN_EMAILS`) have no limits. "Day" resets at midnight IST. A use is reserved before generation and returned if it fails, times out or is cancelled. Visitors are also limited to `BITEWISE_GUEST_WEEKS_PER_IP` free weeks per IP per 30 days (IPs are stored only as salted hashes). Signing in keeps the visitor's week and reveals its macros. Each customisation flag can be switched off per tier in `entitlements.rs`; the UI then shows that control locked.
+
+When a signed-in user runs out, the dialog shows the reset date and asks whether they would pay for more (offers in `frontend/src/lib/offer.ts`); answers are recorded as `pay_interest` events. Payments are not built yet.
+
+**Metrics.** First-party only: product events (`page_view`, `week_generated`, `quota_hit`, `sign_up`, …) go to the `events` table. `/admin` (admins only; 404 for everyone else) shows daily visitors, new visitors, sign-ups, active users, weeks by tier, swaps, dishes, limit hits, the funnel (visited → first week → hit the visitor limit → signed up → second week), day-1/day-7 return, pay-interest answers and feedback.
+
+**Feedback.** The Feedback button on every page opens a form (rating, category, message, optional contact) stored in the `feedback` table and listed on `/admin`.
+
+**Sign-in.** Google Identity Services issues an ID token; `POST /api/auth/google` verifies it (RS256 against Google's keys, audience, issuer, expiry, a one-time nonce cookie, verified email) and sets an HttpOnly `bw_session` cookie (HS256 JWT, 30 days). The proxy forwards the verified account to the backend, which trusts identity headers only with the internal key. Setup: Google Cloud Console → Credentials → OAuth client ID → *Web application*; add your origin (and `http://localhost:3000` for local testing) to *Authorized JavaScript origins*; set `GOOGLE_CLIENT_ID` and `SESSION_SECRET` on the frontend. The default scopes (openid, email, profile) need no Google verification; showing your logo and name on the consent screen needs brand verification (a few business days).
+
+**Local testing without Google:** set `BITEWISE_DEV_LOGIN=1` on both services and `POST /api/auth/dev {"email","name"}`. The Playwright suite does this. Never set it in production; the backend refuses to start with it when `BITEWISE_REQUIRE_DATABASE` is set.
 
 ---
 
@@ -151,6 +180,12 @@ The backend loads `backend/.env`, then `../.env`. Real environment variables tak
 | `BITEWISE_CORS_ORIGIN` | unset (no CORS) | Only needed if browsers call the backend directly: `*` or a comma-separated origin list |
 | `BITEWISE_LOG_FORMAT` | `text` | `json` for one JSON object per log line |
 | `RUST_LOG` | `bitewise_backend=info,tower_http=info` | Tracing filter |
+| `DATABASE_URL` | unset (in-memory) | Postgres for accounts, plans, usage, events, feedback. Migrations run at startup. |
+| `BITEWISE_REQUIRE_DATABASE` | unset | `1`: refuse to start without `DATABASE_URL` or `BITEWISE_INTERNAL_KEY` (production) |
+| `BITEWISE_ADMIN_EMAILS` | — | Comma-separated Google emails with `/admin` access and no limits |
+| `BITEWISE_IP_SALT` | internal key | Salt for hashed client IPs |
+| `BITEWISE_GUEST_WEEKS_PER_IP` | `3` | Free weeks per visitor IP per 30 days (0 = off) |
+| `BITEWISE_DEV_LOGIN` | unset | `1`: accept dev sign-ins (local testing only) |
 
 Rate limits, the token budget and metrics are kept in memory per backend instance and reset on restart. Calls whose provider response has no token counts are not counted against the budget.
 
@@ -165,8 +200,12 @@ Rate limits, the token budget and metrics are kept in memory per backend instanc
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | — | Optional Cloudflare Turnstile check before each week generation. Both or neither. |
 | `BITEWISE_CONTACT_EMAIL` | — | Shown on the privacy and terms pages |
 | `BITEWISE_SITE_URL` | — | *build*: public URL for canonical links, `sitemap.xml` and social cards (Docker build argument) |
+| `GOOGLE_CLIENT_ID` | — | Google OAuth client id. Without it (or `SESSION_SECRET`) sign-in is hidden. |
+| `SESSION_SECRET` | — | Signs `bw_session`; 32+ characters (`openssl rand -base64 32`) |
+| `APP_ORIGIN` | `BITEWISE_SITE_URL` | Public origin; POSTs from other origins get `403 bad_origin`; `https` enables Secure cookies |
+| `BITEWISE_DEV_LOGIN` | unset | `1`: enables `POST /api/auth/dev` (local testing only) |
 
-Without a proxy in front of Next.js (e.g. plain `docker compose`), there is no `X-Forwarded-For`, so all visitors share one rate-limit bucket.
+Without a proxy in front of Next.js (e.g. plain `docker compose`), there is no `X-Forwarded-For`, so all visitors share one rate-limit bucket and the per-IP free-week limit is skipped. On Render, check the first request's log: the proxy warns if it cannot determine the visitor IP; then set `BITEWISE_CLIENT_IP_HEADER` or `BITEWISE_TRUSTED_PROXY_HOPS`.
 
 ---
 
@@ -184,7 +223,9 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 
 | Module | Responsibility |
 |---|---|
-| `backend/src/api/` | Axum routes, typed request/response bodies, error mapping, week streaming; `guard.rs`: internal key, rate limits, token budget, metrics |
+| `backend/src/api/` | Axum routes, typed request/response bodies, error mapping, week streaming; `guard.rs`: internal key, rate limits, token budget, metrics; `identity.rs`: visitor/account from trusted headers; `quota.rs`: reservations; `view.rs`: per-tier response stripping; `account.rs`: me, sign-in session, plans, events, feedback, admin |
+| `backend/src/entitlements.rs` | Tier features and quotas (the hardcoded config), goal presets, IST windows |
+| `backend/src/store/`, `backend/migrations/` | `Store` trait with Postgres (sqlx) and in-memory implementations; schema |
 | `backend/src/ai/` | `RecipeGenerator` trait, Rig backend, provider profiles, prompts and prompt versions, response schemas, usage meter, demo generator |
 | `backend/src/recipes/` | App schema (`Recipe`, `Menu`, `Preferences`, `MealSlot`, `WeekPlan`), `MenuService` (menus, weeks, slot swaps), dish catalog and shortlists (`catalog.rs`), cadence math (`plan.rs`), variety rules (`variety.rs`), serving scaling, dataset substitute candidates |
 | `backend/src/eval/`, `src/bin/eval.rs` | Prompt evaluation: scenarios, metrics, judge, scorecards |
@@ -196,16 +237,21 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `GET /api/health` | — | status, generator mode/provider/model, `demo`, dataset size |
+| `GET /api/health` | — | `{ status, demo }` |
+| `GET /api/me` | — | account (or null), tier, features, quotas |
+| `GET /api/plans/latest`, `GET /api/plans/{id}` | — | the caller's stored week (stripped per tier) |
+| `POST /api/events` | `{ name, props?, path? }` | 204; allowlisted names only |
+| `POST /api/feedback` | `{ rating?, category, message, contact?, page?, plan_id? }` | 201 |
+| `GET /api/admin/summary?days=`, `GET /api/admin/feedback` | — | admin metrics / feedback (404 for non-admins) |
 | `POST /api/week/stream` | same as `/api/week` | NDJSON: `progress` / `ping` events, then `result` (`plan`) or `error` (`status`, `error`) |
 | `POST /api/week` | `{ preferences, daily_targets, meal_slots, days?, variation?, avoid_recipe_names?, request? }` | `WeekPlan`: `days[]` of `meals[]` (`slot`, `share`, `targets`, `recipe`, `repeat`), `slot_shares`, `warnings` |
-| `POST /api/week/meals/swap` | `{ preferences, daily_targets, meal_slots, slot, other_meals, other_recipes?, avoid_recipe_names, variation?, request? }` | one `PlannedMeal` |
+| `POST /api/week/meals/swap` | `{ plan_id, day, slot, variation?, request? }` (the stored plan supplies everything else) | one `PlannedMeal`; the stored plan is updated |
 | `POST /api/menu` | `{ preferences, meal_slot?, avoid_recipe_names?, variation?, count?, request? }` | `Menu` (single-dish mode) |
 | `POST /api/recipes/{id}/regenerate` | `{ preferences, meal_slot?, avoid_recipe_names, variation?, request? }` | one `Recipe` |
 | `POST /api/recipes/{id}/substitutions` | `{ preferences, recipe, ingredient }` | substitute options with per-serving deltas |
 | `POST /api/recipes/{id}/swap` | `{ preferences, recipe, ingredient, replacement }` | updated `Recipe`, nutrition recalculated |
 
-Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`. Launch-related codes: `unauthorized` (401), `too_many_requests` (429, with `Retry-After`), `daily_limit` (503), `week_timeout` (504), `payload_too_large` (413); from the frontend proxy: `not_found` (route not allowlisted), `challenge_failed` (403, Turnstile), `backend_unavailable` (503), `proxy_timeout` (504).
+Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"?, "feature"?, "quota"? } }`. Plan codes: `sign_in_required` (403, a visitor limit or locked feature), `quota_exceeded` (429, with `quota.resets_at`), `not_found` (404), `unavailable` (503, storage). Launch-related codes: `unauthorized` (401), `too_many_requests` (429, with `Retry-After`), `daily_limit` (503), `week_timeout` (504), `payload_too_large` (413); from the frontend proxy: `not_found` (route not allowlisted), `challenge_failed` (403, Turnstile), `backend_unavailable` (503), `proxy_timeout` (504).
 
 `meal_slots` accepts `breakfast`, `lunch`, `snack`, `dinner` (capitalized names are accepted too). Daily limits: 1,000–5,000 kcal, 30–350 g protein, 0–700 g carbs, 0–250 g fat. Per-meal limits: 100–3,500 kcal, 3–250 g protein, 0–500 g carbs, 0–180 g fat.
 
@@ -214,17 +260,20 @@ Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"? } }`.
 ## Tests
 
 ```bash
-# Backend: 137 tests (unit + integration, no network, no server needed)
+# Backend: 170 tests (unit + integration, no network, no server needed; in-memory store)
 cd backend && cargo test
+# Store and freemium suites against Postgres too (28 tests; each test creates its own database)
+BITEWISE_TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres cargo test --test store --test freemium
 cargo clippy --all-targets -- -D warnings
 
 # Frontend unit tests (Vitest + jsdom): cadence math, macro checks, grocery aggregation,
-# storage, week stream reader, plan files, proxy allowlist and client IP
+# storage, week stream reader, plan files, proxy allowlist and client IP, sessions, events (68 tests)
 cd frontend && npm test
 npx next typegen && npm run lint && npm run typecheck
 
-# End-to-end (Playwright, desktop + mobile, 23 tests each, including an axe accessibility scan;
-# starts the backend in demo mode if needed)
+# End-to-end (Playwright, desktop + mobile, 44 tests each: planner, accounts and limits, content pages,
+# admin, feedback, axe accessibility scans; starts the backend in demo mode with dev sign-in if needed).
+# PW_PORT / PW_BACKEND_PORT / NEXT_DIST_DIR allow parallel runs.
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:e2e
 ```
 
@@ -237,16 +286,19 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus an eval smoke test, `
 ### Render Blueprint
 
 [`render.yaml`](render.yaml) creates:
-- `bitewise-backend`: a **private service** (no public URL) running the Rust container with `BITEWISE_MODE=live`, JSON logs and a generated `BITEWISE_INTERNAL_KEY`.
+- `bitewise-db`: Render Postgres `basic-256mb` (about $6/month plus $0.30/GB, 1 GB disk, 3-day point-in-time recovery) in Singapore. The free Render database expires after 30 days and has no backups, so it isn't used.
+- `bitewise-backend`: a **private service** (no public URL) running the Rust container with `BITEWISE_MODE=live`, JSON logs, a generated `BITEWISE_INTERNAL_KEY`, `DATABASE_URL` from the database and `BITEWISE_REQUIRE_DATABASE=1`.
 - `bitewise-frontend`: a web service running the Next.js container. `BITEWISE_BACKEND_URL` is the backend's private `host:port`; the internal key is copied from the backend.
 
-Render prompts for `ANTHROPIC_API_KEY`, `BITEWISE_SITE_URL`, `BITEWISE_CONTACT_EMAIL` and the optional Turnstile keys on first deploy. Private services can't use Render's free instance type, so the backend runs on a paid instance. The frontend is on the free plan in the blueprint; free web services spin down after 15 minutes idle, so use a paid plan for launch.
+All three are in `singapore`; a database's internal URL only works within its region, and a service's region can't be changed after creation, so existing services in another region must be recreated. Render prompts for `ANTHROPIC_API_KEY`, `BITEWISE_ADMIN_EMAILS`, `BITEWISE_SITE_URL`, `BITEWISE_CONTACT_EMAIL`, `GOOGLE_CLIENT_ID`, `APP_ORIGIN` and the optional Turnstile keys on first deploy; `SESSION_SECRET` and `BITEWISE_IP_SALT` are generated. Private services can't use Render's free instance type, so the backend runs on a paid instance. The frontend is on the free plan in the blueprint; free web services spin down after 15 minutes idle, so use a paid plan for launch.
 
-Free-tier alternative: make the backend a `web` service on the free plan (it gets a public URL, protected by the internal key), set the same `BITEWISE_INTERNAL_KEY` on both services, and set the frontend's `BITEWISE_BACKEND_URL` to the backend's public `https://` URL.
+Free-tier alternative (not recommended once accounts exist): make the backend a `web` service on the free plan (it gets a public URL, protected by the internal key), set the same `BITEWISE_INTERNAL_KEY` on both services, and set the frontend's `BITEWISE_BACKEND_URL` to the backend's public `https://` URL.
 
 ### Operations
 
 - **Health:** `GET /health` on the backend (open), `GET /` on the frontend.
+- **Product metrics:** `/admin` on the site (admin emails only).
+- **Retention:** expired visitor data and old events, usage and feedback are purged daily, matching the periods on `/privacy`. Account deletion requests (via `/contact`) are manual: delete the user's rows.
 - **Metrics:** `GET /metrics` on the backend (Prometheus text, requires `x-bitewise-key`): requests by route class, unauthorized, rate-limited and budget-rejected requests, weeks by outcome (ok, failed, timeout, cancelled), week seconds, variety cells left, rejected dishes, model calls, invalid responses, tokens total and today.
 - **Logs:** `BITEWISE_LOG_FORMAT=json`. Every request has an `x-request-id` (set by the frontend proxy, returned to the browser, included in backend log spans). IP addresses are not logged.
 - **Cost control:** `BITEWISE_DAILY_TOKEN_BUDGET`, the per-visitor rate limits and `BITEWISE_MAX_INFLIGHT_LLM`. Also set a spend limit in the model provider's console.
@@ -256,9 +308,13 @@ Free-tier alternative: make the backend a `web` service on the free plan (it get
 ## Known limitations
 
 - **Live generation has only been exercised against mock providers in tests.** Run `cargo run --release --bin eval -- run --judge` with a real key before launch and review `scorecard.md`.
-- **Limits are per instance.** Rate limits, the token budget and metrics live in memory. With more than one backend instance, or after a restart, they start over.
+- **Payments are not built.** Signing in is the only upgrade; `pay_interest` events measure demand. Razorpay (Orders + Checkout + webhook) is the planned route and needs refund/cancellation and delivery policy pages before activation.
+- **One backend instance.** Concurrent swaps on the same plan are serialised in-process.
+- **Plans imported from a file** that aren't in the account can be viewed but not swapped.
+- **Legal pages** contain a placeholder for the postal address (`frontend/src/app/(legal)/terms/page.tsx`).
+- **Hourly limits are per instance.** Rate limits, the token budget and Prometheus metrics live in memory (quotas and product metrics are in Postgres). With more than one backend instance, or after a restart, they start over.
 - **Turnstile is untested against Cloudflare from this environment.** The verification code follows Cloudflare's documented Siteverify API; test with your keys before enabling it.
-- **Legal pages are drafts** written from the app's actual behaviour. Have them reviewed for your jurisdiction; they name no governing law.
+- **Legal pages are drafts** written from the app's actual behaviour. Have them reviewed; they name Indian law but were not written by a lawyer.
 - **The dish-name check is a heuristic.** It catches invented titles by length and punctuation; a short invented name would pass.
 - **Main protein detection** uses the bundled nutrition data; ingredients without a record don't count towards variety.
 - **Demo mode** has 36 templates (20 main meals, 8 breakfasts, 8 snacks). Strict diets with short time limits run out of distinct dishes, and those slots repeat.

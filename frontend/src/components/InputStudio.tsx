@@ -2,6 +2,8 @@
 
 import { Check } from "lucide-react";
 import { useState } from "react";
+import { useAccount } from "@/lib/account";
+import { usageHint } from "@/lib/quota";
 import {
   DAILY_LIMITS,
   GOAL_PRESETS,
@@ -22,6 +24,7 @@ import {
 import { CUISINES, DIETS, HIGH_SPEED_MINUTES, MAX_INGREDIENTS, RELAXED_MINUTES, STAPLE_GROUPS, generalPantry } from "@/lib/preferences";
 import { REQUEST_MAX_CHARS, type StudioState } from "@/lib/studio";
 import type { DailyTargets, FieldError, MealSlot, Preferences } from "@/lib/types";
+import { LockChip } from "./Account";
 import { NumberField, Pill, Segmented, Step, Stepper, btnPrimary, btnQuiet } from "./controls";
 import TermInput from "./TermInput";
 
@@ -45,6 +48,10 @@ export default function InputStudio({
   fieldErrors: FieldError[];
 }) {
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => onPrefs({ ...prefs, [k]: v });
+  const { me, can, gate, openSignIn, maxSlots } = useAccount();
+  const customAllowed = can("custom_targets");
+  const cuisinesAllowed = can("cuisines");
+  const requestsAllowed = can("special_requests");
   const errorsFor = (prefix: string) => fieldErrors.filter((e) => e.field.startsWith(prefix));
   const week = studio.mode === "week";
   const noIngredients = prefs.ingredients.length === 0;
@@ -83,7 +90,9 @@ export default function InputStudio({
 
   const preset = GOAL_PRESETS.find((g) => g.value === prefs.goal);
   const dietLabel = DIETS.find((d) => d.value === prefs.diet)?.label ?? "";
-  const cuisineLabel = prefs.cuisines.length ? prefs.cuisines.map((c) => CUISINES.find((x) => x.value === c)?.label ?? c).join(", ") : "Any cuisine";
+  const cuisineLabel =
+    cuisinesAllowed && prefs.cuisines.length ? prefs.cuisines.map((c) => CUISINES.find((x) => x.value === c)?.label ?? c).join(", ") : "Any cuisine";
+  const hint = usageHint(me, week ? "week" : "dish");
   const exclusionCount = prefs.allergies.length + prefs.avoid.length;
 
   return (
@@ -119,7 +128,7 @@ export default function InputStudio({
               attention={tooFewSlots}
               aside={<span className="text-[12px] text-stone">At least {MIN_SLOTS} a day</span>}
             >
-              <Cadence studio={studio} onStudio={onStudio} />
+              <Cadence studio={studio} onStudio={onStudio} maxSlots={maxSlots} onLocked={() => openSignIn("max_slots")} />
               {errorsFor("meal_slots").map((e) => (
                 <FieldMsg key={e.message}>{e.message}</FieldMsg>
               ))}
@@ -193,11 +202,15 @@ export default function InputStudio({
               onChange={(g) => {
                 const preset = GOAL_PRESETS.find((x) => x.value === g);
                 onPrefs({ ...prefs, goal: g });
-                if (preset?.daily) onStudio({ ...studio, daily: preset.daily, priority: g === "high_protein" || g === "weight_management" ? "protein" : "balance" });
+                if (preset?.daily) onStudio({ ...studio, daily: preset.daily, priority: presetPriority(g) });
               }}
               options={GOAL_PRESETS.map((g) => ({ value: g.value, label: g.label, hint: g.hint }))}
+              locked={customAllowed ? [] : ["custom"]}
+              onLocked={() => gate("custom_targets")}
             />
-            <p className="mt-2 text-[12px] leading-relaxed text-stone">Presets fill in starting numbers per person per day. Adjust them below to fit you.</p>
+            <p className="mt-2 text-[12px] leading-relaxed text-stone">
+              {customAllowed ? "Presets fill in starting numbers per person per day. Adjust them below to fit you." : "Presets set the numbers per person per day."}
+            </p>
           </Step>
 
           <Step
@@ -206,16 +219,43 @@ export default function InputStudio({
             summary={`${fmtInt(studio.daily.calories)} kcal · P ${studio.daily.protein_g} g · C ${studio.daily.carbs_g} g · F ${studio.daily.fat_g} g`}
             aside={<span className="text-[12px] text-stone">Per person</span>}
           >
-            <Macros
-              daily={studio.daily}
-              onChange={(daily) => {
-                onStudio({ ...studio, daily });
-                if (prefs.goal !== "custom") onPrefs({ ...prefs, goal: "custom" });
-              }}
-            />
+            {customAllowed ? (
+              <Macros
+                daily={studio.daily}
+                onChange={(daily) => {
+                  onStudio({ ...studio, daily });
+                  if (prefs.goal !== "custom") onPrefs({ ...prefs, goal: "custom" });
+                }}
+              />
+            ) : (
+              <div data-testid="macros-readonly">
+                <dl className="num grid grid-cols-4 gap-2 text-[13px]">
+                  {(
+                    [
+                      ["Calories", `${fmtInt(studio.daily.calories)}`, "kcal"],
+                      ["Protein", `${studio.daily.protein_g}`, "g"],
+                      ["Carbs", `${studio.daily.carbs_g}`, "g"],
+                      ["Fat", `${studio.daily.fat_g}`, "g"],
+                    ] as const
+                  ).map(([label, v, unit]) => (
+                    <div key={label} className="rounded-md border border-line bg-surface px-2 py-1.5">
+                      <dt className="font-sans text-[11px] text-stone">{label}</dt>
+                      <dd className="font-semibold text-ink">
+                        {v}
+                        <span className="text-[11px] font-normal text-stone"> {unit}</span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-3">
+                  <LockChip reason="custom_targets" label="Sign in to set your own numbers" testId="lock-custom-targets" />
+                </div>
+              </div>
+            )}
             {errorsFor("daily_targets").map((e) => (
               <FieldMsg key={e.field}>{e.message}</FieldMsg>
             ))}
+            {customAllowed && (
             <div className="mt-4">
               <p className="mb-1.5 text-[13px] font-semibold">When a dish can&apos;t hit every number, favour</p>
               <Segmented
@@ -230,6 +270,7 @@ export default function InputStudio({
                 ]}
               />
             </div>
+            )}
           </Step>
 
           <Step
@@ -254,6 +295,8 @@ export default function InputStudio({
                     key={c.value}
                     pressed={on}
                     testId={`cuisine-${c.value}`}
+                    locked={!cuisinesAllowed}
+                    onLocked={() => gate("cuisines")}
                     onClick={() => onPrefs({ ...prefs, cuisine: "surprise", cuisines: on ? prefs.cuisines.filter((x) => x !== c.value) : [...prefs.cuisines, c.value] })}
                   >
                     {c.label}
@@ -269,7 +312,12 @@ export default function InputStudio({
               </Pill>
             </div>
             <p className="mt-2 text-[12px] text-stone">
-              {prefs.cuisines.length === 0 ? "No style picked: any cuisine." : "The week rotates through the styles you pick."} Cooking time limit:{" "}
+              {!cuisinesAllowed
+                ? "Sign in to pick cuisine styles."
+                : prefs.cuisines.length === 0
+                  ? "No style picked: any cuisine."
+                  : "The week rotates through the styles you pick."}{" "}
+              Cooking time limit:{" "}
               <span className="num text-ink">{prefs.max_cook_minutes} min</span> per meal.
             </p>
             <div className="mt-4">
@@ -280,9 +328,16 @@ export default function InputStudio({
           <Step
             {...step("request")}
             title={STEP_TITLE.request}
-            summary={studio.request.trim() ? `“${studio.request.trim()}”` : "None (optional)"}
+            summary={!requestsAllowed ? "Sign in to add requests" : studio.request.trim() ? `“${studio.request.trim()}”` : "None (optional)"}
             aside={<span className="text-[12px] text-stone">Optional</span>}
           >
+            {!requestsAllowed ? (
+              <div data-testid="request-locked">
+                <p className="mb-2 text-[13px] text-stone">Name dishes, days or things to skip, and BiteWise plans around them.</p>
+                <LockChip reason="special_requests" label="Sign in to add special requests" testId="lock-special-requests" />
+              </div>
+            ) : (
+            <>
             <label htmlFor="request" className="sr-only">
               Anything specific for this {week ? "week" : "meal"}
             </label>
@@ -302,6 +357,8 @@ export default function InputStudio({
                 {studio.request.length}/{REQUEST_MAX_CHARS}
               </span>
             </div>
+            </>
+            )}
             {errorsFor("request").map((e) => (
               <FieldMsg key={e.message}>{e.message}</FieldMsg>
             ))}
@@ -334,6 +391,11 @@ export default function InputStudio({
         <button type="submit" disabled={submitting || noIngredients || tooFewSlots} data-testid="generate" className={`${btnPrimary} w-full py-3 text-[15px]`}>
           {submitting ? "Planning…" : week ? "Plan my week" : `Suggest 3 ${SLOT_LABEL[studio.singleSlot].toLowerCase()} dishes`}
         </button>
+        {hint && (
+          <p className="mt-2 text-center text-[12px] text-stone" data-testid="usage-hint">
+            {hint}
+          </p>
+        )}
       </div>
     </form>
   );
@@ -369,7 +431,7 @@ function FieldMsg({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Cadence({ studio, onStudio }: { studio: StudioState; onStudio: (s: StudioState) => void }) {
+function Cadence({ studio, onStudio, maxSlots, onLocked }: { studio: StudioState; onStudio: (s: StudioState) => void; maxSlots: number; onLocked: () => void }) {
   const selected = studio.mealSlots;
   const pct = sharePercents(selected);
   const shares = slotShares(selected);
@@ -384,11 +446,14 @@ function Cadence({ studio, onStudio }: { studio: StudioState; onStudio: (s: Stud
         {SLOTS.map((s) => {
           const on = selected.includes(s.value);
           const locked = on && selected.length <= MIN_SLOTS;
+          const tierLocked = !on && selected.length >= maxSlots;
           return (
             <Pill
               key={s.value}
               pressed={on}
               onClick={() => toggle(s.value)}
+              locked={tierLocked}
+              onLocked={onLocked}
               disabled={locked}
               title={locked ? `Keep at least ${MIN_SLOTS} meals per day` : undefined}
               testId={`slot-${s.value}`}
@@ -542,5 +607,8 @@ function Macros({ daily, onChange }: { daily: DailyTargets; onChange: (d: DailyT
     </div>
   );
 }
+
+/** The priority a goal preset implies (shared with the guest snap in BiteWiseApp). */
+export const presetPriority = (g: string): "protein" | "balance" => (g === "high_protein" || g === "weight_management" ? "protein" : "balance");
 
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`;

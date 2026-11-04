@@ -1,4 +1,21 @@
 services:
+  db:
+    image: postgres:16
+    container_name: bitewise-db
+    restart: unless-stopped
+    # Not published: only the backend talks to the database.
+    environment:
+      - POSTGRES_USER=bitewise
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-bitewise-local-only}
+      - POSTGRES_DB=bitewise
+    volumes:
+      - bitewise-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bitewise -d bitewise"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -18,7 +35,14 @@ services:
       - BITEWISE_INTERNAL_KEY=${BITEWISE_INTERNAL_KEY:-change-me-to-a-long-random-string}
       - BITEWISE_DAILY_TOKEN_BUDGET=${BITEWISE_DAILY_TOKEN_BUDGET:-0}
       - BITEWISE_LOG_FORMAT=${BITEWISE_LOG_FORMAT:-text}
+      - DATABASE_URL=postgres://bitewise:${POSTGRES_PASSWORD:-bitewise-local-only}@db:5432/bitewise
+      - BITEWISE_REQUIRE_DATABASE=1
+      - BITEWISE_ADMIN_EMAILS=${BITEWISE_ADMIN_EMAILS:-}
+      - BITEWISE_IP_SALT=${BITEWISE_IP_SALT:-}
       - RUST_LOG=bitewise_backend=info,tower_http=info
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
       interval: 10s
@@ -41,7 +65,14 @@ services:
       - BITEWISE_CONTACT_EMAIL=${BITEWISE_CONTACT_EMAIL:-}
       - TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}
       - TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET_KEY:-}
+      # Google sign-in: without GOOGLE_CLIENT_ID and SESSION_SECRET (32+ chars) the button is hidden.
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      - APP_ORIGIN=${APP_ORIGIN:-http://localhost:3000}
       - PORT=3000
     depends_on:
       backend:
         condition: service_healthy
+
+volumes:
+  bitewise-db:

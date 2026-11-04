@@ -110,9 +110,8 @@ fn extract_json_finds_object() {
 fn maps_provider_errors_to_application_errors() {
     let mut headers = http::HeaderMap::new();
     headers.insert("retry-after", "3".parse().unwrap());
-    let rate = ProviderError::ProviderResponse(
-        ProviderResponseError::new(http::StatusCode::TOO_MANY_REQUESTS, "slow down").with_headers(Some(headers)),
-    );
+    let rate =
+        ProviderError::ProviderResponse(ProviderResponseError::new(http::StatusCode::TOO_MANY_REQUESTS, "slow down").with_headers(Some(headers)));
     assert_eq!(map_provider_error(&rate), GenerationError::RateLimited { retry_after_secs: Some(3) });
 
     let auth = ProviderError::ProviderResponse(ProviderResponseError::new(http::StatusCode::UNAUTHORIZED, "bad key"));
@@ -208,10 +207,8 @@ async fn retries_transient_provider_errors_once() {
 
 #[tokio::test]
 async fn short_rate_limit_is_retried_long_one_is_surfaced() {
-    let backend = Handle(Arc::new(Scripted::new(vec![
-        Err(GenerationError::RateLimited { retry_after_secs: Some(0) }),
-        Ok(menu_json(&[VALID_RECIPE])),
-    ])));
+    let backend =
+        Handle(Arc::new(Scripted::new(vec![Err(GenerationError::RateLimited { retry_after_secs: Some(0) }), Ok(menu_json(&[VALID_RECIPE]))])));
     let generator = LlmRecipeGenerator::new(backend.clone(), Duration::from_secs(5), 2);
     assert!(generator.regenerate_recipe(&ctx()).await.is_ok());
 
@@ -233,7 +230,15 @@ async fn slow_provider_times_out() {
 #[test]
 fn demo_mode_and_invalid_model_reference() {
     let db = Arc::new(StaticNutritionDb::builtin());
-    let demo = AiSettings { mode: ModeSetting::Demo, model_ref: "openai:gpt-5.4-mini".into(), timeout: Duration::from_secs(1), max_attempts: 1, prompt_version: "v3".into(), prompts_dir: None, max_inflight: 0 };
+    let demo = AiSettings {
+        mode: ModeSetting::Demo,
+        model_ref: "openai:gpt-5.4-mini".into(),
+        timeout: Duration::from_secs(1),
+        max_attempts: 1,
+        prompt_version: "v3".into(),
+        prompts_dir: None,
+        max_inflight: 0,
+    };
     let built = build_generator(&demo, db.clone()).unwrap();
     assert_eq!(built.generator.source().mode, GenerationMode::Demo);
     assert!(built.demo_reason.is_some());

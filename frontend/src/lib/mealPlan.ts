@@ -120,8 +120,15 @@ export function sumMacros(list: Macros[]): Macros {
   );
 }
 
-export function dayTotals(day: DayPlan): Macros {
-  return sumMacros(day.meals.map((m) => m.recipe.nutrition.per_serving));
+/** The day's macros, or null when any meal's nutrition is hidden (guests) or missing. */
+export function dayTotals(day: DayPlan): Macros | null {
+  const list: Macros[] = [];
+  for (const m of day.meals) {
+    const ps = m.recipe.nutrition?.per_serving;
+    if (!ps) return null;
+    list.push(ps);
+  }
+  return sumMacros(list);
 }
 
 /** Deviation tone for an actual value against a target: within 10% ok, within 20% near, else off. */

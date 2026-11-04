@@ -24,23 +24,13 @@ impl Macros {
     pub const ZERO: Macros = Macros { calories: 0.0, protein_g: 0.0, carbs_g: 0.0, fat_g: 0.0 };
 
     pub fn scale(self, factor: f64) -> Macros {
-        Macros {
-            calories: self.calories * factor,
-            protein_g: self.protein_g * factor,
-            carbs_g: self.carbs_g * factor,
-            fat_g: self.fat_g * factor,
-        }
+        Macros { calories: self.calories * factor, protein_g: self.protein_g * factor, carbs_g: self.carbs_g * factor, fat_g: self.fat_g * factor }
     }
 
     /// Calories rounded to whole kcal, macros to 0.1 g.
     pub fn rounded(self) -> Macros {
         let r1 = |v: f64| (v * 10.0).round() / 10.0;
-        Macros {
-            calories: self.calories.round(),
-            protein_g: r1(self.protein_g),
-            carbs_g: r1(self.carbs_g),
-            fat_g: r1(self.fat_g),
-        }
+        Macros { calories: self.calories.round(), protein_g: r1(self.protein_g), carbs_g: r1(self.carbs_g), fat_g: r1(self.fat_g) }
     }
 
     /// Energy implied by the macros using Atwater factors (4/4/9 kcal per g).
@@ -156,8 +146,7 @@ impl IngredientRecord {
 
     /// Salt, oils, water and dry spices: assumed in most kitchens.
     pub fn is_pantry_staple(&self) -> bool {
-        matches!(self.category, Category::Spice)
-            || matches!(self.name.as_str(), "salt" | "water" | "vegetable oil" | "olive oil" | "sugar")
+        matches!(self.category, Category::Spice) || matches!(self.name.as_str(), "salt" | "water" | "vegetable oil" | "olive oil" | "sugar")
     }
 
     pub fn allows_diet(&self, diet: DietClass) -> bool {
@@ -241,23 +230,25 @@ impl NutritionSource for StaticNutritionDb {
             return Some(r);
         }
         let stripped = strip_descriptors(&key);
-        if stripped != key && !stripped.is_empty()
-            && let Some(r) = self.find(&stripped).or_else(|| self.find(&singularize_phrase(&stripped))) {
-                // "cooked rice" must not silently use the raw-rice record: the
-                // macros per 100 g differ several-fold. Report it as unknown instead.
-                let wants_cooked = key.split(' ').any(|w| matches!(w, "cooked" | "boiled" | "steamed"));
-                let record_uncooked = r.state.as_deref().is_some_and(|s| s.contains("raw") || s.contains("dry"));
-                if wants_cooked && record_uncooked {
-                    return None;
-                }
-                // Likewise "dried chickpeas" must not use a cooked/canned record.
-                let wants_dry = key.split(' ').any(|w| matches!(w, "dried" | "dry"));
-                let record_cooked = r.state.as_deref().is_some_and(|s| s.contains("cooked") || s.contains("canned"));
-                if wants_dry && record_cooked && r.category == Category::Legume {
-                    return None;
-                }
-                return Some(r);
+        if stripped != key
+            && !stripped.is_empty()
+            && let Some(r) = self.find(&stripped).or_else(|| self.find(&singularize_phrase(&stripped)))
+        {
+            // "cooked rice" must not silently use the raw-rice record: the
+            // macros per 100 g differ several-fold. Report it as unknown instead.
+            let wants_cooked = key.split(' ').any(|w| matches!(w, "cooked" | "boiled" | "steamed"));
+            let record_uncooked = r.state.as_deref().is_some_and(|s| s.contains("raw") || s.contains("dry"));
+            if wants_cooked && record_uncooked {
+                return None;
             }
+            // Likewise "dried chickpeas" must not use a cooked/canned record.
+            let wants_dry = key.split(' ').any(|w| matches!(w, "dried" | "dry"));
+            let record_cooked = r.state.as_deref().is_some_and(|s| s.contains("cooked") || s.contains("canned"));
+            if wants_dry && record_cooked && r.category == Category::Legume {
+                return None;
+            }
+            return Some(r);
+        }
         None
     }
 
@@ -300,17 +291,12 @@ fn singularize_phrase(phrase: &str) -> String {
 }
 
 const DESCRIPTORS: &[&str] = &[
-    "fresh", "freshly", "chopped", "diced", "sliced", "minced", "grated", "shredded", "cubed", "large",
-    "small", "medium", "ripe", "organic", "frozen", "boiled", "cooked", "raw", "dried", "dry", "finely",
-    "roughly", "crushed", "ground", "whole", "baby", "peeled", "low", "fat", "lowfat", "full", "plain",
-    "unsalted", "salted", "of", "a", "handful", "skinless", "boneless", "extra", "virgin", "canned",
-    "drained", "rinsed", "homemade", "store", "bought", "toasted", "roasted",
+    "fresh", "freshly", "chopped", "diced", "sliced", "minced", "grated", "shredded", "cubed", "large", "small", "medium", "ripe", "organic",
+    "frozen", "boiled", "cooked", "raw", "dried", "dry", "finely", "roughly", "crushed", "ground", "whole", "baby", "peeled", "low", "fat", "lowfat",
+    "full", "plain", "unsalted", "salted", "of", "a", "handful", "skinless", "boneless", "extra", "virgin", "canned", "drained", "rinsed",
+    "homemade", "store", "bought", "toasted", "roasted",
 ];
 
 fn strip_descriptors(phrase: &str) -> String {
-    phrase
-        .split(' ')
-        .filter(|w| !DESCRIPTORS.contains(w))
-        .collect::<Vec<_>>()
-        .join(" ")
+    phrase.split(' ').filter(|w| !DESCRIPTORS.contains(w)).collect::<Vec<_>>().join(" ")
 }

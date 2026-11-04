@@ -48,7 +48,13 @@ fn menu_body() -> Value {
     json!({"preferences": {"ingredients": ["paneer", "spinach", "rice"], "servings": 2}})
 }
 
-async fn send(app: &axum::Router, method: &str, path: &str, headers: &[(&str, &str)], body: Option<Value>) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+async fn send(
+    app: &axum::Router,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<Value>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
     let mut b = Request::builder().method(method).uri(path).header("content-type", "application/json");
     for (k, v) in headers {
         b = b.header(*k, *v);
@@ -129,10 +135,31 @@ fn short_internal_key_is_rejected() {
     assert_eq!(s.rate_week_per_hour, 10);
     assert_eq!(s.rate_ai_per_hour, 60);
     assert_eq!(s.week_deadline, Duration::from_secs(150));
+    assert!(!s.dev_login);
+
+    // Dev login is refused on a production (database-required) backend.
+    unsafe {
+        std::env::set_var("BITEWISE_DEV_LOGIN", "1");
+    }
+    assert!(LaunchSettings::from_env().unwrap().dev_login);
+    unsafe {
+        std::env::set_var("BITEWISE_INTERNAL_KEY", "0123456789abcdef-prod");
+        std::env::set_var("BITEWISE_REQUIRE_DATABASE", "1");
+    }
+    let err = LaunchSettings::from_env().unwrap_err();
+    assert!(err.contains("BITEWISE_DEV_LOGIN"), "{err}");
+    unsafe {
+        std::env::remove_var("BITEWISE_DEV_LOGIN");
+    }
+    assert!(LaunchSettings::from_env().is_ok());
+    unsafe {
+        std::env::remove_var("BITEWISE_REQUIRE_DATABASE");
+        std::env::remove_var("BITEWISE_INTERNAL_KEY");
+    }
 }
 
 #[tokio::test]
-async fn rate_limit_uses_proxy_ip_only_with_a_key() {
+async fn rate_limit_uses_the_proxy_ip_only_when_proxy_headers_are_trusted() {
     let settings = LaunchSettings { internal_key: Some(KEY.into()), rate_ai_per_hour: 1, ..LaunchSettings::permissive() };
     let app = app_with(settings, None);
     let alice = [("x-bitewise-key", KEY), ("x-bitewise-client-ip", "203.0.113.1")];
@@ -148,10 +175,22 @@ async fn rate_limit_uses_proxy_ip_only_with_a_key() {
     assert!(headers.get("retry-after").is_some());
     let (st, _, _) = send(&app, "POST", "/api/menu", &bob, Some(menu_body())).await;
     assert_eq!(st, StatusCode::OK);
+    // A wrong key never reaches the limiter or the identity headers.
+    let (st, _, _) = send(
+        &app,
+        "POST",
+        "/api/menu",
+        &[("x-bitewise-key", "wrong-key-of-some-length"), ("x-bitewise-client-ip", "203.0.113.9")],
+        Some(menu_body()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
 
-    // Without a key the header is ignored: both "clients" share the peer address.
+    // No key configured (local dev): the header is trusted too.
     let app = app_with(LaunchSettings { rate_ai_per_hour: 1, ..LaunchSettings::permissive() }, None);
     let (st, _, _) = send(&app, "POST", "/api/menu", &[("x-bitewise-client-ip", "1.1.1.1")], Some(menu_body())).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _, _) = send(&app, "POST", "/api/menu", &[("x-bitewise-client-ip", "2.2.2.2")], Some(menu_body())).await;
     assert_eq!(st, StatusCode::OK);
     let (st, _, _) = send(&app, "POST", "/api/menu", &[("x-bitewise-client-ip", "2.2.2.2")], Some(menu_body())).await;
     assert_eq!(st, StatusCode::TOO_MANY_REQUESTS);
@@ -280,13 +319,10 @@ async fn week_stream_reports_errors_as_events() {
     let app = app_with(LaunchSettings::permissive(), None);
     let mut body = week_body();
     body["meal_slots"] = json!(["dinner"]);
+    // Input, feature and quota refusals are plain HTTP errors before the stream starts.
     let (st, _, bytes) = send(&app, "POST", "/api/week/stream", &[], Some(body)).await;
-    assert_eq!(st, StatusCode::OK);
-    let ev = events(&bytes);
-    let last = ev.last().unwrap();
-    assert_eq!(last["type"], "error");
-    assert_eq!(last["status"], 422);
-    assert_eq!(last["error"]["code"], "invalid_input");
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json_of(&bytes)["error"]["code"], "invalid_input");
 
     let db = db();
     let generator = LlmRecipeGenerator::new(slow(Duration::from_secs(5)), Duration::from_secs(10), 1);

@@ -2,9 +2,11 @@
 
 import { ChevronDown, Heart, RefreshCw } from "lucide-react";
 import { useState } from "react";
+import { useMacrosVisible } from "@/lib/account";
 import { TARGET_LABEL, formatQuantity, ingredientName, totalMinutes } from "@/lib/format";
 import { fmtInt } from "@/lib/mealPlan";
 import type { NutritionTargets, Recipe } from "@/lib/types";
+import { LockChip } from "./Account";
 import { btnSecondary } from "./controls";
 
 const TONE = {
@@ -18,6 +20,7 @@ const TONE = {
 export default function RecipeCard({
   recipe,
   targets,
+  locked,
   saved,
   busy,
   onOpen,
@@ -26,6 +29,8 @@ export default function RecipeCard({
 }: {
   recipe: Recipe;
   targets: NutritionTargets;
+  /** `locked` of the menu the card belongs to. */
+  locked?: string[];
   saved: boolean;
   busy: boolean;
   onOpen: () => void;
@@ -34,15 +39,20 @@ export default function RecipeCard({
 }) {
   const [collapsibleOpen, setCollapsibleOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"all" | "ingredients" | "method">("all");
-  const m = recipe.nutrition.per_serving;
-  const verifiable = recipe.nutrition.status !== "unverifiable";
-  const target = TARGET_LABEL[recipe.target_check.status];
-  const rows: [string, number, number | null, string, string][] = [
-    ["kcal", m.calories, targets.calories, "", "text-ink"],
-    ["protein", m.protein_g, targets.protein_g, " g", "text-sage"],
-    ["carbs", m.carbs_g, targets.carbs_g, " g", "text-ochre-ink"],
-    ["fat", m.fat_g, targets.fat_g, " g", "text-slate"],
-  ];
+  const macros = useMacrosVisible(locked);
+  const nutrition = macros ? recipe.nutrition : null;
+  const check = macros ? recipe.target_check : null;
+  const m = nutrition?.per_serving;
+  const verifiable = !!nutrition && nutrition.status !== "unverifiable";
+  const target = check ? TARGET_LABEL[check.status] : null;
+  const rows: [string, number, number | null, string, string][] = m
+    ? [
+        ["kcal", m.calories, targets.calories, "", "text-ink"],
+        ["protein", m.protein_g, targets.protein_g, " g", "text-sage"],
+        ["carbs", m.carbs_g, targets.carbs_g, " g", "text-ochre-ink"],
+        ["fat", m.fat_g, targets.fat_g, " g", "text-slate"],
+      ]
+    : [];
 
   return (
     <article data-testid="recipe-card" data-recipe-id={recipe.id} aria-busy={busy} className="relative flex flex-col rounded-md border border-line bg-surface">
@@ -71,7 +81,14 @@ export default function RecipeCard({
       </header>
 
       <div className="px-5 py-4">
-        {verifiable ? (
+        {!nutrition ? (
+          <div data-testid="macros-locked">
+            <p className="num mb-2 text-[12px] text-stone">
+              Target: {fmtInt(targets.calories)} kcal, {Math.round(targets.protein_g)} g protein
+            </p>
+            <LockChip label="Sign in to see how this dish hits your target" />
+          </div>
+        ) : verifiable ? (
           <table className="num w-full text-[12px]" data-testid="macros">
             <caption className="sr-only">Per serving against this meal&apos;s target</caption>
             <tbody>
@@ -96,12 +113,14 @@ export default function RecipeCard({
             </tbody>
           </table>
         ) : (
-          <p className="text-[12px] text-stone">Nutrition can&apos;t be verified: no data for {recipe.nutrition.unverified_ingredients.join(", ")}.</p>
+          <p className="text-[12px] text-stone">Nutrition can&apos;t be verified: no data for {nutrition.unverified_ingredients.join(", ")}.</p>
         )}
-        <p className={`mt-2 text-[12px] font-medium ${TONE[target.tone]}`} data-testid="target-status">
-          {target.label}
-          {recipe.target_check.explanations[0] && <span className="font-normal text-stone">. {recipe.target_check.explanations[0]}</span>}
-        </p>
+        {target && check && (
+          <p className={`mt-2 text-[12px] font-medium ${TONE[target.tone]}`} data-testid="target-status">
+            {target.label}
+            {check.explanations[0] && <span className="font-normal text-stone">. {check.explanations[0]}</span>}
+          </p>
+        )}
       </div>
 
       <div className="border-t border-line px-5 py-3">

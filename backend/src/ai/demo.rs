@@ -784,9 +784,9 @@ impl DemoGenerator {
 
     fn eligible(&self, t: &Template, ctx: &GenerationContext, ex: &ExclusionSet, slack: u32) -> bool {
         let avoid = ctx.avoid_recipe_names.iter().any(|n| n.eq_ignore_ascii_case(t.name));
-        let protein_blocked = t.protein_item.is_some_and(|p| {
-            crate::recipes::variety::protein_key(p, self.db.as_ref()).is_some_and(|k| ctx.avoid_main_proteins.contains(&k))
-        });
+        let protein_blocked = t
+            .protein_item
+            .is_some_and(|p| crate::recipes::variety::protein_key(p, self.db.as_ref()).is_some_and(|k| ctx.avoid_main_proteins.contains(&k)));
         !avoid
             && !protein_blocked
             && Self::fits_slot(t, ctx)
@@ -863,19 +863,21 @@ impl DemoGenerator {
             let now = calculate(&per, 1, self.db.as_ref()).per_serving;
             let wants_protein =
                 p.goal == HealthGoal::HighProtein || p.diet == DietPreference::HighProteinVeg || p.targets.priority != TargetPriority::Calories;
-            if wants_protein && now.protein_g < p.targets.protein_g
-                && let Some(l) = per.iter_mut().find(|l| l.name == main) {
-                    let record_protein = self
-                        .db
-                        .lookup(main)
-                        .and_then(|r| crate::nutrition::units::to_grams(l.quantity, l.unit, r).ok().map(|g| r.per_100g.protein_g * g / 100.0))
-                        .unwrap_or(0.0);
-                    if record_protein > 0.0 {
-                        let needed = p.targets.protein_g - now.protein_g;
-                        let boost = ((record_protein + needed) / record_protein).clamp(1.0, 1.6);
-                        l.quantity *= boost;
-                    }
+            if wants_protein
+                && now.protein_g < p.targets.protein_g
+                && let Some(l) = per.iter_mut().find(|l| l.name == main)
+            {
+                let record_protein = self
+                    .db
+                    .lookup(main)
+                    .and_then(|r| crate::nutrition::units::to_grams(l.quantity, l.unit, r).ok().map(|g| r.per_100g.protein_g * g / 100.0))
+                    .unwrap_or(0.0);
+                if record_protein > 0.0 {
+                    let needed = p.targets.protein_g - now.protein_g;
+                    let boost = ((record_protein + needed) / record_protein).clamp(1.0, 1.6);
+                    l.quantity *= boost;
                 }
+            }
         }
 
         let servings = p.servings.max(1) as f64;
@@ -901,9 +903,10 @@ impl DemoGenerator {
             HealthGoal::Balanced | HealthGoal::Custom => {}
         }
         if let Some(plan) = &ctx.meal_plan
-            && let Some(share) = plan.share {
-                reasons.push(format!("Sized as your {} ({:.0}% of the day).", plan.slot.label().to_lowercase(), share * 100.0));
-            }
+            && let Some(share) = plan.share
+        {
+            reasons.push(format!("Sized as your {} ({:.0}% of the day).", plan.slot.label().to_lowercase(), share * 100.0));
+        }
 
         DraftRecipe {
             name: t.name.to_string(),

@@ -2,7 +2,8 @@
 // cadence and daily macro targets. Persisted in localStorage.
 
 import { DAILY_LIMITS, DEFAULT_DAILY, MIN_SLOTS, normalizeSlots } from "./mealPlan";
-import type { DailyTargets, MealSlot, Menu, Preferences, TargetPriority, WeekPlan } from "./types";
+import { hydratePreferences } from "./preferences";
+import type { DailyTargets, MealSlot, Menu, Preferences, StoredPlan, TargetPriority, WeekPlan } from "./types";
 
 export type StudioMode = "week" | "single";
 
@@ -70,8 +71,10 @@ export interface SavedSingle {
 }
 
 function isRecipeLike(v: unknown): boolean {
-  const r = v as { id?: unknown; name?: unknown; ingredients?: unknown; steps?: unknown; nutrition?: { per_serving?: unknown } };
-  return !!r && typeof r.id === "string" && typeof r.name === "string" && Array.isArray(r.ingredients) && Array.isArray(r.steps) && !!r.nutrition?.per_serving;
+  const r = v as { id?: unknown; name?: unknown; ingredients?: unknown; steps?: unknown; nutrition?: { per_serving?: unknown } | null };
+  // Nutrition is null for callers who can't see macros; otherwise it must be complete.
+  const nutritionOk = r?.nutrition === null || !!r?.nutrition?.per_serving;
+  return !!r && typeof r.id === "string" && typeof r.name === "string" && Array.isArray(r.ingredients) && Array.isArray(r.steps) && nutritionOk;
 }
 
 /** Structural check for a stored plan; anything malformed is discarded. */
@@ -90,4 +93,28 @@ export function isWeekPlan(v: unknown): v is WeekPlan {
 export function isMenu(v: unknown): v is Menu {
   const m = v as Menu;
   return !!m && typeof m.id === "string" && Array.isArray(m.recipes) && m.recipes.every(isRecipeLike);
+}
+
+/**
+ * A week stored on the server as the app's SavedWeek. The studio settings it was planned with come
+ * from the stored request (falling back to the plan itself, then to `base`).
+ */
+export function weekFromStored(stored: StoredPlan, base: StudioState, savedAt?: string): SavedWeek | null {
+  if (!isWeekPlan(stored?.plan)) return null;
+  const req = typeof stored.request === "string" ? { request: stored.request } : (stored.request ?? {});
+  const t = { ...stored.plan.daily_targets, ...(req.daily_targets ?? {}) };
+  const studio = hydrateStudio({
+    ...base,
+    mode: "week",
+    mealSlots: Array.isArray(req.meal_slots) && req.meal_slots.length ? req.meal_slots : stored.plan.meal_slots,
+    daily: { calories: t.calories, protein_g: t.protein_g, carbs_g: t.carbs_g ?? base.daily.carbs_g, fat_g: t.fat_g ?? base.daily.fat_g },
+    priority: t.priority ?? base.priority,
+    request: typeof req.request === "string" ? req.request : base.request,
+  });
+  return {
+    plan: stored.plan,
+    prefs: hydratePreferences(stored.preferences),
+    studio,
+    savedAt: savedAt ?? stored.updated_at ?? stored.created_at ?? new Date().toISOString(),
+  };
 }

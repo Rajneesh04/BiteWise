@@ -142,7 +142,7 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
                   const meal = d.meals.find((m) => m.slot === slot);
                   if (!meal) return <View key={d.index} style={s.cell} />;
                   const r = meal.recipe;
-                  const m = r.nutrition.per_serving;
+                  const m = r.nutrition?.per_serving ?? null;
                   return (
                     <View key={d.index} style={s.cell}>
                       <Text style={s.dish}>{clip(r.name, 46)}</Text>
@@ -155,12 +155,14 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
                           <Text style={{ flex: 1 }}>{clip(ingredientName(i), 22)}</Text>
                         </View>
                       ))}
-                      <View style={s.macro}>
-                        <Text style={{ fontWeight: 600 }}>{fmtInt(m.calories)} kcal</Text>
-                        <Text style={{ color: SAGE, marginLeft: 3 }}>P{Math.round(m.protein_g)}</Text>
-                        <Text style={{ color: OCHRE_INK, marginLeft: 3 }}>C{Math.round(m.carbs_g)}</Text>
-                        <Text style={{ color: SLATE, marginLeft: 3 }}>F{Math.round(m.fat_g)}</Text>
-                      </View>
+                      {m && (
+                        <View style={s.macro}>
+                          <Text style={{ fontWeight: 600 }}>{fmtInt(m.calories)} kcal</Text>
+                          <Text style={{ color: SAGE, marginLeft: 3 }}>P{Math.round(m.protein_g)}</Text>
+                          <Text style={{ color: OCHRE_INK, marginLeft: 3 }}>C{Math.round(m.carbs_g)}</Text>
+                          <Text style={{ color: SLATE, marginLeft: 3 }}>F{Math.round(m.fat_g)}</Text>
+                        </View>
+                      )}
                     </View>
                   );
                 })}
@@ -176,10 +178,14 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
               const tot = dayTotals(d);
               return (
                 <View key={d.index} style={s.totalCell}>
-                  <Text style={[s.mono, { fontSize: 7.5, fontWeight: 600 }]}>{fmtInt(tot.calories)} kcal</Text>
-                  <Text style={[s.mono, { fontSize: 6, marginTop: 1.5 }]}>
-                    {`${Math.round(tot.protein_g)}g P • ${Math.round(tot.carbs_g)}g C • ${Math.round(tot.fat_g)}g F`}
-                  </Text>
+                  {tot && (
+                    <>
+                      <Text style={[s.mono, { fontSize: 7.5, fontWeight: 600 }]}>{fmtInt(tot.calories)} kcal</Text>
+                      <Text style={[s.mono, { fontSize: 6, marginTop: 1.5 }]}>
+                        {`${Math.round(tot.protein_g)}g P • ${Math.round(tot.carbs_g)}g C • ${Math.round(tot.fat_g)}g F`}
+                      </Text>
+                    </>
+                  )}
                 </View>
               );
             })}

@@ -1,20 +1,48 @@
 import { hydrateStudio, isMenu, isWeekPlan, type SavedSingle, type SavedWeek, type StudioState } from "./studio";
 import type { Preferences, Recipe, SavedRecipe } from "./types";
 
-// Saved recipes and preferences keep their original keys so existing users
-// keep their data after the BiteWise rename.
-const SAVED_KEY = "menugoblin.saved.v1";
-const PREFS_KEY = "menugoblin.preferences.v1";
+const SAVED_KEY = "bitewise.saved.v1";
+const PREFS_KEY = "bitewise.preferences.v1";
 const STUDIO_KEY = "bitewise.studio.v1";
 const WEEK_KEY = "bitewise.week.v1";
 const SINGLE_KEY = "bitewise.single.v1";
 const GROCERY_KEY = "bitewise.grocery.v1";
 
+/** Keys from before the BiteWise rename, and the keys that replace them. */
+export const LEGACY_KEYS: readonly (readonly [string, string])[] = [
+  ["menugoblin.saved.v1", SAVED_KEY],
+  ["menugoblin.preferences.v1", PREFS_KEY],
+];
+
+/**
+ * One-time move of pre-rename keys: an old value is copied only when the new key is absent (a
+ * newer value always wins), then the old key is removed. A failed copy leaves the old key alone.
+ */
+export function migrateLegacyKeys(s: Storage): void {
+  for (const [oldKey, newKey] of LEGACY_KEYS) {
+    try {
+      const old = s.getItem(oldKey);
+      if (old === null) continue;
+      if (s.getItem(newKey) === null) s.setItem(newKey, old);
+      s.removeItem(oldKey);
+    } catch {
+      /* storage full or blocked: try again next load */
+    }
+  }
+}
+
+let migrated = false;
+
 /** localStorage can be missing or throw (private mode, blocked storage). */
 function storage(): Storage | null {
   try {
     if (typeof window === "undefined" || !window.localStorage) return null;
-    return window.localStorage;
+    const s = window.localStorage;
+    if (!migrated) {
+      migrated = true;
+      migrateLegacyKeys(s);
+    }
+    return s;
   } catch {
     return null;
   }

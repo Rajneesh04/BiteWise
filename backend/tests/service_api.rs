@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use http_body_util::BodyExt;
 use bitewise_backend::ai::demo::{template_names, template_names_for, DemoGenerator};
 use bitewise_backend::ai::{DraftIngredient, DraftRecipe, DraftSubstitute, GenerationContext, GenerationError, RecipeGenerator};
 use bitewise_backend::api::{router, AppState};
@@ -13,6 +12,7 @@ use bitewise_backend::recipes::model::{
     AllergenStatus, Cuisine, DietPreference, GenerationMode, GenerationSource, MealSlot, Menu, Preferences, Recipe,
 };
 use bitewise_backend::recipes::{MenuService, ServiceError};
+use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -76,11 +76,7 @@ fn draft(name: &str, servings: u32, items: &[(&str, f64, Unit)]) -> DraftRecipe 
 
 fn fake(menu: Vec<DraftRecipe>, singles: Vec<DraftRecipe>, subs: Vec<DraftSubstitute>) -> MenuService {
     MenuService::new(
-        Arc::new(FakeGenerator {
-            menu: Mutex::new(Some(Ok(menu))),
-            singles: Mutex::new(singles.into_iter().map(Ok).collect()),
-            subs,
-        }),
+        Arc::new(FakeGenerator { menu: Mutex::new(Some(Ok(menu))), singles: Mutex::new(singles.into_iter().map(Ok).collect()), subs }),
         db(),
     )
 }
@@ -143,7 +139,17 @@ async fn allergies_and_diet_are_strictly_excluded() {
             for i in &r.ingredients {
                 let rec = StaticNutritionDb::builtin();
                 let rec = rec.lookup(&i.name).unwrap();
-                assert!(rec.allergens.iter().all(|a| !matches!(a, bitewise_backend::nutrition::Allergen::Dairy | bitewise_backend::nutrition::Allergen::Peanut | bitewise_backend::nutrition::Allergen::Soy)), "{} in {}", i.name, r.name);
+                assert!(
+                    rec.allergens.iter().all(|a| !matches!(
+                        a,
+                        bitewise_backend::nutrition::Allergen::Dairy
+                            | bitewise_backend::nutrition::Allergen::Peanut
+                            | bitewise_backend::nutrition::Allergen::Soy
+                    )),
+                    "{} in {}",
+                    i.name,
+                    r.name
+                );
                 assert!(rec.allows_diet(bitewise_backend::nutrition::DietClass::Vegan), "{} not vegan", i.name);
             }
             assert_eq!(r.safety.allergen_status, AllergenStatus::NoConflictsFound);
@@ -238,9 +244,7 @@ async fn swap_recalculates_nutrition_and_updates_steps() {
     let m = s.generate_menu(&p, vec![], 0, 3).await.unwrap();
     let r = m.recipes.iter().find(|r| r.ingredients.iter().any(|i| i.name == "paneer")).expect("a paneer recipe").clone();
     let paneer = r.ingredients.iter().find(|i| i.name == "paneer").unwrap();
-    let swapped = s
-        .swap_ingredient(&p, &r, "Paneer", DraftIngredient { name: "tofu".into(), quantity: paneer.quantity, unit: paneer.unit })
-        .unwrap();
+    let swapped = s.swap_ingredient(&p, &r, "Paneer", DraftIngredient { name: "tofu".into(), quantity: paneer.quantity, unit: paneer.unit }).unwrap();
     assert!(swapped.ingredients.iter().any(|i| i.name == "tofu"));
     assert!(!swapped.ingredients.iter().any(|i| i.name == "paneer"));
     assert!(swapped.nutrition.per_serving.calories < r.nutrition.per_serving.calories, "tofu has fewer kcal than paneer");
@@ -336,8 +340,8 @@ async fn api_health_reports_mode() {
     let app = app_with(demo_service());
     let (st, body) = call(&app, "GET", "/api/health", None).await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(body["generator"]["mode"], "demo");
-    assert!(body["nutrition_records"].as_u64().unwrap() > 50);
+    // Minimal: no provider, model or dataset details.
+    assert_eq!(body, json!({"status": "ok", "demo": true}));
 }
 
 #[tokio::test]
@@ -364,13 +368,9 @@ async fn api_menu_regenerate_substitute_swap_round_trip() {
     let first = recipes[0].clone();
     let ing = first["ingredients"][0]["name"].as_str().unwrap().to_string();
     let id = first["id"].as_str().unwrap();
-    let (st, subs) = call(
-        &app,
-        "POST",
-        &format!("/api/recipes/{id}/substitutions"),
-        Some(json!({"preferences": prefs, "recipe": first, "ingredient": ing})),
-    )
-    .await;
+    let (st, subs) =
+        call(&app, "POST", &format!("/api/recipes/{id}/substitutions"), Some(json!({"preferences": prefs, "recipe": first, "ingredient": ing})))
+            .await;
     assert_eq!(st, StatusCode::OK, "{subs}");
     let opt = subs["options"][0].clone();
     assert!(opt["name"].is_string());
@@ -410,7 +410,13 @@ async fn api_rejects_id_mismatch() {
     let prefs = json!({"ingredients": ["chickpeas", "tomatoes"]});
     let (_, menu) = call(&app, "POST", "/api/menu", Some(json!({"preferences": prefs}))).await;
     let r = menu["recipes"][0].clone();
-    let (st, body) = call(&app, "POST", "/api/recipes/wrong-id/swap", Some(json!({"preferences": prefs, "recipe": r, "ingredient": "x", "replacement": {"name": "rice", "quantity": 1, "unit": "g"}}))).await;
+    let (st, body) = call(
+        &app,
+        "POST",
+        "/api/recipes/wrong-id/swap",
+        Some(json!({"preferences": prefs, "recipe": r, "ingredient": "x", "replacement": {"name": "rice", "quantity": 1, "unit": "g"}})),
+    )
+    .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "id_mismatch");
 }
@@ -424,10 +430,8 @@ async fn api_maps_provider_failures_without_leaking_details() {
         (GenerationError::Provider("secret upstream body".into()), StatusCode::BAD_GATEWAY, "provider_error"),
         (GenerationError::InvalidResponse("garbage".into()), StatusCode::BAD_GATEWAY, "invalid_model_response"),
     ] {
-        let s = MenuService::new(
-            Arc::new(FakeGenerator { menu: Mutex::new(Some(Err(err))), singles: Mutex::new(VecDeque::new()), subs: vec![] }),
-            db(),
-        );
+        let s =
+            MenuService::new(Arc::new(FakeGenerator { menu: Mutex::new(Some(Err(err))), singles: Mutex::new(VecDeque::new()), subs: vec![] }), db());
         let app = app_with(s);
         let (st, body) = call(&app, "POST", "/api/menu", Some(json!({"preferences": {"ingredients": ["rice"]}}))).await;
         assert_eq!(st, status);

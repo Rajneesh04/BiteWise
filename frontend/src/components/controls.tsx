@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Minus, Plus, X } from "lucide-react";
+import { Check, ChevronDown, Lock, Minus, Plus, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 export const btnPrimary =
@@ -115,6 +115,8 @@ export function Pill({
   disabled,
   title,
   testId,
+  locked,
+  onLocked,
 }: {
   pressed: boolean;
   onClick: () => void;
@@ -122,22 +124,30 @@ export function Pill({
   disabled?: boolean;
   title?: string;
   testId?: string;
+  /** Not available on this tier: shows a lock and calls `onLocked` instead of `onClick`. */
+  locked?: boolean;
+  onLocked?: () => void;
 }) {
   return (
     <button
       type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
+      aria-pressed={locked ? false : pressed}
+      data-locked={locked ? "true" : undefined}
+      onClick={locked ? onLocked : onClick}
       disabled={disabled}
-      title={title}
+      title={locked ? "Sign in to use this" : title}
       data-testid={testId}
       className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed ${
-        pressed
-          ? "border-terracotta bg-terracotta-wash text-terracotta-deep"
-          : "border-line-strong bg-surface text-ink hover:border-ink"
+        locked
+          ? "border-dashed border-line-strong bg-canvas text-stone hover:border-ink"
+          : pressed
+            ? "border-terracotta bg-terracotta-wash text-terracotta-deep"
+            : "border-line-strong bg-surface text-ink hover:border-ink"
       } ${disabled && pressed ? "opacity-80" : disabled ? "opacity-45" : ""}`}
     >
+      {locked && <Lock aria-hidden className="-ml-0.5 mr-1 inline size-3 align-[-1px]" />}
       {children}
+      {locked && <span className="sr-only">, sign in required</span>}
     </button>
   );
 }
@@ -150,6 +160,8 @@ export function Segmented<T extends string>({
   onChange,
   name,
   size = "md",
+  locked = [],
+  onLocked,
 }: {
   label: string;
   value: T;
@@ -157,24 +169,33 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   name: string;
   size?: "md" | "lg";
+  /** Options this tier can't pick: they show a lock and call `onLocked`. */
+  locked?: T[];
+  onLocked?: (v: T) => void;
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="flex rounded-md border border-line-strong bg-surface p-0.5">
       {options.map((o) => {
-        const active = o.value === value;
+        const isLocked = locked.includes(o.value);
+        const active = o.value === value && !isLocked;
         return (
           <button
             key={o.value}
             type="button"
             role="radio"
             aria-checked={active}
+            data-locked={isLocked ? "true" : undefined}
             data-testid={`${name}-${o.value}`}
-            onClick={() => onChange(o.value)}
+            onClick={() => (isLocked ? onLocked?.(o.value) : onChange(o.value))}
             className={`flex flex-1 flex-col items-center justify-center rounded-[5px] px-2 text-center transition-colors ${
               size === "lg" ? "py-2" : "py-1.5"
-            } ${active ? "bg-ink text-canvas" : "text-ink hover:bg-canvas"}`}
+            } ${active ? "bg-ink text-canvas" : isLocked ? "text-stone hover:bg-canvas" : "text-ink hover:bg-canvas"}`}
           >
-            <span className="text-[13px] font-semibold leading-tight">{o.label}</span>
+            <span className="flex items-center gap-1 text-[13px] font-semibold leading-tight">
+              {isLocked && <Lock aria-hidden className="size-3" />}
+              {o.label}
+              {isLocked && <span className="sr-only">, sign in required</span>}
+            </span>
             {o.hint && <span className={`mt-0.5 text-[11px] leading-tight ${active ? "text-canvas/70" : "text-stone"}`}>{o.hint}</span>}
           </button>
         );

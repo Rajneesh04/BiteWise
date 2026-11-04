@@ -99,7 +99,11 @@ pub struct RunRecord {
 }
 
 fn pct(part: f64, whole: f64) -> f64 {
-    if whole <= 0.0 { 0.0 } else { (part / whole * 1000.0).round() / 10.0 }
+    if whole <= 0.0 {
+        0.0
+    } else {
+        (part / whole * 1000.0).round() / 10.0
+    }
 }
 
 /// Cells of the plan with their main protein (from ingredient weights).

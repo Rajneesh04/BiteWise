@@ -1,9 +1,11 @@
 import Link from "next/link";
 
 const LINKS = [
-  ["/terms", "Terms"],
+  ["/pricing", "Pricing"],
+  ["/contact", "Contact"],
   ["/privacy", "Privacy"],
-  ["/disclaimer", "Health disclaimer"],
+  ["/terms", "Terms"],
+  ["/disclaimer", "Disclaimer"],
 ] as const;
 
 export function LegalFooter() {

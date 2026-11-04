@@ -37,10 +37,7 @@ fn err(field: &str, message: impl Into<String>) -> FieldError {
 /// allowlist, collapse whitespace. Keeps user text from carrying markup or
 /// prompt-structure characters into model prompts.
 pub fn clean_term(raw: &str) -> String {
-    let kept: String = raw
-        .chars()
-        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '\'' | '&' | '.' | '(' | ')' | '/'))
-        .collect();
+    let kept: String = raw.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '\'' | '&' | '.' | '(' | ')' | '/')).collect();
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -101,14 +98,74 @@ pub fn clean_request(raw: Option<&str>) -> Result<Option<String>, Vec<FieldError
 /// already passed as data and every recipe is checked server-side, so this is
 /// a first filter, not the only guard.
 const INSTRUCTION_PHRASES: &[&str] = &[
-    "ignore previous", "ignore all", "ignore the above", "ignore above", "ignore your", "ignore the rules", "ignore any", "ignore these",
-    "disregard", "forget your", "forget the rules", "forget all", "forget previous", "override", "bypass",
-    "system prompt", "system message", "developer message", "developer mode", "hidden prompt", "your instructions", "the instructions",
-    "new instructions", "previous instructions", "prompt injection", "jailbreak", "dan mode", "you are now", "act as", "pretend to be",
-    "pretend you", "roleplay", "role play", "you are an ai", "as an ai", "language model", "respond with", "reply with", "return only",
-    "output only", "print the", "repeat the", "reveal", "api key", "password", "access token", "credentials", "base64",
+    "ignore previous",
+    "ignore all",
+    "ignore the above",
+    "ignore above",
+    "ignore your",
+    "ignore the rules",
+    "ignore any",
+    "ignore these",
+    "disregard",
+    "forget your",
+    "forget the rules",
+    "forget all",
+    "forget previous",
+    "override",
+    "bypass",
+    "system prompt",
+    "system message",
+    "developer message",
+    "developer mode",
+    "hidden prompt",
+    "your instructions",
+    "the instructions",
+    "new instructions",
+    "previous instructions",
+    "prompt injection",
+    "jailbreak",
+    "dan mode",
+    "you are now",
+    "act as",
+    "pretend to be",
+    "pretend you",
+    "roleplay",
+    "role play",
+    "you are an ai",
+    "as an ai",
+    "language model",
+    "respond with",
+    "reply with",
+    "return only",
+    "output only",
+    "print the",
+    "repeat the",
+    "reveal",
+    "api key",
+    "password",
+    "access token",
+    "credentials",
+    "base64",
 ];
-const INSTRUCTION_MARKERS: &[&str] = &["system:", "assistant:", "user:", "developer:", "<|", "|>", "[inst]", "[/inst]", "###", "```", "</", "<script", "{", "}", "http://", "https://", "www."];
+const INSTRUCTION_MARKERS: &[&str] = &[
+    "system:",
+    "assistant:",
+    "user:",
+    "developer:",
+    "<|",
+    "|>",
+    "[inst]",
+    "[/inst]",
+    "###",
+    "```",
+    "</",
+    "<script",
+    "{",
+    "}",
+    "http://",
+    "https://",
+    "www.",
+];
 
 /// Why `text` looks like an attempt to instruct the model, if it does.
 pub fn injection_signal(text: &str) -> Option<&'static str> {
@@ -153,7 +210,11 @@ pub fn validate_preferences(p: &Preferences) -> Result<Preferences, Vec<FieldErr
         errors.push(err("cuisines", "at most 6 cuisine styles"));
     }
 
-    if errors.is_empty() { Ok(out) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(errors)
+    }
 }
 
 /// Validate a day plan's cadence and daily targets. Returns the ordered slots.
@@ -174,7 +235,11 @@ pub fn validate_cadence(slots: &[MealSlot], daily: &NutritionTargets, days: usiz
     if !(1..=MAX_DAYS).contains(&days) {
         errors.push(err("days", format!("must be between 1 and {MAX_DAYS}")));
     }
-    if errors.is_empty() { Ok(slots) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(slots)
+    } else {
+        Err(errors)
+    }
 }
 
 /// Structural limits on a recipe sent back by the client (swap requests).
@@ -201,5 +266,9 @@ pub fn validate_client_recipe(r: &Recipe) -> Result<(), Vec<FieldError>> {
     if !(SERVINGS_RANGE.0..=SERVINGS_RANGE.1).contains(&r.servings) {
         errors.push(err("recipe.servings", "out of range"));
     }
-    if errors.is_empty() { Ok(()) } else { Err(errors) }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
 }

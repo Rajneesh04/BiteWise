@@ -4,13 +4,37 @@
 # Render's private network. Private services are not available on Render's
 # free instance type, so the backend uses Render's default private-service
 # instance (no `plan` set). See README "Deploying" for a free-tier alternative.
+#
+# Accounts, saved plans, quota usage and product metrics live in Render
+# Postgres. The database and both services must share a region so the
+# backend can use the database's internal connection string.
+databases:
+  - name: bitewise-db
+    plan: basic-256mb
+    region: singapore
+    diskSizeGB: 1
+
 services:
   - type: pserv
     name: bitewise-backend
     runtime: docker
+    region: singapore
     dockerfilePath: backend/Dockerfile
     dockerContext: backend
     envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bitewise-db
+          property: connectionString
+      # Refuse to start without the database (never fall back to in-memory storage).
+      - key: BITEWISE_REQUIRE_DATABASE
+        value: "1"
+      # Comma-separated Google account emails that can open /admin.
+      - key: BITEWISE_ADMIN_EMAILS
+        sync: false
+      # Salt for hashed client IPs (guest anti-farming limit).
+      - key: BITEWISE_IP_SALT
+        generateValue: true
       - key: BITEWISE_BIND
         value: 0.0.0.0:8080
       - key: BITEWISE_MODE
@@ -37,6 +61,7 @@ services:
   - type: web
     name: bitewise-frontend
     runtime: docker
+    region: singapore
     dockerfilePath: frontend/Dockerfile
     dockerContext: frontend
     # Free web services spin down after 15 minutes without traffic; the first
@@ -63,4 +88,13 @@ services:
       - key: TURNSTILE_SITE_KEY
         sync: false
       - key: TURNSTILE_SECRET_KEY
+        sync: false
+      # Google Identity Services OAuth client id (sign-in with Google).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Signs the bw_session cookie.
+      - key: SESSION_SECRET
+        generateValue: true
+      # Public origin, e.g. https://bitewise.example; used for CSRF origin checks and Secure cookies.
+      - key: APP_ORIGIN
         sync: false

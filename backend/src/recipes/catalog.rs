@@ -98,7 +98,11 @@ impl Dish {
         if let Some(a) = &self.advance_prep {
             s.push_str(&format!("; in advance: {a}"));
         }
-        s.push_str(&format!("): main protein {}; key ingredients {}", self.main_protein.as_deref().unwrap_or("none"), self.key_ingredients.join(", ")));
+        s.push_str(&format!(
+            "): main protein {}; key ingredients {}",
+            self.main_protein.as_deref().unwrap_or("none"),
+            self.key_ingredients.join(", ")
+        ));
         if !self.serve_with.is_empty() {
             s.push_str(&format!("; served with {}", self.serve_with));
         }
@@ -195,13 +199,13 @@ const ALLERGEN_WORDS: &[(&str, Allergen)] = &[
 fn word_allergens(ingredient: &str) -> Vec<Allergen> {
     let norm = normalize_name(ingredient);
     let words: Vec<&str> = norm.split(' ').collect();
-    let plant_milk = norm.contains("coconut milk") || norm.contains("coconut cream") || norm.contains("peanut butter") || norm.contains("almond milk") || norm.contains("soy milk");
-    let mut out: Vec<Allergen> = ALLERGEN_WORDS
-        .iter()
-        .filter(|(w, _)| words.contains(w))
-        .map(|(_, a)| *a)
-        .filter(|a| !(plant_milk && *a == Allergen::Dairy))
-        .collect();
+    let plant_milk = norm.contains("coconut milk")
+        || norm.contains("coconut cream")
+        || norm.contains("peanut butter")
+        || norm.contains("almond milk")
+        || norm.contains("soy milk");
+    let mut out: Vec<Allergen> =
+        ALLERGEN_WORDS.iter().filter(|(w, _)| words.contains(w)).map(|(_, a)| *a).filter(|a| !(plant_milk && *a == Allergen::Dairy)).collect();
     if norm.contains("buckwheat") {
         out.retain(|a| *a != Allergen::Gluten);
     }
@@ -341,15 +345,19 @@ impl Catalog {
             .filter(|d| q.request.is_none_or(|t| !request_excludes(d, t)))
             .collect();
         let asked = |d: &Dish| q.request.is_some_and(|t| request_score(d, t) > 0);
-        let preferred: Vec<&Dish> =
-            if cuisines.is_empty() { eligible.clone() } else { eligible.iter().copied().filter(|d| cuisines.contains(&d.cuisine) || asked(d)).collect() };
+        let preferred: Vec<&Dish> = if cuisines.is_empty() {
+            eligible.clone()
+        } else {
+            eligible.iter().copied().filter(|d| cuisines.contains(&d.cuisine) || asked(d)).collect()
+        };
         let pool = if preferred.len() >= q.min_count || preferred.len() == eligible.len() { preferred } else { eligible };
 
         let mut scored: Vec<(f64, &Dish)> = pool
             .into_iter()
             .map(|d| {
                 let hits = d.key_ingredients.iter().filter(|k| pantry.iter().any(|p| same_ingredient(p, &canonical(k, db)))).count() as f64;
-                let pantry_score = if q.prefs.include_pantry_staples { hits * 1.5 } else { hits * 2.5 - (d.key_ingredients.len() as f64 - hits) * 0.5 };
+                let pantry_score =
+                    if q.prefs.include_pantry_staples { hits * 1.5 } else { hits * 2.5 - (d.key_ingredients.len() as f64 - hits) * 0.5 };
                 let protein_score = if high_protein && d.main_protein.is_some() { 3.0 } else { 0.0 };
                 let jitter = (mix(q.variation, &d.id) % 1000) as f64 / 1000.0 * 2.5;
                 let request_boost = q.request.map(|t| request_score(d, t) as f64 * 6.0).unwrap_or(0.0);
@@ -389,14 +397,125 @@ pub struct RequestTerms {
 }
 
 const STOPWORDS: &[&str] = &[
-    "a", "an", "and", "any", "are", "as", "at", "be", "but", "can", "day", "days", "dish", "dishes", "do", "for", "from", "have", "i", "id", "if", "in",
-    "include", "instead", "is", "it", "its", "just", "like", "make", "me", "meal", "meals", "more", "my", "of", "on", "one", "or", "please", "put",
-    "some", "something", "that", "the", "this", "to", "try", "want", "we", "week", "with", "would", "food", "foods", "style", "type", "kind", "add",
-    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "today", "tomorrow", "breakfast", "lunch", "dinner", "snack", "snacks",
-    "lot", "lots", "less", "very", "really", "also", "maybe", "should", "could", "will", "get", "give", "days", "twice", "once", "every", "each",
+    "a",
+    "an",
+    "and",
+    "any",
+    "are",
+    "as",
+    "at",
+    "be",
+    "but",
+    "can",
+    "day",
+    "days",
+    "dish",
+    "dishes",
+    "do",
+    "for",
+    "from",
+    "have",
+    "i",
+    "id",
+    "if",
+    "in",
+    "include",
+    "instead",
+    "is",
+    "it",
+    "its",
+    "just",
+    "like",
+    "make",
+    "me",
+    "meal",
+    "meals",
+    "more",
+    "my",
+    "of",
+    "on",
+    "one",
+    "or",
+    "please",
+    "put",
+    "some",
+    "something",
+    "that",
+    "the",
+    "this",
+    "to",
+    "try",
+    "want",
+    "we",
+    "week",
+    "with",
+    "would",
+    "food",
+    "foods",
+    "style",
+    "type",
+    "kind",
+    "add",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "today",
+    "tomorrow",
+    "breakfast",
+    "lunch",
+    "dinner",
+    "snack",
+    "snacks",
+    "lot",
+    "lots",
+    "less",
+    "very",
+    "really",
+    "also",
+    "maybe",
+    "should",
+    "could",
+    "will",
+    "get",
+    "give",
+    "days",
+    "twice",
+    "once",
+    "every",
+    "each",
     // Diet and taste words: the diet is enforced separately, and no dish is tagged "tasty".
-    "veg", "veggie", "vegetarian", "vegan", "nonveg", "healthy", "tasty", "nice", "good", "yummy", "simple", "easy", "home", "homemade", "proper",
-    "light", "heavy", "spicy", "mild", "quick", "fast", "different", "new", "another", "else", "instead", "version", "recipe",
+    "veg",
+    "veggie",
+    "vegetarian",
+    "vegan",
+    "nonveg",
+    "healthy",
+    "tasty",
+    "nice",
+    "good",
+    "yummy",
+    "simple",
+    "easy",
+    "home",
+    "homemade",
+    "proper",
+    "light",
+    "heavy",
+    "spicy",
+    "mild",
+    "quick",
+    "fast",
+    "different",
+    "new",
+    "another",
+    "else",
+    "instead",
+    "version",
+    "recipe",
 ];
 const NEGATORS: &[&str] = &["no", "not", "without", "avoid", "skip", "dont", "don", "never", "except", "hate", "dislike", "nothing"];
 /// Words that end a negation ("no paneer but more dal").
@@ -442,7 +561,8 @@ impl RequestTerms {
 
 /// Searchable words for a dish: name, aliases, region, cuisine, kind, protein, key ingredients.
 fn dish_words(d: &Dish) -> Vec<String> {
-    let mut text = format!("{} {} {} {:?} {:?} {}", d.name, d.aliases.join(" "), d.region, d.cuisine, d.kind, d.main_protein.as_deref().unwrap_or(""));
+    let mut text =
+        format!("{} {} {} {:?} {:?} {}", d.name, d.aliases.join(" "), d.region, d.cuisine, d.kind, d.main_protein.as_deref().unwrap_or(""));
     for k in &d.key_ingredients {
         text.push(' ');
         text.push_str(k);

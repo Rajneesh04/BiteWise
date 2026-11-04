@@ -6,6 +6,7 @@ use axum::http::{header, HeaderValue, Method, Request};
 use bitewise_backend::ai::config::{build_generator, AiSettings};
 use bitewise_backend::api::guard::{Guard, LaunchSettings};
 use bitewise_backend::api::{router, AppState};
+use bitewise_backend::entitlements::EntitlementSettings;
 use bitewise_backend::nutrition::{NutritionSource, StaticNutritionDb};
 use bitewise_backend::recipes::catalog::Catalog;
 use bitewise_backend::recipes::MenuService;
@@ -47,10 +48,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "limits"
     );
 
+    let entitlements = EntitlementSettings::from_env()?;
+    if launch.dev_login {
+        tracing::warn!("BITEWISE_DEV_LOGIN=1: anyone can sign in as any email through the frontend. Never enable this in production");
+    }
+    if launch.ip_salt.is_none() {
+        tracing::warn!("BITEWISE_IP_SALT is not set: client IP hashes use the internal key (or a fixed dev salt)");
+    }
+    tracing::info!(guest_weeks_per_ip = entitlements.guest_weeks_per_ip, admins = entitlements.admin_emails.len(), "entitlements");
+    let store = bitewise_backend::store::from_env().await?;
+    // Retention periods promised on the privacy page; once now, then daily.
+    bitewise_backend::store::spawn_retention(store.clone());
+
     let catalog = Arc::new(Catalog::builtin());
     tracing::info!(dishes = catalog.len(), "dish catalog loaded");
     let service = Arc::new(MenuService::new(built.generator, db).with_catalog(catalog));
-    let state = AppState::new(service, built.demo_reason).with_guard(Guard::new(launch, built.usage));
+    let state =
+        AppState::new(service, built.demo_reason).with_guard(Guard::new(launch, built.usage)).with_store(store).with_entitlements(entitlements);
 
     let mut app = router(state)
         .layer(PropagateRequestIdLayer::x_request_id())
@@ -72,9 +86,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr: SocketAddr = std::env::var("BITEWISE_BIND").unwrap_or(bind_default).parse()?;
     tracing::info!(%addr, "BiteWise backend listening");
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_signal())
-        .await?;
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())
 }
 

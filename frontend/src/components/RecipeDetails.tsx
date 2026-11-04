@@ -2,12 +2,18 @@
 
 import { AlertTriangle, ChevronDown, ShieldCheck } from "lucide-react";
 import { useState } from "react";
+import { useMacrosVisible } from "@/lib/account";
 import { formatQuantity, ingredientName } from "@/lib/format";
 import type { Recipe } from "@/lib/types";
 
 /** Full recipe body: exact quantities, method, fit notes, substitutions and the fine print. */
-export default function RecipeDetails({ recipe }: { recipe: Recipe }) {
-  const { nutrition, safety, target_check } = recipe;
+export default function RecipeDetails({ recipe, macros }: { recipe: Recipe; macros?: boolean }) {
+  const allowed = useMacrosVisible();
+  const visible = macros ?? allowed;
+  // Nutrition notes and target explanations are part of the macros feature.
+  const nutrition = visible ? recipe.nutrition : null;
+  const target_check = visible ? recipe.target_check : null;
+  const { safety } = recipe;
   const [ingredientsOpen, setIngredientsOpen] = useState(true);
   const [methodOpen, setMethodOpen] = useState(true);
 
@@ -103,11 +109,13 @@ export default function RecipeDetails({ recipe }: { recipe: Recipe }) {
       )}
 
       <section className="space-y-2 border-t border-line pt-4 text-[12px] leading-relaxed text-stone">
-        <p>
-          <strong className="font-semibold text-ink">Nutrition is an estimate</strong> calculated from ingredient weights and reference tables, not lab analysis.
-          {nutrition.status !== "verified" && <> Status: {nutrition.status}.</>}
-        </p>
-        {[...target_check.explanations, ...nutrition.notes].map((n) => (
+        {nutrition && (
+          <p>
+            <strong className="font-semibold text-ink">Nutrition is an estimate</strong> calculated from ingredient weights and reference tables, not lab analysis.
+            {nutrition.status !== "verified" && <> Status: {nutrition.status}.</>}
+          </p>
+        )}
+        {[...(target_check?.explanations ?? []), ...(nutrition?.notes ?? [])].map((n) => (
           <p key={n} className="flex gap-1.5">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ochre-ink" aria-hidden />
             {n}

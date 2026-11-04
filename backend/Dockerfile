@@ -12,7 +12,8 @@ RUN mkdir -p src/bin && \
     cargo build --release --locked --bin bitewise-backend && \
     rm -rf src target/release/.fingerprint/bitewise-backend-* target/release/deps/bitewise_backend-* target/release/deps/libbitewise_backend-*
 
-# Source, nutrition data and prompt files (prompts are compiled in).
+# Source, nutrition data, prompt files and SQL migrations (all compiled in).
+COPY migrations ./migrations
 COPY src ./src
 COPY data ./data
 COPY prompts ./prompts

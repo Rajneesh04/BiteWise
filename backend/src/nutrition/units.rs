@@ -30,17 +30,7 @@ pub enum Unit {
 }
 
 impl Unit {
-    pub const ALL: [Unit; 9] = [
-        Unit::G,
-        Unit::Kg,
-        Unit::Ml,
-        Unit::L,
-        Unit::Tsp,
-        Unit::Tbsp,
-        Unit::Cup,
-        Unit::Piece,
-        Unit::Pinch,
-    ];
+    pub const ALL: [Unit; 9] = [Unit::G, Unit::Kg, Unit::Ml, Unit::L, Unit::Tsp, Unit::Tbsp, Unit::Cup, Unit::Piece, Unit::Pinch];
 
     /// Parse common spellings. Returns `None` for anything unrecognized.
     pub fn parse(raw: &str) -> Option<Unit> {
@@ -54,8 +44,8 @@ impl Unit {
             "tsp" | "teaspoon" | "teaspoons" | "t" => Unit::Tsp,
             "tbsp" | "tablespoon" | "tablespoons" | "tbs" | "tbl" => Unit::Tbsp,
             "cup" | "cups" | "c" => Unit::Cup,
-            "piece" | "pieces" | "pc" | "pcs" | "whole" | "unit" | "units" | "clove" | "cloves"
-            | "each" | "item" | "items" | "nos" | "no" | "count" | "" => Unit::Piece,
+            "piece" | "pieces" | "pc" | "pcs" | "whole" | "unit" | "units" | "clove" | "cloves" | "each" | "item" | "items" | "nos" | "no"
+            | "count" | "" => Unit::Piece,
             "pinch" | "pinches" | "dash" => Unit::Pinch,
             _ => return None,
         })
@@ -106,16 +96,12 @@ pub fn to_grams(quantity: f64, unit: Unit, record: &IngredientRecord) -> Result<
         Unit::G => Ok(quantity),
         Unit::Kg => Ok(quantity * 1000.0),
         Unit::Pinch => Ok(quantity * GRAMS_PER_PINCH),
-        Unit::Piece => record
-            .grams_per_piece
-            .map(|g| g * quantity)
-            .ok_or_else(|| ConversionError::MissingPieceWeight { ingredient: record.name.clone() }),
+        Unit::Piece => {
+            record.grams_per_piece.map(|g| g * quantity).ok_or_else(|| ConversionError::MissingPieceWeight { ingredient: record.name.clone() })
+        }
         volume => {
             let ml = volume.millilitres().expect("volume unit") * quantity;
-            record
-                .density_g_per_ml
-                .map(|d| ml * d)
-                .ok_or(ConversionError::MissingDensity { ingredient: record.name.clone(), unit: volume.label() })
+            record.density_g_per_ml.map(|d| ml * d).ok_or(ConversionError::MissingDensity { ingredient: record.name.clone(), unit: volume.label() })
         }
     }
 }
@@ -153,5 +139,9 @@ pub fn round_quantity(quantity: f64, unit: Unit) -> f64 {
         Unit::Pinch => 1.0,
     };
     let rounded = (quantity / step).round() * step;
-    if rounded <= 0.0 { step } else { (rounded * 100.0).round() / 100.0 }
+    if rounded <= 0.0 {
+        step
+    } else {
+        (rounded * 100.0).round() / 100.0
+    }
 }

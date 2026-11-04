@@ -15,12 +15,14 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use super::identity::Resolver;
 use super::{ApiError, AppState};
 use crate::ai::usage::UsageMeter;
 
 /// Header carrying the shared secret between the Next.js proxy and the backend.
 pub const KEY_HEADER: &str = "x-bitewise-key";
-/// Header carrying the end user's IP, set by the Next.js proxy. Trusted only when a key is configured.
+/// Header carrying the end user's IP, set by the Next.js proxy. Trusted, like
+/// the identity headers, only with the valid key or when no key is configured.
 pub const CLIENT_IP_HEADER: &str = "x-bitewise-client-ip";
 
 #[derive(Debug, Clone)]
@@ -37,6 +39,11 @@ pub struct LaunchSettings {
     pub week_deadline: Duration,
     /// Maximum JSON request body.
     pub body_limit_bytes: usize,
+    /// `BITEWISE_IP_SALT`: salt for client IP hashes (falls back to the internal key).
+    pub ip_salt: Option<String>,
+    /// `BITEWISE_DEV_LOGIN=1`: accept users from the frontend's dev sign-in
+    /// (`dev:*` subjects). Refused together with `BITEWISE_REQUIRE_DATABASE`.
+    pub dev_login: bool,
 }
 
 impl LaunchSettings {
@@ -50,7 +57,14 @@ impl LaunchSettings {
             daily_token_budget: 0,
             week_deadline: Duration::from_secs(300),
             body_limit_bytes: 512 * 1024,
+            ip_salt: None,
+            dev_login: false,
         }
+    }
+
+    /// Salt for IP hashes: `BITEWISE_IP_SALT`, else the internal key, else a fixed dev value.
+    pub fn salt(&self) -> &str {
+        self.ip_salt.as_deref().or(self.internal_key.as_deref()).unwrap_or("bitewise-dev-salt")
     }
 
     pub fn from_env() -> Result<Self, String> {
@@ -64,6 +78,16 @@ impl LaunchSettings {
         {
             return Err("BITEWISE_INTERNAL_KEY must be at least 16 characters".into());
         }
+        // Without a key, identity headers (x-bitewise-user) would be trusted from any caller,
+        // so production deployments (which require the database) must set one.
+        let production = std::env::var("BITEWISE_REQUIRE_DATABASE").is_ok_and(|v| matches!(v.trim(), "1" | "true" | "yes"));
+        if production && key.is_none() {
+            return Err("BITEWISE_INTERNAL_KEY is required when BITEWISE_REQUIRE_DATABASE is set".into());
+        }
+        let dev_login = std::env::var("BITEWISE_DEV_LOGIN").is_ok_and(|v| v.trim() == "1");
+        if production && dev_login {
+            return Err("BITEWISE_DEV_LOGIN=1 must not be combined with BITEWISE_REQUIRE_DATABASE (anyone could sign in as anyone)".into());
+        }
         let deadline: u64 = num("BITEWISE_WEEK_DEADLINE_SECS", "150")?;
         if deadline == 0 {
             return Err("BITEWISE_WEEK_DEADLINE_SECS must be greater than 0".into());
@@ -76,6 +100,8 @@ impl LaunchSettings {
             daily_token_budget: num("BITEWISE_DAILY_TOKEN_BUDGET", "0")?,
             week_deadline: Duration::from_secs(deadline),
             body_limit_bytes: num::<usize>("BITEWISE_BODY_LIMIT_KB", "512")? * 1024,
+            ip_salt: std::env::var("BITEWISE_IP_SALT").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            dev_login,
         })
     }
 }
@@ -235,7 +261,9 @@ impl Guard {
         }
     }
 
-    fn key_ok(&self, headers: &HeaderMap) -> bool {
+    /// True when the request carries the valid internal key, or no key is
+    /// configured. Proxy headers (identity, client IP) are trusted only then.
+    pub fn key_ok(&self, headers: &HeaderMap) -> bool {
         match &self.settings.internal_key {
             None => true,
             Some(k) => headers.get(KEY_HEADER).is_some_and(|v| constant_time_eq(v.as_bytes(), k.as_bytes())),
@@ -273,7 +301,12 @@ impl Guard {
         );
         line("bitewise_unauthorized_total", "Requests without a valid internal key.", "counter", &[(String::new(), g(&m.unauthorized))]);
         line("bitewise_rate_limited_total", "Requests refused by per-client rate limits.", "counter", &[(String::new(), g(&m.rate_limited))]);
-        line("bitewise_budget_rejected_total", "Requests refused because the daily token budget was spent.", "counter", &[(String::new(), g(&m.budget_rejected))]);
+        line(
+            "bitewise_budget_rejected_total",
+            "Requests refused because the daily token budget was spent.",
+            "counter",
+            &[(String::new(), g(&m.budget_rejected))],
+        );
         line(
             "bitewise_weeks_total",
             "Week generations by outcome.",
@@ -286,13 +319,28 @@ impl Guard {
             ],
         );
         line("bitewise_week_seconds_sum", "Total seconds spent on successful weeks.", "counter", &[(String::new(), g(&m.week_millis_sum) / 1000)]);
-        line("bitewise_week_variety_cells_after_total", "Cells still breaking variety rules in delivered weeks.", "counter", &[(String::new(), g(&m.week_variety_cells_after))]);
-        line("bitewise_week_dishes_rejected_total", "Written dishes rejected by safety, diet or time checks.", "counter", &[(String::new(), g(&m.week_dishes_rejected))]);
+        line(
+            "bitewise_week_variety_cells_after_total",
+            "Cells still breaking variety rules in delivered weeks.",
+            "counter",
+            &[(String::new(), g(&m.week_variety_cells_after))],
+        );
+        line(
+            "bitewise_week_dishes_rejected_total",
+            "Written dishes rejected by safety, diet or time checks.",
+            "counter",
+            &[(String::new(), g(&m.week_dishes_rejected))],
+        );
         if let Some(meter) = &self.meter {
             let s = meter.snapshot();
             line("bitewise_llm_calls_total", "Provider calls.", "counter", &[(String::new(), s.calls)]);
             line("bitewise_llm_failed_calls_total", "Provider calls that failed.", "counter", &[(String::new(), s.failed_calls)]);
-            line("bitewise_llm_invalid_responses_total", "Provider responses that failed validation.", "counter", &[(String::new(), s.invalid_responses)]);
+            line(
+                "bitewise_llm_invalid_responses_total",
+                "Provider responses that failed validation.",
+                "counter",
+                &[(String::new(), s.invalid_responses)],
+            );
             line(
                 "bitewise_llm_tokens_total",
                 "Provider-reported tokens.",
@@ -312,19 +360,21 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// The client to rate-limit: the proxy-supplied IP when the proxy is
-/// authenticated, otherwise the TCP peer.
-fn client_id(guard: &Guard, req: &Request) -> String {
-    if guard.settings.internal_key.is_some()
+/// The client IP and whether it came from the proxy header: the
+/// proxy-supplied one when proxy headers are trusted (`true`), otherwise the
+/// TCP peer (`false`; behind the proxy that is the proxy itself).
+fn client_id(guard: &Guard, req: &Request) -> (String, bool) {
+    if guard.key_ok(req.headers())
         && let Some(ip) = req.headers().get(CLIENT_IP_HEADER).and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty())
     {
-        return ip.chars().take(64).collect();
+        return (ip.chars().take(64).collect(), true);
     }
-    req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_else(|| "unknown".into())
+    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_else(|| "unknown".into());
+    (peer, false)
 }
 
 fn refuse(err: ApiError) -> Response {
-    let retry = err.retry_after_secs;
+    let retry = err.retry_after_secs();
     let mut res = err.into_response();
     if let Some(s) = retry
         && let Ok(v) = HeaderValue::from_str(&s.to_string())
@@ -334,8 +384,9 @@ fn refuse(err: ApiError) -> Response {
     res
 }
 
-/// Middleware for `/api/*`: key check, rate limit, daily budget.
-pub async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response {
+/// Middleware for `/api/*`: key check, rate limit, daily budget, then the
+/// caller's identity ([`super::identity::Caller`]) in request extensions.
+pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
     let g = &s.guard;
     let path = req.uri().path().to_string();
     if !path.starts_with("/api/") {
@@ -347,7 +398,7 @@ pub async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Respo
     }
     let class = classify(&path);
     g.metrics.count(class);
-    let client = client_id(g, &req);
+    let (client, ip_trusted) = client_id(g, &req);
     if let Err(secs) = g.limiter.check(&client, class, g.limit_for(class)) {
         g.metrics.rate_limited.fetch_add(1, Ordering::Relaxed);
         tracing::info!(class = class.label(), "client rate limited");
@@ -355,17 +406,27 @@ pub async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Respo
             RouteClass::Week => "You've generated a lot of weekly menus this hour. Please try again later.",
             _ => "You're going a little fast. Please wait a bit and try again.",
         };
-        return refuse(ApiError { retry_after_secs: Some(secs), ..ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many_requests", message) });
+        return refuse(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too_many_requests", message).retry_after(Some(secs)));
     }
     if class != RouteClass::Cheap
         && let Err(secs) = g.budget.check()
     {
         g.metrics.budget_rejected.fetch_add(1, Ordering::Relaxed);
         tracing::warn!("daily token budget spent");
-        return refuse(ApiError {
-            retry_after_secs: Some(secs),
-            ..ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "daily_limit", "BiteWise has reached today's cooking limit. Please come back tomorrow.")
-        });
+        return refuse(
+            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "daily_limit", "BiteWise is very busy right now. Please try again later.")
+                .retry_after(Some(secs)),
+        );
+    }
+    let resolver = Resolver { store: s.store.as_ref(), cache: &s.identity, ent: &s.ent, salt: g.settings.salt(), dev_login: g.settings.dev_login };
+    match resolver.resolve(req.headers(), &client, ip_trusted, path == "/api/auth/session").await {
+        Ok(caller) => {
+            req.extensions_mut().insert(caller);
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "could not resolve caller");
+            return refuse(super::quota::unavailable());
+        }
     }
     next.run(req).await
 }

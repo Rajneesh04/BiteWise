@@ -40,10 +40,11 @@ const PLANNER_PLACEHOLDERS: &[&str] = &["{{days}}", "{{variation}}", "{{max_per_
 
 impl PromptSet {
     pub fn builtin(version: &str) -> Option<Self> {
-        BUILTIN
-            .iter()
-            .find(|(v, _, _)| *v == version)
-            .map(|(v, s, p)| Self { version: v.to_string(), system: s.trim().to_string(), planner: p.trim().to_string() })
+        BUILTIN.iter().find(|(v, _, _)| *v == version).map(|(v, s, p)| Self {
+            version: v.to_string(),
+            system: s.trim().to_string(),
+            planner: p.trim().to_string(),
+        })
     }
 
     /// Load `version`, from `dir/<version>/` when a directory is given (files

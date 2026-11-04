@@ -115,17 +115,21 @@ export interface Recipe {
   steps: string[];
   match_reasons: string[];
   substitutions: SubstitutionHint[];
-  nutrition: NutritionReport & { lines?: unknown[] };
-  target_check: TargetCheck;
+  /** Null when the caller can't see macros (guests); see `locked` on the containing plan or menu. */
+  nutrition: (NutritionReport & { lines?: unknown[] }) | null;
+  target_check: TargetCheck | null;
   safety: SafetyReport;
-  source: GenerationSource;
+  /** Never sent by the public API any more; kept optional for plans saved by older versions. */
+  source?: GenerationSource;
 }
 
 export interface Menu {
   id: string;
   recipes: Recipe[];
-  source: GenerationSource;
+  source?: GenerationSource;
   warnings: string[];
+  /** Features stripped from this response for the caller, e.g. ["macros"]. */
+  locked?: string[];
 }
 
 export interface SubstituteOption {
@@ -146,9 +150,69 @@ export interface SubstitutionResponse {
 
 export interface HealthResponse {
   status: string;
-  generator: GenerationSource;
   demo: boolean;
-  nutrition_records: number;
+}
+
+// ----- accounts and quotas (docs/freemium.md §1, §5) -----
+
+export type Tier = "guest" | "member" | "admin";
+
+export interface Features {
+  macros: boolean;
+  pdf: boolean;
+  export: boolean;
+  import: boolean;
+  custom_targets: boolean;
+  special_requests: boolean;
+  cuisines: boolean;
+  ingredient_swaps: boolean;
+  max_slots: number;
+}
+
+/** A boolean feature that can be locked. */
+export type FeatureFlag = Exclude<keyof Features, "max_slots">;
+
+export type QuotaKind = "week" | "meal_swap" | "dish" | "substitution";
+export type QuotaWindow = "lifetime" | "day" | "30d";
+
+export interface Quota {
+  kind: QuotaKind;
+  /** null = unlimited. */
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  window: QuotaWindow;
+  resets_at: string | null;
+}
+
+export interface MeUser {
+  email: string;
+  name: string;
+  picture: string | null;
+}
+
+export interface Me {
+  user: MeUser | null;
+  tier: Tier;
+  features: Features;
+  quotas: Quota[];
+}
+
+/** The week request a stored plan was generated from (only the fields the UI reads back). */
+export interface StoredWeekRequest {
+  daily_targets?: Partial<NutritionTargets>;
+  meal_slots?: MealSlot[];
+  request?: string | null;
+}
+
+/** `GET /api/plans/latest` and `GET /api/plans/{id}`. */
+export interface StoredPlan {
+  plan: WeekPlan;
+  preferences: Preferences;
+  /** The free-text wish the week was planned with (an object form is accepted too). */
+  request: string | StoredWeekRequest | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 /** Progress events from POST /api/week/stream. */
@@ -206,6 +270,8 @@ export interface WeekPlan {
   meal_slots: MealSlot[];
   slot_shares: SlotShare[];
   daily_targets: NutritionTargets;
-  source: GenerationSource;
+  source?: GenerationSource;
   warnings: string[];
+  /** Features stripped from this response for the caller, e.g. ["macros"]. */
+  locked?: string[];
 }

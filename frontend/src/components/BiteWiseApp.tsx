@@ -1,15 +1,16 @@
 "use client";
 
-import { Download, FileDown, FileUp, Heart, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
-import Link from "next/link";
+import { Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccountProvider, useAccount, useMacrosVisible } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
+import { track } from "@/lib/track";
 import { downloadPlan, parsePlan } from "@/lib/planFile";
 import { useTurnstile } from "@/lib/turnstile";
 import { batchPrepTips, buildGroceryList, mealsOf } from "@/lib/grocery";
-import { SLOT_LABEL, cadenceLabel, dayTotals, deviationTone, fmtInt, singleDishTargets } from "@/lib/mealPlan";
+import { GOAL_PRESETS, SLOT_LABEL, cadenceLabel, dayTotals, deviationTone, fmtInt, singleDishTargets } from "@/lib/mealPlan";
 import { DEFAULT_PREFERENCES, hydratePreferences } from "@/lib/preferences";
-import { DEFAULT_STUDIO, type SavedSingle, type SavedWeek, type StudioState } from "@/lib/studio";
+import { DEFAULT_STUDIO, weekFromStored, type SavedSingle, type SavedWeek, type StudioState } from "@/lib/studio";
 import {
   loadGroceryChecks,
   loadPreferences,
@@ -26,21 +27,42 @@ import {
   storeWeek,
   updateSaved,
 } from "@/lib/storage";
-import type { FieldError, HealthResponse, MealSlot, Preferences, Recipe, SavedRecipe, WeekProgress } from "@/lib/types";
+import type { DailyTargets, FieldError, HealthResponse, MealSlot, Preferences, Recipe, SavedRecipe, StoredPlan, WeekProgress } from "@/lib/types";
+import { AccountHeader, GateDialogs, LockChip } from "./Account";
 import { Notice, btnPrimary, btnQuiet, btnSecondary } from "./controls";
+import { FeedbackButton } from "./FeedbackButton";
 import GroceryChecklist from "./GroceryChecklist";
-import InputStudio from "./InputStudio";
+import InputStudio, { presetPriority } from "./InputStudio";
+import { LegalFooter } from "./LegalFooter";
 import LoadingKitchen from "./LoadingKitchen";
 import MealDrawer from "./MealDrawer";
 import RecipeCard from "./RecipeCard";
 import SavedDrawer from "./SavedDrawer";
 import SwapDialog from "./SwapDialog";
-import WeekMatrix, { mealKey } from "./WeekMatrix";
+import WeekMatrix, { DAY_LOCK_LABEL, mealKey } from "./WeekMatrix";
 
 type Drawer = { kind: "week"; day: number; slot: MealSlot } | { kind: "single"; id: string } | null;
 type IngredientSwap = { recipe: Recipe; prefs: Preferences; apply: (r: Recipe) => void } | null;
 
 export default function BiteWiseApp() {
+  return (
+    <AccountProvider>
+      <Studio />
+    </AccountProvider>
+  );
+}
+
+const sameDaily = (a: DailyTargets, b: DailyTargets) => a.calories === b.calories && a.protein_g === b.protein_g && a.carbs_g === b.carbs_g && a.fat_g === b.fat_g;
+
+/** Drop meal slots beyond the tier's limit, the snack first. */
+function capSlots(slots: MealSlot[], max: number): MealSlot[] {
+  const out = [...slots];
+  while (out.length > max) out.splice(out.includes("snack") ? out.indexOf("snack") : out.length - 1, 1);
+  return out;
+}
+
+function Studio() {
+  const { me, ready: accountReady, can, gate, handleGateError, refresh: refreshMe } = useAccount();
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [studio, setStudio] = useState<StudioState>(DEFAULT_STUDIO);
   const [hydrated, setHydrated] = useState(false);
@@ -85,9 +107,88 @@ export default function BiteWiseApp() {
     // Seed so a fresh visit doesn't always start from the same suggestions.
     variation.current = Date.now() % 997;
     /* eslint-enable react-hooks/set-state-in-effect */
-    api.health().then(setHealth);
     api.clientConfig().then((c) => setSiteKey(c.turnstileSiteKey));
   }, []);
+
+  // After /api/me has answered (it sets the guest cookie), so later calls share one guest id.
+  useEffect(() => {
+    if (!accountReady) return;
+    track("page_view");
+    api.health().then(setHealth);
+  }, [accountReady]);
+
+  const weekRef = useRef(week);
+  const prefsRef = useRef(prefs);
+  const studioRef = useRef(studio);
+  useEffect(() => {
+    weekRef.current = week;
+    prefsRef.current = prefs;
+    studioRef.current = studio;
+  }, [week, prefs, studio]);
+
+  /** Show a server week in place of the local one (same plan: newer view; other plan: replace). */
+  const adoptStored = useCallback((stored: StoredPlan, replace: boolean) => {
+    const local = weekRef.current;
+    if (local && local.plan.id === stored.plan.id) {
+      setWeek({ ...local, plan: stored.plan });
+      return;
+    }
+    if (local && !replace) return;
+    const next = weekFromStored(stored, studioRef.current);
+    if (!next) return;
+    setWeek(next);
+    setChecks(new Set(loadGroceryChecks(next.plan.id)));
+    setCellErrors({});
+    setRailOpen(false);
+  }, []);
+
+  // Signed in (on load or just now): the server copy of the week wins, so macros appear for a week
+  // planned as a guest, and a week planned on another device shows up here.
+  const userKey = me ? (me.user ? `u:${me.user.email}` : "guest") : null;
+  const syncedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated || !userKey || syncedFor.current === userKey) return;
+    syncedFor.current = userKey;
+    if (userKey === "guest") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const local = weekRef.current;
+        const same = local ? await api.getPlan(local.plan.id) : null;
+        if (cancelled) return;
+        if (same) adoptStored(same, false);
+        const latest = await api.getLatestPlan();
+        if (cancelled || !latest) return;
+        // The account's latest week replaces a local week that is also in the account (so older);
+        // a week that isn't in the account (an imported file) stays unless the server says it's older.
+        const current = weekRef.current;
+        const serverTime = Date.parse(latest.updated_at ?? latest.created_at ?? "");
+        const newer = !current || !!same || (Number.isFinite(serverTime) && serverTime > Date.parse(current.savedAt));
+        adoptStored(latest, newer);
+      } catch {
+        /* keep the local week */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, userKey, adoptStored]);
+
+  // When this tier can't use custom numbers or more slots, bring stored settings within its limits.
+  useEffect(() => {
+    if (!hydrated || !me) return;
+    const f = me.features;
+    const p = prefsRef.current;
+    const s = studioRef.current;
+    if (!f.custom_targets) {
+      const preset = GOAL_PRESETS.find((g) => g.value === p.goal && g.daily) ?? GOAL_PRESETS.find((g) => g.value === "balanced")!;
+      if (p.goal !== preset.value) setPrefs({ ...p, goal: preset.value });
+      if (!sameDaily(s.daily, preset.daily!) || s.priority !== presetPriority(preset.value)) {
+        setStudio((x) => ({ ...x, daily: preset.daily!, priority: presetPriority(preset.value) }));
+      }
+    }
+    if (s.mealSlots.length > f.max_slots) setStudio((x) => ({ ...x, mealSlots: capSlots(x.mealSlots, f.max_slots) }));
+  }, [hydrated, me]);
 
   useEffect(() => {
     if (hydrated) storePreferences(prefs);
@@ -109,6 +210,9 @@ export default function BiteWiseApp() {
 
   const mode = studio.mode;
   const fail = (e: unknown) => (e instanceof ApiError ? e : new ApiError("Something went wrong. Try again.", 0, "unknown"));
+  // Locked inputs are left out of requests (the stored values stay, for after sign-in).
+  const allowedPrefs = useCallback((p: Preferences): Preferences => (can("cuisines") ? p : { ...p, cuisine: "surprise", cuisines: [] }), [can]);
+  const allowedRequest = useCallback((r?: string) => (can("special_requests") ? r : undefined), [can]);
 
   const generate = useCallback(
     async (avoid: string[] = []) => {
@@ -132,13 +236,13 @@ export default function BiteWiseApp() {
           if (ctrl.signal.aborted) return;
           const plan = await api.createWeek(
             {
-              preferences: prefs,
+              preferences: allowedPrefs(prefs),
               daily: studio.daily,
               priority: studio.priority,
               mealSlots: studio.mealSlots,
               variation: variation.current,
               avoidRecipeNames: avoid,
-              request: studio.request,
+              request: allowedRequest(studio.request),
             },
             { signal: ctrl.signal, onProgress: setProgress, turnstileToken: token },
           );
@@ -149,13 +253,15 @@ export default function BiteWiseApp() {
           setRailOpen(false);
         } else {
           const targets = singleDishTargets(studio.daily, studio.mealSlots, studio.singleSlot, studio.priority);
-          const p = { ...prefs, targets };
-          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot, ctrl.signal, studio.request);
+          const p = { ...allowedPrefs(prefs), targets };
+          const menu = await api.createMenu(p, avoid, variation.current, 3, studio.singleSlot, ctrl.signal, allowedRequest(studio.request));
           setSingle({ menu, prefs: p, slot: studio.singleSlot });
           setCellErrors({});
         }
+        void refreshMe();
       } catch (e) {
         if ((e as Error)?.name === "AbortError") return;
+        if (handleGateError(e)) return;
         const err = fail(e);
         setError(err.message);
         setFieldErrors(err.fields);
@@ -168,7 +274,7 @@ export default function BiteWiseApp() {
         }
       }
     },
-    [prefs, studio, getTurnstileToken],
+    [prefs, studio, getTurnstileToken, allowedPrefs, allowedRequest, refreshMe, handleGateError],
   );
 
   const cancel = () => {
@@ -206,16 +312,12 @@ export default function BiteWiseApp() {
     variation.current += 1;
     try {
       const meal = await api.swapWeekMeal({
-        preferences: week.prefs,
-        daily: week.studio.daily,
-        priority: week.studio.priority,
-        mealSlots: week.plan.meal_slots,
+        planId: week.plan.id,
+        day: day.index,
         slot,
-        otherMeals: day.meals.filter((m) => m.slot !== slot).map((m) => m.recipe.nutrition.per_serving),
-        otherRecipes: day.meals.filter((m) => m.slot !== slot).map((m) => m.recipe),
         avoidRecipeNames: mealsOf(week.plan).map((m) => m.recipe.name),
         variation: variation.current,
-        request,
+        request: allowedRequest(request),
       });
       // Replace only this meal; the rest of the week stays exactly as it was.
       setWeek((w) =>
@@ -228,8 +330,14 @@ export default function BiteWiseApp() {
         },
       );
       setToast(`${day.name} ${SLOT_LABEL[slot].toLowerCase()}: ${meal.recipe.name}`);
+      void refreshMe();
     } catch (e) {
-      setCellError(key, fail(e).message);
+      if (handleGateError(e)) return;
+      const err = fail(e);
+      setCellError(
+        key,
+        err.code === "not_found" ? "This week isn't saved in your BiteWise account, so its dishes can't be swapped. Plan a new week to swap dishes." : err.message,
+      );
     } finally {
       markBusy(key, false);
     }
@@ -258,11 +366,12 @@ export default function BiteWiseApp() {
   };
 
   const downloadPdf = async () => {
-    if (!week) return;
+    if (!week || !gate("pdf")) return;
     setPdfBusy(true);
     try {
       const { downloadWeekPdf } = await import("@/lib/pdf/download");
       await downloadWeekPdf({ plan: week.plan, servings: week.prefs.servings, onHand: week.prefs.ingredients, generatedAt: new Date() });
+      track("pdf_download");
       setToast("PDF downloaded");
     } catch (e) {
       console.error(e);
@@ -273,12 +382,14 @@ export default function BiteWiseApp() {
   };
 
   const exportPlan = () => {
-    if (!week) return;
+    if (!week || !gate("export")) return;
     downloadPlan(week);
+    track("export_plan");
     setToast("Plan exported as a JSON file");
   };
 
   const importPlan = async (file: File) => {
+    if (!gate("import")) return;
     const result = parsePlan(await file.text());
     if (!result.ok) {
       setError(result.message);
@@ -291,7 +402,14 @@ export default function BiteWiseApp() {
     setTab("matrix");
     setStudio((s) => ({ ...s, mode: "week" }));
     setRailOpen(false);
+    track("import_plan");
     setToast("Plan imported");
+  };
+
+  const changeTab = (t: "matrix" | "grocery") => {
+    setTab(t);
+    track("tab_view", { tab: t });
+    if (t === "grocery") track("grocery_open");
   };
 
   // ----- single-dish actions -----
@@ -302,10 +420,12 @@ export default function BiteWiseApp() {
     setCellError(recipe.id, null);
     variation.current += 1;
     try {
-      const fresh = await api.regenerate(recipe.id, single.prefs, single.menu.recipes.map((r) => r.name), variation.current, single.slot, request);
+      const fresh = await api.regenerate(recipe.id, allowedPrefs(single.prefs), single.menu.recipes.map((r) => r.name), variation.current, single.slot, allowedRequest(request));
       setSingle((s) => s && { ...s, menu: { ...s.menu, recipes: s.menu.recipes.map((r) => (r.id === recipe.id ? fresh : r)) } });
       setToast(`Replaced with ${fresh.name}`);
+      void refreshMe();
     } catch (e) {
+      if (handleGateError(e)) return;
       setCellError(recipe.id, fail(e).message);
     } finally {
       markBusy(recipe.id, false);
@@ -326,20 +446,20 @@ export default function BiteWiseApp() {
 
   const grocery = useMemo(() => (week ? buildGroceryList(mealsOf(week.plan), week.prefs.ingredients) : null), [week]);
   const tips = useMemo(() => (grocery ? batchPrepTips(grocery) : []), [grocery]);
-  const healthy = health !== "loading" && health !== null;
-  const shown = mode === "week" ? week?.plan.source : single?.menu.source;
-  const demo = (shown?.mode ?? (healthy ? health.generator.mode : null)) === "demo";
+  const demo = health !== "loading" && health !== null && health.demo;
 
   const drawerData = (() => {
     if (!drawer) return null;
     if (drawer.kind === "week" && week) {
       const day = week.plan.days[drawer.day];
       const meal = day?.meals.find((m) => m.slot === drawer.slot);
-      return meal ? { context: `${day.name} ${SLOT_LABEL[meal.slot].toLowerCase()}`, recipe: meal.recipe, targets: meal.targets, prefs: { ...week.prefs, targets: meal.targets } } : null;
+      return meal
+        ? { context: `${day.name} ${SLOT_LABEL[meal.slot].toLowerCase()}`, recipe: meal.recipe, targets: meal.targets, locked: week.plan.locked, prefs: { ...week.prefs, targets: meal.targets } }
+        : null;
     }
     if (drawer.kind === "single" && single) {
       const r = single.menu.recipes.find((x) => x.id === drawer.id);
-      return r ? { context: `${SLOT_LABEL[single.slot]} idea`, recipe: r, targets: single.prefs.targets, prefs: single.prefs } : null;
+      return r ? { context: `${SLOT_LABEL[single.slot]} idea`, recipe: r, targets: single.prefs.targets, locked: single.menu.locked, prefs: single.prefs } : null;
     }
     return null;
   })();
@@ -363,7 +483,7 @@ export default function BiteWiseApp() {
           <span className="display text-[1.7rem] leading-none text-ink">BiteWise</span>
         </div>
         <div className="flex items-center gap-2">
-          <StatusPill health={health} />
+          <OfflinePill health={health} />
           <button type="button" onClick={() => setShowSaved(true)} data-testid="open-saved" className={btnQuiet}>
             <Heart className={`size-4 ${saved.length ? "fill-terracotta text-terracotta" : ""}`} />
             <span className="hidden sm:inline">Saved</span>
@@ -371,6 +491,7 @@ export default function BiteWiseApp() {
               {saved.length}
             </span>
           </button>
+          <AccountHeader />
         </div>
       </header>
 
@@ -393,11 +514,9 @@ export default function BiteWiseApp() {
               </Notice>
             </div>
           )}
-          {demo && !loading && (shown || !week) && (
+          {demo && !loading && (
             <div className="mb-4">
-              <Notice tone="info">
-                Demo mode: dishes come from a small built-in sample set, sized to your targets.
-              </Notice>
+              <Notice tone="info">Sample dishes: the full kitchen is offline right now.</Notice>
             </div>
           )}
 
@@ -408,7 +527,7 @@ export default function BiteWiseApp() {
               <WeekCanvas
                 week={week}
                 tab={tab}
-                onTab={setTab}
+                onTab={changeTab}
                 busy={busy}
                 errors={cellErrors}
                 grocery={grocery}
@@ -429,7 +548,7 @@ export default function BiteWiseApp() {
                 onEditInputs={() => setRailOpen(true)}
               />
             ) : (
-              <EmptyWeek slots={studio.mealSlots} onImport={importPlan} />
+              <EmptyWeek slots={studio.mealSlots} onImport={importPlan} importLocked={!can("import")} onLocked={() => gate("import")} />
             )
           ) : single ? (
             <section aria-labelledby="single-title">
@@ -457,6 +576,7 @@ export default function BiteWiseApp() {
                     <RecipeCard
                       recipe={r}
                       targets={single.prefs.targets}
+                      locked={single.menu.locked}
                       saved={saved.some((s) => s.recipe.id === r.id)}
                       busy={busy.has(r.id)}
                       onOpen={() => setDrawer({ kind: "single", id: r.id })}
@@ -481,11 +601,9 @@ export default function BiteWiseApp() {
           <p className="mt-12 max-w-2xl text-[12px] leading-relaxed text-stone">
             Nutrition values are calculated from ingredient weights and reference tables and are estimates. BiteWise offers meal-planning help, not medical or dietetic advice.
           </p>
-          <nav aria-label="Legal" className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-stone">
-            <Link href="/terms" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Terms</Link>
-            <Link href="/privacy" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Privacy</Link>
-            <Link href="/disclaimer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">Health disclaimer</Link>
-          </nav>
+          <div className="-mx-4 mt-6 sm:-mx-8">
+            <LegalFooter />
+          </div>
         </main>
       </div>
 
@@ -494,6 +612,7 @@ export default function BiteWiseApp() {
           context={drawerData.context}
           recipe={drawerData.recipe}
           targets={drawerData.targets}
+          locked={drawerData.locked}
           saved={saved.some((s) => s.recipe.id === drawerData.recipe.id)}
           swapBusy={drawer?.kind === "week" ? busy.has(mealKey(drawer.day, drawer.slot)) : busy.has(drawerData.recipe.id)}
           onToggleSave={() => toggleSave(drawerData.recipe)}
@@ -532,6 +651,9 @@ export default function BiteWiseApp() {
       )}
 
       {showSaved && <SavedDrawer saved={saved} onClose={() => setShowSaved(false)} onRemove={(id) => setSaved((s) => removeSaved(s, id))} />}
+
+      <GateDialogs />
+      <FeedbackButton email={me?.user?.email ?? null} planId={week?.plan.id ?? null} />
 
       {toast && (
         <div role="status" className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-md bg-ink px-4 py-2.5 text-[13px] font-medium text-canvas motion-safe:animate-fade">
@@ -582,10 +704,15 @@ function WeekCanvas({
   onImport: (file: File) => void;
 }) {
   const { plan, prefs } = week;
+  const { can, gate } = useAccount();
   const t = plan.daily_targets;
-  const totals = plan.days.map(dayTotals);
-  const avg = (k: "calories" | "protein_g" | "carbs_g" | "fat_g") => totals.reduce((a, x) => a + x[k], 0) / Math.max(1, totals.length);
-  const onTarget = totals.filter((x) => deviationTone(x.calories, t.calories) === "ok").length;
+  const macros = useMacrosVisible(plan.locked);
+  const all = plan.days.map(dayTotals);
+  const totals = macros && all.every((x) => x !== null) ? (all as NonNullable<(typeof all)[number]>[]) : null;
+  const avg = (k: "calories" | "protein_g" | "carbs_g" | "fat_g") => (totals ? totals.reduce((a, x) => a + x[k], 0) / Math.max(1, totals.length) : 0);
+  const onTarget = totals ? totals.filter((x) => deviationTone(x.calories, t.calories) === "ok").length : 0;
+  const pdfLocked = !can("pdf");
+  const exportLocked = !can("export");
 
   return (
     <section aria-labelledby="week-title">
@@ -602,19 +729,45 @@ function WeekCanvas({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ImportPlanButton onImport={onImport} />
-          <button type="button" onClick={onExport} className={btnQuiet} data-testid="export-plan" title="Save this plan as a file you can import later or on another device">
-            <FileDown className="size-4" /> Export
+          <ImportPlanButton onImport={onImport} locked={!can("import")} onLocked={() => gate("import")} />
+          <button
+            type="button"
+            onClick={onExport}
+            className={btnQuiet}
+            data-testid="export-plan"
+            data-locked={exportLocked ? "true" : undefined}
+            title={exportLocked ? "Sign in to export plans" : "Save this plan as a file you can import later or on another device"}
+          >
+            {exportLocked ? <Lock className="size-4" aria-hidden /> : <FileDown className="size-4" />} Export
+            {exportLocked && <span className="sr-only">, sign in required</span>}
           </button>
           <button type="button" onClick={onNewWeek} className={btnSecondary} data-testid="new-week">
             <RefreshCw className="size-4" /> New week
           </button>
-          <button type="button" onClick={onPdf} disabled={pdfBusy} className={btnPrimary} data-testid="download-pdf">
-            <Download className="size-4" /> {pdfBusy ? "Preparing PDF…" : "Download A4 PDF"}
+          <button
+            type="button"
+            onClick={onPdf}
+            disabled={pdfBusy}
+            className={btnPrimary}
+            data-testid="download-pdf"
+            data-locked={pdfLocked ? "true" : undefined}
+            title={pdfLocked ? "Sign in to download the PDF" : undefined}
+          >
+            {pdfLocked ? <Lock className="size-4" aria-hidden /> : <Download className="size-4" />} {pdfBusy ? "Preparing PDF…" : "Download A4 PDF"}
+            {pdfLocked && <span className="sr-only">, sign in required</span>}
           </button>
         </div>
       </div>
 
+      {!totals ? (
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-3.5 py-2.5" data-testid="week-summary-locked">
+          <p className="num text-[12px] text-stone">
+            Daily target: <span className="text-ink">{fmtInt(t.calories)} kcal</span> · <span className="text-sage">{Math.round(t.protein_g)} g protein</span> ·{" "}
+            <span className="text-ochre-ink">{Math.round(t.carbs_g ?? 0)} g carbs</span> · <span className="text-slate">{Math.round(t.fat_g ?? 0)} g fat</span>
+          </p>
+          <LockChip label={DAY_LOCK_LABEL} testId="lock-week-summary" />
+        </div>
+      ) : (
       <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-5" data-testid="week-summary">
         {(
           [
@@ -632,6 +785,7 @@ function WeekCanvas({
           </div>
         ))}
       </dl>
+      )}
 
       {plan.warnings.length > 0 && (
         <div className="mt-4 space-y-2">
@@ -685,12 +839,20 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Before the first plan: the empty matrix the plan will fill, plus how to get there. */
 /** Hidden file input behind a quiet button; reads a plan exported from BiteWise. */
-function ImportPlanButton({ onImport }: { onImport: (file: File) => void }) {
+function ImportPlanButton({ onImport, locked, onLocked }: { onImport: (file: File) => void; locked: boolean; onLocked: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" onClick={() => input.current?.click()} className={btnQuiet} data-testid="import-plan">
-        <FileUp className="size-4" /> Import
+      <button
+        type="button"
+        onClick={() => (locked ? onLocked() : input.current?.click())}
+        className={btnQuiet}
+        data-testid="import-plan"
+        data-locked={locked ? "true" : undefined}
+        title={locked ? "Sign in to import plans" : undefined}
+      >
+        {locked ? <Lock className="size-4" aria-hidden /> : <FileUp className="size-4" />} Import
+        {locked && <span className="sr-only">, sign in required</span>}
       </button>
       <input
         ref={input}
@@ -710,7 +872,7 @@ function ImportPlanButton({ onImport }: { onImport: (file: File) => void }) {
   );
 }
 
-function EmptyWeek({ slots, onImport }: { slots: MealSlot[]; onImport: (file: File) => void }) {
+function EmptyWeek({ slots, onImport, importLocked, onLocked }: { slots: MealSlot[]; onImport: (file: File) => void; importLocked: boolean; onLocked: () => void }) {
   return (
     <section aria-labelledby="empty-title" data-testid="empty-week">
       <h1 id="empty-title" className="display max-w-3xl text-[2.8rem] sm:text-[4rem]">
@@ -728,7 +890,7 @@ function EmptyWeek({ slots, onImport }: { slots: MealSlot[]; onImport: (file: Fi
         </li>
       </ol>
       <div className="mt-5 flex items-center gap-2 text-[13px] text-stone">
-        Have a plan file from before? <ImportPlanButton onImport={onImport} />
+        Have a plan file from before? <ImportPlanButton onImport={onImport} locked={importLocked} onLocked={onLocked} />
       </div>
       <div className="mt-10 overflow-x-auto scroll-quiet" aria-hidden>
         <div className="grid min-w-[44rem] grid-cols-[6.5rem_repeat(7,1fr)] gap-1.5">
@@ -765,19 +927,12 @@ function EmptySingle({ slot }: { slot: MealSlot }) {
   );
 }
 
-function StatusPill({ health }: { health: HealthResponse | null | "loading" }) {
-  if (health === "loading") return null;
-  if (health === null)
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="BiteWise can't be reached right now" data-testid="status-pill">
-        <WifiOff className="size-3.5" /> Offline
-      </span>
-    );
-  const live = health.generator.mode === "live";
+/** Only shown when the backend can't be reached. */
+function OfflinePill({ health }: { health: HealthResponse | null | "loading" }) {
+  if (health !== null) return null;
   return (
-    <span data-testid="status-pill" className="hidden items-center gap-1.5 text-[12px] text-stone sm:inline-flex">
-      <span className={`size-1.5 rounded-full ${live ? "bg-sage" : "bg-ochre"}`} />
-      <span>{live ? "Kitchen open" : "Demo mode"}</span>
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="BiteWise can't be reached right now" data-testid="status-pill">
+      <WifiOff className="size-3.5" /> Offline
     </span>
   );
 }

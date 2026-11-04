@@ -2,6 +2,7 @@
 
 import { ChevronDown, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { useMacrosVisible } from "@/lib/account";
 import { fmtInt } from "@/lib/mealPlan";
 import type { SavedRecipe } from "@/lib/types";
 import { CloseButton, SlideOver, iconBtn } from "./controls";
@@ -9,6 +10,7 @@ import RecipeDetails from "./RecipeDetails";
 
 export default function SavedDrawer({ saved, onClose, onRemove }: { saved: SavedRecipe[]; onClose: () => void; onRemove: (id: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  const macros = useMacrosVisible();
   return (
     <SlideOver labelledBy="saved-title" onClose={onClose} width="max-w-md" testId="saved-drawer">
       <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
@@ -34,7 +36,9 @@ export default function SavedDrawer({ saved, onClose, onRemove }: { saved: Saved
                       <span>
                         <span className="block font-serif text-[1.2rem] leading-tight">{recipe.name}</span>
                         <span className="num text-[11px] text-stone">
-                          {fmtInt(recipe.nutrition.per_serving.calories)} kcal, {Math.round(recipe.nutrition.per_serving.protein_g)} g protein, saved{" "}
+                          {macros && recipe.nutrition
+                            ? `${fmtInt(recipe.nutrition.per_serving.calories)} kcal, ${Math.round(recipe.nutrition.per_serving.protein_g)} g protein, saved `
+                            : "Saved "}
                           {new Date(savedAt).toLocaleDateString()}
                         </span>
                       </span>
