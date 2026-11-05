@@ -20,7 +20,7 @@ export default async function Image() {
         <div style={{ display: "flex", gap: 14 }}>
           {days.map((d, i) => (
             <div key={d} style={{ display: "flex", flexDirection: "column", gap: 8, width: 136, padding: 14, borderRadius: 8, border: "2px solid #e6e2d8", background: "#ffffff" }}>
-              <div style={{ fontSize: 30, color: "#6e6a63" }}>{d}</div>
+              <div style={{ fontSize: 30, color: "#64605a" }}>{d}</div>
               <div style={{ height: 10, width: "100%", borderRadius: 4, background: ["#c85a32", "#4a6b53", "#d49a35", "#3b5266"][i % 4] }} />
             </div>
           ))}

@@ -16,7 +16,7 @@ const PLOT_H = 140;
 const AXIS_W = 34;
 const X_AXIS_H = 20;
 const GRID = "#e6e2d8";
-const AXIS_TEXT = "#6e6a63";
+const AXIS_TEXT = "#64605a";
 
 /** A clean axis maximum (1, 2, 2.5, 5 × 10^n) at or above `v`. */
 export function niceMax(v: number): number {

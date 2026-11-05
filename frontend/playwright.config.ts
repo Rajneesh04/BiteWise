@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     trace: "retain-on-failure",
+    // Animations finish instantly, so accessibility scans never catch half-faded colours.
+    reducedMotion: "reduce",
     launchOptions: executablePath ? { executablePath } : {},
   },
   projects: [

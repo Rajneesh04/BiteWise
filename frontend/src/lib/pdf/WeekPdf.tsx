@@ -39,7 +39,7 @@ export function registerPdfFonts(origin: string) {
 }
 
 const INK = "#1c1b18";
-const STONE = "#6e6a63";
+const STONE = "#64605a";
 const LINE = "#e6e2d8";
 const TERRACOTTA = "#c85a32";
 const SAGE = "#4a6b53";

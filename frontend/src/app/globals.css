@@ -7,10 +7,10 @@
   --color-line: #e6e2d8;
   --color-line-strong: #d3cdbf;
   --color-ink: #1c1b18;
-  --color-stone: #6e6a63;
+  --color-stone: #64605a;
   --color-terracotta: #c85a32;
   /* Same hue, darkened so white button text meets WCAG AA (5.4:1). */
-  --color-terracotta-deep: #b04b27;
+  --color-terracotta-deep: #a64522;
   --color-terracotta-wash: #f6e8e0;
   --color-sage: #4a6b53;
   --color-sage-wash: #e8eee9;

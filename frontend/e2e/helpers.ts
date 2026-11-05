@@ -84,8 +84,14 @@ export async function stubGoogle(context: BrowserContext) {
   );
 }
 
+/** Waits until no CSS animation or transition is running, so contrast is measured on final colours. */
+export async function settleAnimations(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), undefined, { timeout: 5_000 }).catch(() => {});
+}
+
 /** Serious and critical axe violations on the current page. */
 export async function axeViolations(page: Page): Promise<string[]> {
+  await settleAnimations(page);
   const { default: AxeBuilder } = await import("@axe-core/playwright");
   const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   return r.violations
