@@ -35,14 +35,14 @@ export default function PrivacyPage() {
       <p>MenuGoblin sets only the cookies it needs to work:</p>
       <ul>
         <li>
-          <strong>bw_session</strong>: keeps you signed in (up to 30 days, or until you sign out).
+          <strong>mg_session</strong>: keeps you signed in (up to 30 days, or until you sign out).
         </li>
         <li>
-          <strong>bw_guest</strong>: a random anonymous ID, so your free guest allowance and your guest week can be recognised without an account (up to about 13
+          <strong>mg_guest</strong>: a random anonymous ID, so your free guest allowance and your guest week can be recognised without an account (up to about 13
           months). It contains nothing about you.
         </li>
         <li>
-          <strong>bw_nonce</strong>: a short-lived random value that checks a Google sign-in was started on this site.
+          <strong>mg_nonce</strong>: a short-lived random value that checks a Google sign-in was started on this site.
         </li>
       </ul>
       <p>

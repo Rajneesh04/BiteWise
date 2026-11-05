@@ -2,7 +2,7 @@ import { hydratePreferences } from "./preferences";
 import { hydrateStudio, isWeekPlan, type SavedWeek } from "./studio";
 
 /** Plan files are JSON so they can be moved between browsers or devices. */
-export const PLAN_FILE_FORMAT = "bitewise.week";
+export const PLAN_FILE_FORMAT = "menugoblin.week";
 export const PLAN_FILE_VERSION = 1;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 

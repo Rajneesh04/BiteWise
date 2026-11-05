@@ -86,7 +86,7 @@ test("privacy and terms describe accounts, cookies and server storage", async ({
     await expect(page.getByRole("heading", { level: 2, name: h, exact: true })).toBeVisible();
   }
   const privacy = await page.locator("article").innerText();
-  for (const cookie of ["bw_session", "bw_guest", "bw_nonce"]) expect(privacy).toContain(cookie);
+  for (const cookie of ["mg_session", "mg_guest", "mg_nonce"]) expect(privacy).toContain(cookie);
   expect(privacy).toContain("Render");
   expect(privacy).toContain("Anthropic");
   expect(privacy).not.toMatch(/no accounts|sets no cookies|don.t store your plans|no database/i);

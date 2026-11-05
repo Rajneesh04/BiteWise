@@ -45,7 +45,7 @@ export async function readJsonBody(req: Request): Promise<Record<string, unknown
 
 /**
  * Register the session with the backend (`POST /api/auth/session`: upserts the user, links the guest
- * and moves the guest's plans), then set `bw_session` and return the backend's `Me` JSON.
+ * and moves the guest's plans), then set `mg_session` and return the backend's `Me` JSON.
  */
 export async function completeSignIn(req: Request, user: SessionUser, extraCookies: string[] = []): Promise<Response> {
   const guest = guestIdentity(req);

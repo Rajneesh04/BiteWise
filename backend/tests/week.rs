@@ -699,7 +699,7 @@ fn invented_titles_are_rejected_and_standard_names_pass() {
 
 // ---------- HTTP ----------
 
-/// Calls as one guest (the proxy's `bw_guest` cookie), so saved plans are owned.
+/// Calls as one guest (the proxy's `mg_guest` cookie), so saved plans are owned.
 async fn call(app: &axum::Router, path: &str, body: Value) -> (StatusCode, Value) {
     let req = Request::builder()
         .method("POST")

@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { NONCE_COOKIE, NONCE_MAX_AGE, serializeCookie, sessionsEnabled } from "@/lib/server/session";
 
 /**
- * A fresh one-time nonce for Google Identity Services, remembered in the `bw_nonce` cookie, plus the
+ * A fresh one-time nonce for Google Identity Services, remembered in the `mg_nonce` cookie, plus the
  * public client id. `clientId` is null when Google sign-in isn't configured (the UI then hides it).
  */
 export async function GET() {

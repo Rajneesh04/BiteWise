@@ -1,18 +1,18 @@
 /**
  * Identity cookies for the Next server (server-only: never import from client components).
  *
- *   bw_session  HS256 JWT signed with SESSION_SECRET: {sub, email, name, picture}, 30 days
- *   bw_guest    random UUIDv4 naming an anonymous visitor, 400 days
- *   bw_nonce    one-time nonce for the Google ID token, 30 minutes
+ *   mg_session  HS256 JWT signed with SESSION_SECRET: {sub, email, name, picture}, 30 days
+ *   mg_guest    random UUIDv4 naming an anonymous visitor, 400 days
+ *   mg_nonce    one-time nonce for the Google ID token, 30 minutes
  *
  * All are HttpOnly, SameSite=Lax, Path=/, and Secure when the public origin (APP_ORIGIN, else
  * BITEWISE_SITE_URL) is https, or in production when neither is set. See docs/freemium.md §2.
  */
 import { SignJWT, jwtVerify } from "jose";
 
-export const SESSION_COOKIE = "bw_session";
-export const GUEST_COOKIE = "bw_guest";
-export const NONCE_COOKIE = "bw_nonce";
+export const SESSION_COOKIE = "mg_session";
+export const GUEST_COOKIE = "mg_guest";
+export const NONCE_COOKIE = "mg_nonce";
 
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 export const GUEST_MAX_AGE = 400 * 24 * 60 * 60;
@@ -93,7 +93,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 export const isGuestId = (v: string | null | undefined): v is string => !!v && UUID_RE.test(v);
 
 /**
- * The visitor's guest id from `bw_guest`, or a fresh one. `cookie` is the Set-Cookie value to send
+ * The visitor's guest id from `mg_guest`, or a fresh one. `cookie` is the Set-Cookie value to send
  * when the id is new (null when the browser already has a valid one).
  */
 export function guestIdentity(req: Request): { id: string; cookie: string | null } {

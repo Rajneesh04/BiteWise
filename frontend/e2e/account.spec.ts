@@ -214,7 +214,7 @@ test("auth routes, the guest cookie and identity headers", async ({ page, contex
   const body = await nonce.json();
   expect(body.clientId).toBe("e2e.apps.googleusercontent.com");
   expect(body.nonce).toMatch(/^[A-Za-z0-9_-]{20,}$/);
-  expect(nonce.headers()["set-cookie"]).toMatch(/bw_nonce=.*HttpOnly.*SameSite=Lax/i);
+  expect(nonce.headers()["set-cookie"]).toMatch(/mg_nonce=.*HttpOnly.*SameSite=Lax/i);
   expect((await request.post("/api/auth/google", { data: { credential: "bogus" } })).status()).toBe(401);
   expect((await request.post("/api/auth/dev", { headers: { "content-type": "text/plain" }, data: "x" })).status()).toBe(415);
   expect((await request.post("/api/auth/logout", { data: {} })).status()).toBe(204);
@@ -225,7 +225,7 @@ test("auth routes, the guest cookie and identity headers", async ({ page, contex
 
   // The browser got an HttpOnly guest cookie (set by the first /api call, GET /api/me).
   await expect(page.getByTestId("usage-hint")).toBeVisible();
-  const guest = (await context.cookies()).find((c) => c.name === "bw_guest");
+  const guest = (await context.cookies()).find((c) => c.name === "mg_guest");
   expect(guest?.value).toMatch(/^[0-9a-f-]{36}$/);
   expect(guest?.httpOnly).toBe(true);
   expect(guest?.sameSite).toBe("Lax");
@@ -237,6 +237,6 @@ test("auth routes, the guest cookie and identity headers", async ({ page, contex
   expect(me.user).toBeNull();
   expect(me.tier).toBe("guest");
   // A forged session cookie is ignored too.
-  await context.addCookies([{ name: "bw_session", value: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.forged", url: page.url() }]);
+  await context.addCookies([{ name: "mg_session", value: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.forged", url: page.url() }]);
   expect((await (await page.request.get("/api/me")).json()).user).toBeNull();
 });

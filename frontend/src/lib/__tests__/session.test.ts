@@ -57,21 +57,21 @@ describe("session tokens", () => {
 
 describe("cookies", () => {
   it("parses and serializes", () => {
-    expect(parseCookies("a=1; bw_guest=x%20y; a=2")).toEqual({ a: "1", bw_guest: "x y" });
+    expect(parseCookies("a=1; mg_guest=x%20y; a=2")).toEqual({ a: "1", mg_guest: "x y" });
     expect(parseCookies(null)).toEqual({});
-    const c = serializeCookie("bw_session", "v", 60, false);
-    expect(c).toBe("bw_session=v; Path=/; Max-Age=60; HttpOnly; SameSite=Lax");
+    const c = serializeCookie("mg_session", "v", 60, false);
+    expect(c).toBe("mg_session=v; Path=/; Max-Age=60; HttpOnly; SameSite=Lax");
     process.env.APP_ORIGIN = "https://bitewise.example";
-    expect(serializeCookie("bw_session", "v", 60)).toContain("; Secure");
-    expect(serializeCookie("bw_session", "", 0)).toContain("Max-Age=0");
+    expect(serializeCookie("mg_session", "v", 60)).toContain("; Secure");
+    expect(serializeCookie("mg_session", "", 0)).toContain("Max-Age=0");
   });
 
   it("keeps a valid guest id and replaces anything else", () => {
     const id = "6f1c2b9e-1d2a-4c3b-8a7f-0e1d2c3b4a59";
-    expect(guestIdentity(req({ cookie: `bw_guest=${id}` }))).toEqual({ id, cookie: null });
-    const fresh = guestIdentity(req({ cookie: "bw_guest=not-a-uuid" }));
+    expect(guestIdentity(req({ cookie: `mg_guest=${id}` }))).toEqual({ id, cookie: null });
+    const fresh = guestIdentity(req({ cookie: "mg_guest=not-a-uuid" }));
     expect(isGuestId(fresh.id)).toBe(true);
-    expect(fresh.cookie).toMatch(/^bw_guest=[0-9a-f-]{36}; Path=\/; Max-Age=34560000; HttpOnly; SameSite=Lax$/);
+    expect(fresh.cookie).toMatch(/^mg_guest=[0-9a-f-]{36}; Path=\/; Max-Age=34560000; HttpOnly; SameSite=Lax$/);
   });
 });
 
@@ -90,7 +90,7 @@ describe("public origin and Secure cookies", () => {
     expect(secureCookies()).toBe(false);
     setEnv({ NODE_ENV: "production" });
     expect(secureCookies()).toBe(true);
-    expect(serializeCookie("bw_guest", "v", 60)).toContain("; Secure");
+    expect(serializeCookie("mg_guest", "v", 60)).toContain("; Secure");
     setEnv({ BITEWISE_SITE_URL: "http://localhost:3000" });
     expect(secureCookies()).toBe(false);
     setEnv({ BITEWISE_SITE_URL: "https://bitewise.example", NODE_ENV: "development" });

@@ -80,8 +80,8 @@ describe("plan files", () => {
   it("rejects other files with a reason", () => {
     expect(parsePlan("not json")).toEqual({ ok: false, message: "That file isn't valid JSON." });
     expect(parsePlan(JSON.stringify({ hello: 1 })).ok).toBe(false);
-    expect(parsePlan(JSON.stringify({ format: "bitewise.week", version: 99, week })).ok).toBe(false);
-    expect(parsePlan(JSON.stringify({ format: "bitewise.week", version: 1, week: { ...week, plan: { id: "x" } } })).ok).toBe(false);
+    expect(parsePlan(JSON.stringify({ format: "menugoblin.week", version: 99, week })).ok).toBe(false);
+    expect(parsePlan(JSON.stringify({ format: "menugoblin.week", version: 1, week: { ...week, plan: { id: "x" } } })).ok).toBe(false);
   });
 });
 

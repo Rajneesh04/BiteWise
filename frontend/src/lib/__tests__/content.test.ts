@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LEGACY_KEYS, STORAGE_KEYS, migrateLegacyKeys } from "../storage";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { STORAGE_KEYS } from "../storage";
 import { MAX_EVENT_BYTES, shapeEvent, track } from "../track";
 
 describe("track payload shaping", () => {
@@ -54,56 +54,10 @@ describe("track()", () => {
   });
 });
 
-describe("storage key migration", () => {
-  beforeEach(() => localStorage.clear());
-
-  it("uses bitewise.* keys", () => {
-    expect(STORAGE_KEYS.SAVED_KEY).toBe("bitewise.saved.v1");
-    expect(STORAGE_KEYS.PREFS_KEY).toBe("bitewise.preferences.v1");
-    expect(Object.values(STORAGE_KEYS).every((k) => k.startsWith("bitewise."))).toBe(true);
-  });
-
-  it("copies old values when the new key is absent and removes the old keys", () => {
-    localStorage.setItem("menugoblin.saved.v1", '[{"saved":1}]');
-    localStorage.setItem("menugoblin.preferences.v1", '{"servings":2}');
-    migrateLegacyKeys(localStorage);
-    expect(localStorage.getItem("bitewise.saved.v1")).toBe('[{"saved":1}]');
-    expect(localStorage.getItem("bitewise.preferences.v1")).toBe('{"servings":2}');
-    expect(localStorage.getItem("menugoblin.saved.v1")).toBeNull();
-    expect(localStorage.getItem("menugoblin.preferences.v1")).toBeNull();
-  });
-
-  it("never overwrites a newer value, but still removes the old key", () => {
-    localStorage.setItem("menugoblin.preferences.v1", '{"servings":2}');
-    localStorage.setItem("bitewise.preferences.v1", '{"servings":4}');
-    migrateLegacyKeys(localStorage);
-    expect(localStorage.getItem("bitewise.preferences.v1")).toBe('{"servings":4}');
-    expect(localStorage.getItem("menugoblin.preferences.v1")).toBeNull();
-  });
-
-  it("is a no-op without old keys and keeps the old key if copying fails", () => {
-    migrateLegacyKeys(localStorage);
-    expect(localStorage.length).toBe(0);
-
-    const data = new Map<string, string>([["menugoblin.saved.v1", "[]"]]);
-    const failing = {
-      getItem: (k: string) => data.get(k) ?? null,
-      setItem: () => {
-        throw new Error("QuotaExceededError");
-      },
-      removeItem: (k: string) => void data.delete(k),
-    } as unknown as Storage;
-    expect(() => migrateLegacyKeys(failing)).not.toThrow();
-    expect(data.get("menugoblin.saved.v1")).toBe("[]");
-  });
-
-  it("runs automatically on first storage access", async () => {
-    vi.resetModules();
-    const recipe = { id: "r1", name: "Dal", ingredients: [], steps: [] };
-    localStorage.setItem(LEGACY_KEYS[0][0], JSON.stringify([{ recipe, savedAt: "2026-11-01T00:00:00Z" }]));
-    const fresh = await import("../storage");
-    expect(fresh.loadSaved().map((s) => s.recipe.id)).toEqual(["r1"]);
-    expect(localStorage.getItem("menugoblin.saved.v1")).toBeNull();
-    expect(localStorage.getItem("bitewise.saved.v1")).not.toBeNull();
+describe("storage keys", () => {
+  it("uses menugoblin.* keys", () => {
+    expect(STORAGE_KEYS.SAVED_KEY).toBe("menugoblin.saved.v1");
+    expect(STORAGE_KEYS.PREFS_KEY).toBe("menugoblin.preferences.v1");
+    expect(Object.values(STORAGE_KEYS).every((k) => k.startsWith("menugoblin."))).toBe(true);
   });
 });

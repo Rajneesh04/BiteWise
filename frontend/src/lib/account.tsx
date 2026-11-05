@@ -92,7 +92,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   /** When GIS was last initialised with a fresh nonce (0 = never). */
   const nonceAt = useRef(0);
-  /** Initialisations run one after another, so the bw_nonce cookie always matches the nonce GIS holds. */
+  /** Initialisations run one after another, so the mg_nonce cookie always matches the nonce GIS holds. */
   const initChain = useRef<Promise<void>>(Promise.resolve());
 
   /** Fetch a fresh nonce and (re-)initialise GIS with it. Each nonce is good for one sign-in. */

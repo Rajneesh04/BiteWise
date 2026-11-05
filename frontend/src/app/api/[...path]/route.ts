@@ -15,7 +15,7 @@ import { verifyTurnstile } from "@/lib/server/turnstile";
  *   TURNSTILE_SECRET_KEY      when set, week generation requires a Turnstile token (x-turnstile-token)
  *   APP_ORIGIN                public origin (else BITEWISE_SITE_URL, else the request's own origin);
  *                             POSTs from any other Origin are refused (403 bad_origin)
- *   SESSION_SECRET            verifies bw_session; only a verified session becomes x-bitewise-user
+ *   SESSION_SECRET            verifies mg_session; only a verified session becomes x-bitewise-user
  *
  * Identity headers (x-bitewise-*) are always built here; anything the browser sends is dropped.
  */

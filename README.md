@@ -1,6 +1,6 @@
 # MenuGoblin 🍽️⚡
 
-> Product name: **MenuGoblin** ([menugoblin.food](https://menugoblin.food)). The repository, crate, Docker images, `BITEWISE_*` environment variables, cookies (`bw_*`), localStorage keys (`bitewise.*`) and the plan-file format id (`bitewise.week`) keep the old internal name so existing deployments, sessions and saved data keep working.
+> Product name: **MenuGoblin** ([menugoblin.food](https://menugoblin.food)). The repository, crate, Docker images, `BITEWISE_*` environment variables and internal `x-bitewise-*` headers keep the old internal name so existing deployment settings keep working. Cookies are `mg_*`, localStorage keys `menugoblin.*`, and plan files use format id `menugoblin.week`.
 
 > Smart meal planning, calculated nutrition, and precision ingredient swaps.
 
@@ -17,7 +17,7 @@ docker-compose.yml
 render.yaml
 ```
 
-The browser only talks to the Next.js origin. `/api/*` is handled by a route handler (`frontend/src/app/api/[...path]/route.ts`) that forwards an allowlist of routes to the Rust backend, adding a shared secret, the visitor's IP, an anonymous visitor id (`bw_guest` cookie) and, for signed-in visitors, the verified Google account (`bw_session` cookie). Provider credentials and the backend address never reach the browser.
+The browser only talks to the Next.js origin. `/api/*` is handled by a route handler (`frontend/src/app/api/[...path]/route.ts`) that forwards an allowlist of routes to the Rust backend, adding a shared secret, the visitor's IP, an anonymous visitor id (`mg_guest` cookie) and, for signed-in visitors, the verified Google account (`mg_session` cookie). Provider credentials and the backend address never reach the browser.
 
 ---
 
@@ -125,7 +125,7 @@ When a signed-in user runs out, the dialog shows the reset date and asks whether
 
 **Feedback.** The Feedback button on every page opens a form (rating, category, message, optional contact) stored in the `feedback` table and listed on `/admin`.
 
-**Sign-in.** Google Identity Services issues an ID token; `POST /api/auth/google` verifies it (RS256 against Google's keys, audience, issuer, expiry, a one-time nonce cookie, verified email) and sets an HttpOnly `bw_session` cookie (HS256 JWT, 30 days). The proxy forwards the verified account to the backend, which trusts identity headers only with the internal key. Setup: Google Cloud Console → Credentials → OAuth client ID → *Web application*; add your origin (and `http://localhost:3000` for local testing) to *Authorized JavaScript origins*; set `GOOGLE_CLIENT_ID` and `SESSION_SECRET` on the frontend. The default scopes (openid, email, profile) need no Google verification; showing your logo and name on the consent screen needs brand verification (a few business days).
+**Sign-in.** Google Identity Services issues an ID token; `POST /api/auth/google` verifies it (RS256 against Google's keys, audience, issuer, expiry, a one-time nonce cookie, verified email) and sets an HttpOnly `mg_session` cookie (HS256 JWT, 30 days). The proxy forwards the verified account to the backend, which trusts identity headers only with the internal key. Setup: Google Cloud Console → Credentials → OAuth client ID → *Web application*; add your origin (and `http://localhost:3000` for local testing) to *Authorized JavaScript origins*; set `GOOGLE_CLIENT_ID` and `SESSION_SECRET` on the frontend. The default scopes (openid, email, profile) need no Google verification; showing your logo and name on the consent screen needs brand verification (a few business days).
 
 **Local testing without Google:** set `BITEWISE_DEV_LOGIN=1` on both services and `POST /api/auth/dev {"email","name"}`. The Playwright suite does this. Never set it in production; the backend refuses to start with it when `BITEWISE_REQUIRE_DATABASE` is set.
 
@@ -203,7 +203,7 @@ Rate limits, the token budget and metrics are kept in memory per backend instanc
 | `BITEWISE_CONTACT_EMAIL` | — | Shown on the privacy and terms pages |
 | `BITEWISE_SITE_URL` | — | *build*: public URL for canonical links, `sitemap.xml` and social cards (Docker build argument) |
 | `GOOGLE_CLIENT_ID` | — | Google OAuth client id. Without it (or `SESSION_SECRET`) sign-in is hidden. |
-| `SESSION_SECRET` | — | Signs `bw_session`; 32+ characters (`openssl rand -base64 32`) |
+| `SESSION_SECRET` | — | Signs `mg_session`; 32+ characters (`openssl rand -base64 32`) |
 | `APP_ORIGIN` | `BITEWISE_SITE_URL` | Public origin; POSTs from other origins get `403 bad_origin`; `https` enables Secure cookies |
 | `BITEWISE_DEV_LOGIN` | unset | `1`: enables `POST /api/auth/dev` (local testing only) |
 
