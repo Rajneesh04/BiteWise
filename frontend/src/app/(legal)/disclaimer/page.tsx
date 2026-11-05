@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: "Health disclaimer", description: "BiteWise gives meal-planning help, not medical or dietetic advice." };
+export const metadata: Metadata = { title: "Health disclaimer", description: "MenuGoblin gives meal-planning help, not medical or dietetic advice." };
 
 export default function DisclaimerPage() {
   return (
@@ -10,7 +10,7 @@ export default function DisclaimerPage() {
 
       <h2>Not medical advice</h2>
       <p>
-        BiteWise is a meal-planning tool. It is not a doctor, a registered dietitian or a medical device, and nothing it produces is medical, dietetic or
+        MenuGoblin is a meal-planning tool. It is not a doctor, a registered dietitian or a medical device, and nothing it produces is medical, dietetic or
         nutritional advice for your individual situation.
       </p>
       <p>
@@ -28,7 +28,7 @@ export default function DisclaimerPage() {
       <p>
         Allergies and avoid lists are checked against ingredient names. That cannot catch every hidden source, such as ingredients inside sauces, stocks or spice
         mixes, or cross-contact during manufacturing. Always read product labels and use your own judgement. If you have a severe allergy, don&apos;t rely on
-        BiteWise to keep you safe.
+        MenuGoblin to keep you safe.
       </p>
 
       <h2>AI-written recipes</h2>

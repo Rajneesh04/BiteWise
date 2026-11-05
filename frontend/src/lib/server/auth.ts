@@ -72,7 +72,7 @@ export async function completeSignIn(req: Request, user: SessionUser, extraCooki
     });
   } catch (e) {
     console.error(JSON.stringify({ msg: "auth session: backend unreachable", error: String(e) }));
-    return errorJson(503, "backend_unavailable", "BiteWise is temporarily unavailable. Please try again in a minute.", 30);
+    return errorJson(503, "backend_unavailable", "MenuGoblin is temporarily unavailable. Please try again in a minute.", 30);
   }
   const body = await upstream.text();
   const out = new Headers({ "content-type": upstream.headers.get("content-type") ?? "application/json", ...NO_STORE });

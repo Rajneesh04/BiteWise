@@ -115,7 +115,7 @@ test("downloads an A4 PDF", async ({ page }) => {
   await signIn(page);
   await planWeek(page);
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 45_000 }), page.getByTestId("download-pdf").click()]);
-  expect(download.suggestedFilename()).toMatch(/^bitewise-week-\d{4}-\d{2}-\d{2}\.pdf$/);
+  expect(download.suggestedFilename()).toMatch(/^menugoblin-week-\d{4}-\d{2}-\d{2}\.pdf$/);
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const c of stream) chunks.push(c as Buffer);
@@ -204,7 +204,7 @@ test("exports a plan and imports it into a fresh browser", async ({ page }, test
   await planWeek(page);
   const first = await cell(page, 0, "lunch").getByTestId("meal-title").textContent();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-plan").click()]);
-  expect(download.suggestedFilename()).toMatch(/^bitewise-week-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(download.suggestedFilename()).toMatch(/^menugoblin-week-\d{4}-\d{2}-\d{2}\.json$/);
   const file = testInfo.outputPath("plan.json");
   await download.saveAs(file);
 
@@ -222,7 +222,7 @@ test("exports a plan and imports it into a fresh browser", async ({ page }, test
   await expect(cell(page, 0, "lunch").getByTestId("meal-title")).toHaveText(first ?? "");
 
   await page.getByTestId("import-plan-input").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
-  await expect(page.getByTestId("banner-error")).toContainText("isn't a BiteWise plan");
+  await expect(page.getByTestId("banner-error")).toContainText("isn't a MenuGoblin plan");
 });
 
 test("dialogs trap focus and Escape closes only the top one", async ({ page }) => {

@@ -77,7 +77,7 @@ function AdminNotFound() {
       <p className="mt-3 text-[14px] text-stone">
         That page isn&apos;t on the menu.{" "}
         <Link href="/" className="underline underline-offset-2">
-          Back to BiteWise
+          Back to MenuGoblin
         </Link>
       </p>
     </main>
@@ -277,7 +277,7 @@ export default function AdminDashboard() {
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 sm:px-6">
         <Link href="/" className="display text-[1.7rem] leading-none text-ink">
-          BiteWise
+          MenuGoblin
         </Link>
         <span className="text-[13px] font-semibold text-stone">Admin</span>
       </header>

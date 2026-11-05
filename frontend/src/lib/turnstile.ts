@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-/** Minimal surface of the Cloudflare Turnstile explicit-rendering API that BiteWise uses. */
+/** Minimal surface of the Cloudflare Turnstile explicit-rendering API that MenuGoblin uses. */
 interface TurnstileApi {
   render(container: HTMLElement, options: Record<string, unknown>): string;
   execute(container: HTMLElement | string): void;

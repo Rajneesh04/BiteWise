@@ -95,7 +95,7 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
   const note = "Nutrition values are estimates calculated from ingredient weights and reference tables. Check labels for allergens.";
 
   return (
-    <Document title="BiteWise weekly menu" author="BiteWise" subject="7-day meal plan and grocery checklist">
+    <Document title="MenuGoblin weekly menu" author="MenuGoblin" subject="7-day meal plan and grocery checklist">
       {/* Page 1: A4 landscape matrix */}
       <Page size="A4" orientation="landscape" style={s.page}>
         <View style={s.header}>
@@ -194,7 +194,7 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
 
         <View style={s.footnote} fixed>
           <Text>{note}</Text>
-          <Text>BiteWise, {stamp}</Text>
+          <Text>MenuGoblin, {stamp}</Text>
         </View>
       </Page>
 

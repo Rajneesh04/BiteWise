@@ -11,7 +11,7 @@ export async function downloadWeekPdf(input: WeekPdfInput): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `bitewise-week-${input.generatedAt.toISOString().slice(0, 10)}.pdf`;
+  a.download = `menugoblin-week-${input.generatedAt.toISOString().slice(0, 10)}.pdf`;
   document.body.appendChild(a);
   a.click();
   a.remove();

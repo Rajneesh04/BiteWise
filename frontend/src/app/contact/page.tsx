@@ -6,7 +6,7 @@ import { PageShell, linkSecondary } from "@/components/PageShell";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "How to reach BiteWise: email, feedback, account deletion and privacy requests.",
+  description: "How to reach MenuGoblin: email, feedback, account deletion and privacy requests.",
 };
 
 export default function ContactPage() {
@@ -41,12 +41,12 @@ export default function ContactPage() {
           request from that address. We&apos;ll confirm once it&apos;s done, within 30 days. The same goes for a copy of your data or a correction.
         </p>
         <p>
-          Guest plans aren&apos;t linked to a name or email. To remove them, clear BiteWise&apos;s cookies and site data in your browser; the server copy is deleted
+          Guest plans aren&apos;t linked to a name or email. To remove them, clear MenuGoblin&apos;s cookies and site data in your browser; the server copy is deleted
           as described in the <Link href="/privacy">privacy policy</Link>.
         </p>
 
         <h2>Payments</h2>
-        <p>BiteWise doesn&apos;t take payments, so there is nothing to refund or cancel.</p>
+        <p>MenuGoblin doesn&apos;t take payments, so there is nothing to refund or cancel.</p>
       </article>
     </PageShell>
   );

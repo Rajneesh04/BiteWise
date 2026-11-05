@@ -7,7 +7,7 @@ import { ALWAYS_FREE, PLAN_ROWS, RESET_NOTE, type Cell } from "./plans";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "BiteWise is free. Plan a fully customised week as a guest, or sign in with Google for four weeks a month, calories and macros, and PDF export.",
+  description: "MenuGoblin is free. Plan a fully customised week as a guest, or sign in with Google for four weeks a month, calories and macros, and PDF export.",
 };
 
 function CellText({ cell }: { cell: Cell }) {
@@ -24,7 +24,7 @@ export default function PricingPage() {
     <PageShell wide>
       <h1 className="display text-[2.8rem] leading-[1.05] text-ink">Pricing</h1>
       <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-ink">
-        BiteWise is free. Plan a full week as a guest with no sign-in, with your own targets, cuisines and requests. Sign in with Google for a free account with more weeks, calories and macros, and PDF and export.
+        MenuGoblin is free. Plan a full week as a guest with no sign-in, with your own targets, cuisines and requests. Sign in with Google for a free account with more weeks, calories and macros, and PDF and export.
       </p>
 
       <div className="mt-8 grid gap-3 sm:grid-cols-2">

@@ -102,7 +102,7 @@ export function FeedbackDialog({ email, planId, onClose }: { email?: string | nu
       if (res.ok) setSent(true);
       else setErrors(await errorsFrom(res));
     } catch {
-      setErrors({ form: "We couldn't reach BiteWise. Check your connection and try again." });
+      setErrors({ form: "We couldn't reach MenuGoblin. Check your connection and try again." });
     } finally {
       setSending(false);
     }
@@ -145,7 +145,7 @@ export function FeedbackDialog({ email, planId, onClose }: { email?: string | nu
         <form onSubmit={submit} noValidate className="flex-1 space-y-5 overflow-y-auto px-5 py-5 scroll-quiet sm:px-6">
           <fieldset aria-describedby={describedBy("rating")}>
             <legend className="text-[13px] font-semibold text-ink">
-              How is BiteWise so far? <span className="font-normal text-stone">(optional)</span>
+              How is MenuGoblin so far? <span className="font-normal text-stone">(optional)</span>
             </legend>
             <div className="mt-2 flex items-center gap-1">
               {[1, 2, 3, 4, 5].map((n) => {

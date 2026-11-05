@@ -1,4 +1,4 @@
-# BiteWise dish catalog — authoring spec
+# MenuGoblin dish catalog — authoring spec
 
 The catalog is `backend/data/dishes.jsonl`: one dish per line, JSON Lines, UTF-8, compiled into the backend. Edit it directly, then run
 `python3 -I backend/data/dishes/validate.py backend/data/dishes.jsonl` and `cargo test --test catalog`. Every line is one JSON object:

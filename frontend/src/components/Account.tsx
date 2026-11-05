@@ -241,7 +241,7 @@ function SignInPrompt({ reason }: { reason: SignInReason }) {
     <CenterModal labelledBy="sign-in-title" onClose={closePrompt} testId="sign-in-prompt" width="max-w-md">
       <div className="flex items-start justify-between gap-3 px-6 pt-5">
         <h2 id="sign-in-title" className="display text-[1.9rem] leading-tight text-ink">
-          {HEADLINE[reason] ?? "Sign in to BiteWise"}
+          {HEADLINE[reason] ?? "Sign in to MenuGoblin"}
         </h2>
         <CloseButton onClick={closePrompt} label="Close" />
       </div>

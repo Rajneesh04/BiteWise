@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContactEmail } from "@/components/ContactEmail";
 
-export const metadata: Metadata = { title: "Terms of use", description: "The terms for using BiteWise, as a guest or with a free account." };
+export const metadata: Metadata = { title: "Terms of use", description: "The terms for using MenuGoblin, as a guest or with a free account." };
 
 // TODO(operator): set a postal address for notices before launch. Until then a clearly marked
 // placeholder is shown in "Governing law and contact". src/lib/site.ts has no postal address.
@@ -14,11 +14,11 @@ export default function TermsPage() {
       <h1>Terms of use</h1>
       <p className="updated">Last updated 4 November 2026</p>
 
-      <p>By using BiteWise you agree to these terms. If you don&apos;t agree, please don&apos;t use the service.</p>
+      <p>By using MenuGoblin you agree to these terms. If you don&apos;t agree, please don&apos;t use the service.</p>
 
       <h2>The service</h2>
       <p>
-        BiteWise generates meal plans, recipes, grocery lists and printable plans from the information you enter. You can use it as a guest, or sign in with Google
+        MenuGoblin generates meal plans, recipes, grocery lists and printable plans from the information you enter. You can use it as a guest, or sign in with Google
         to get a free account with more features and higher limits.
       </p>
 
@@ -26,7 +26,7 @@ export default function TermsPage() {
       <ul>
         <li>An account is for one person. Sign in only with a Google account that is yours.</li>
         <li>You are responsible for activity under your account. Tell us if you think someone else has used it.</li>
-        <li>You must be 18 or older, or use BiteWise with the involvement and permission of a parent or guardian.</li>
+        <li>You must be 18 or older, or use MenuGoblin with the involvement and permission of a parent or guardian.</li>
       </ul>
 
       <h2>Free usage limits</h2>
@@ -47,37 +47,37 @@ export default function TermsPage() {
 
       <h2>Not medical advice</h2>
       <p>
-        BiteWise is not medical or dietetic advice. Nutrition values are estimates and allergy checks are not guaranteed. Please read the{" "}
+        MenuGoblin is not medical or dietetic advice. Nutrition values are estimates and allergy checks are not guaranteed. Please read the{" "}
         <Link href="/disclaimer">health disclaimer</Link> before relying on a plan. You are responsible for what you cook and eat.
       </p>
 
       <h2>Payments</h2>
       <p>
-        BiteWise doesn&apos;t take payments at the moment. If paid packs are introduced, their price and terms will be shown before you buy, and nothing will be
+        MenuGoblin doesn&apos;t take payments at the moment. If paid packs are introduced, their price and terms will be shown before you buy, and nothing will be
         charged without your explicit purchase.
       </p>
 
       <h2>Your content</h2>
       <p>
         The plans and recipes you generate are yours to use for personal, non-commercial purposes. AI-written content may resemble recipes found elsewhere and is
-        provided without any claim of originality. Feedback you send us can be used to improve BiteWise.
+        provided without any claim of originality. Feedback you send us can be used to improve MenuGoblin.
       </p>
 
       <h2>Availability</h2>
       <p>
-        We try to keep BiteWise running, but it may be slow, interrupted or unavailable at times, for example during maintenance or when an AI provider is down. We
+        We try to keep MenuGoblin running, but it may be slow, interrupted or unavailable at times, for example during maintenance or when an AI provider is down. We
         may change, limit or stop the service, or any feature of it, at any time.
       </p>
 
       <h2>Ending your use</h2>
       <p>
-        You can stop using BiteWise at any time and ask us to delete your account through the <Link href="/contact">contact page</Link>. We may suspend or close an
+        You can stop using MenuGoblin at any time and ask us to delete your account through the <Link href="/contact">contact page</Link>. We may suspend or close an
         account, or block access, if these terms are broken or to protect the service and its users.
       </p>
 
       <h2>No warranty</h2>
       <p>
-        BiteWise is provided &quot;as is&quot; and &quot;as available&quot;, without warranties of any kind, including accuracy, fitness for a particular purpose
+        MenuGoblin is provided &quot;as is&quot; and &quot;as available&quot;, without warranties of any kind, including accuracy, fitness for a particular purpose
         or uninterrupted availability.
       </p>
 

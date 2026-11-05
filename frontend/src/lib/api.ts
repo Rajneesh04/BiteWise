@@ -67,8 +67,8 @@ export function cleanRequest(r?: string | null): string | undefined {
 }
 
 export const MESSAGES = {
-  network: "Can't reach BiteWise right now. Check your connection and try again.",
-  unavailable: "The BiteWise kitchen is temporarily unavailable. Please try again in a minute.",
+  network: "Can't reach MenuGoblin right now. Check your connection and try again.",
+  unavailable: "The MenuGoblin kitchen is temporarily unavailable. Please try again in a minute.",
   timeout: "Your week took too long to cook. Please try again.",
   dropped: "The connection dropped while your week was cooking. Please try again.",
 };

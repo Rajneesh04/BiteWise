@@ -4,7 +4,7 @@ import { ContactEmail } from "@/components/ContactEmail";
 
 export const metadata: Metadata = {
   title: "Privacy",
-  description: "What BiteWise collects when you sign in with Google or use it as a guest, where it is stored, who processes it and how to have it deleted.",
+  description: "What MenuGoblin collects when you sign in with Google or use it as a guest, where it is stored, who processes it and how to have it deleted.",
 };
 
 export default function PrivacyPage() {
@@ -14,8 +14,8 @@ export default function PrivacyPage() {
       <p className="updated">Last updated 4 November 2026</p>
 
       <p>
-        This policy explains what BiteWise collects, why, where it is kept and what you can ask us to do with it. BiteWise can be used as a guest or with a free
-        account that you create by signing in with Google. There are no payments on BiteWise at the moment.
+        This policy explains what MenuGoblin collects, why, where it is kept and what you can ask us to do with it. MenuGoblin can be used as a guest or with a free
+        account that you create by signing in with Google. There are no payments on MenuGoblin at the moment.
       </p>
 
       <h2>Signing in with Google</h2>
@@ -27,12 +27,12 @@ export default function PrivacyPage() {
         <li>your Google account ID, a number that identifies your account.</li>
       </ul>
       <p>
-        We use them to create and recognise your BiteWise account, show who is signed in, and contact you about your account or feedback. We never see your Google
+        We use them to create and recognise your MenuGoblin account, show who is signed in, and contact you about your account or feedback. We never see your Google
         password. The sign-in button is provided by Google, which processes the sign-in under its own privacy policy.
       </p>
 
       <h2>Cookies</h2>
-      <p>BiteWise sets only the cookies it needs to work:</p>
+      <p>MenuGoblin sets only the cookies it needs to work:</p>
       <ul>
         <li>
           <strong>bw_session</strong>: keeps you signed in (up to 30 days, or until you sign out).
@@ -51,7 +51,7 @@ export default function PrivacyPage() {
       </p>
 
       <h2>What we store on our servers</h2>
-      <p>To run BiteWise and keep the free limits fair, we store in our database:</p>
+      <p>To run MenuGoblin and keep the free limits fair, we store in our database:</p>
       <ul>
         <li>your account details (above), if you signed in;</li>
         <li>the weekly plans you generate, together with the preferences used for them (pantry, diet, cuisines, allergies and foods to avoid, servings, cooking time, calorie and macro targets, meal slots) and any special requests you typed;</li>
@@ -68,7 +68,7 @@ export default function PrivacyPage() {
       <h2>Stored in your browser</h2>
       <p>
         Your latest inputs, latest plan, saved recipes and grocery check marks are also kept in your browser&apos;s local storage, so the page loads quickly and
-        works if you come back later. Clearing your browser&apos;s site data for BiteWise removes this copy.
+        works if you come back later. Clearing your browser&apos;s site data for MenuGoblin removes this copy.
       </p>
 
       <h2>The AI that writes recipes</h2>
@@ -81,7 +81,7 @@ export default function PrivacyPage() {
 
       <h2>Analytics</h2>
       <p>
-        We measure how BiteWise is used with our own first-party product events (above), stored in our own database. We don&apos;t use third-party analytics,
+        We measure how MenuGoblin is used with our own first-party product events (above), stored in our own database. We don&apos;t use third-party analytics,
         advertising networks or trackers, and we don&apos;t sell or share your information for marketing.
       </p>
 
@@ -96,12 +96,12 @@ export default function PrivacyPage() {
       <h2>Your choices and requests</h2>
       <p>
         You can ask to see the information we hold about you, correct it, or delete your account and its plans. Self-service deletion isn&apos;t available yet:
-        send the request from the email address you sign in with, using the details on the <Link href="/contact">contact page</Link>. You can also use BiteWise as a
-        guest without signing in, sign out at any time, and clear BiteWise&apos;s cookies and site data in your browser.
+        send the request from the email address you sign in with, using the details on the <Link href="/contact">contact page</Link>. You can also use MenuGoblin as a
+        guest without signing in, sign out at any time, and clear MenuGoblin&apos;s cookies and site data in your browser.
       </p>
 
       <h2>Age</h2>
-      <p>You must be 18 or older to use BiteWise, or use it with the involvement and permission of a parent or guardian. It is not directed at children.</p>
+      <p>You must be 18 or older to use MenuGoblin, or use it with the involvement and permission of a parent or guardian. It is not directed at children.</p>
 
       <h2>Grievances</h2>
       <p>

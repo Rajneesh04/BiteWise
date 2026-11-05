@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt = "BiteWise: seven days of meals, sized to your macros";
+export const alt = "MenuGoblin: seven days of meals, sized to your macros";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -14,7 +14,7 @@ export default async function Image() {
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#f7f5f0", padding: 72, fontFamily: "Instrument Serif" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
           <div style={{ width: 56, height: 56, borderRadius: 12, background: "#c85a32" }} />
-          <div style={{ fontSize: 52, color: "#1c1b18" }}>BiteWise</div>
+          <div style={{ fontSize: 52, color: "#1c1b18" }}>MenuGoblin</div>
         </div>
         <div style={{ fontSize: 92, lineHeight: 1.02, color: "#1c1b18", maxWidth: 980 }}>Seven days of meals, sized to your macros.</div>
         <div style={{ display: "flex", gap: 14 }}>

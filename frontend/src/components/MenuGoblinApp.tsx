@@ -44,7 +44,7 @@ import WeekMatrix, { DAY_LOCK_LABEL, mealKey } from "./WeekMatrix";
 type Drawer = { kind: "week"; day: number; slot: MealSlot } | { kind: "single"; id: string } | null;
 type IngredientSwap = { recipe: Recipe; prefs: Preferences; apply: (r: Recipe) => void } | null;
 
-export default function BiteWiseApp() {
+export default function MenuGoblinApp() {
   return (
     <AccountProvider>
       <Studio />
@@ -336,7 +336,7 @@ function Studio() {
       const err = fail(e);
       setCellError(
         key,
-        err.code === "not_found" ? "This week isn't saved in your BiteWise account, so its dishes can't be swapped. Plan a new week to swap dishes." : err.message,
+        err.code === "not_found" ? "This week isn't saved in your MenuGoblin account, so its dishes can't be swapped. Plan a new week to swap dishes." : err.message,
       );
     } finally {
       markBusy(key, false);
@@ -480,7 +480,7 @@ function Studio() {
             {railOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
             <span className="sr-only">{railOpen ? "Hide inputs" : "Show inputs"}</span>
           </button>
-          <span className="display text-[1.7rem] leading-none text-ink">BiteWise</span>
+          <span className="display text-[1.7rem] leading-none text-ink">MenuGoblin</span>
         </div>
         <div className="flex items-center gap-2">
           <OfflinePill health={health} />
@@ -599,7 +599,7 @@ function Studio() {
           <div ref={turnstileRef} className="mt-4 empty:hidden" data-testid="turnstile" />
 
           <p className="mt-12 max-w-2xl text-[12px] leading-relaxed text-stone">
-            Nutrition values are calculated from ingredient weights and reference tables and are estimates. BiteWise offers meal-planning help, not medical or dietetic advice.
+            Nutrition values are calculated from ingredient weights and reference tables and are estimates. MenuGoblin offers meal-planning help, not medical or dietetic advice.
           </p>
           <div className="-mx-4 mt-6 sm:-mx-8">
             <LegalFooter />
@@ -838,7 +838,7 @@ function WeekCanvas({
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Before the first plan: the empty matrix the plan will fill, plus how to get there. */
-/** Hidden file input behind a quiet button; reads a plan exported from BiteWise. */
+/** Hidden file input behind a quiet button; reads a plan exported from MenuGoblin. */
 function ImportPlanButton({ onImport, locked, onLocked }: { onImport: (file: File) => void; locked: boolean; onLocked: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -860,7 +860,7 @@ function ImportPlanButton({ onImport, locked, onLocked }: { onImport: (file: Fil
         accept="application/json,.json"
         className="sr-only"
         tabIndex={-1}
-        aria-label="Import a BiteWise plan file"
+        aria-label="Import a MenuGoblin plan file"
         data-testid="import-plan-input"
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -931,7 +931,7 @@ function EmptySingle({ slot }: { slot: MealSlot }) {
 function OfflinePill({ health }: { health: HealthResponse | null | "loading" }) {
   if (health !== null) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="BiteWise can't be reached right now" data-testid="status-pill">
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="MenuGoblin can't be reached right now" data-testid="status-pill">
       <WifiOff className="size-3.5" /> Offline
     </span>
   );

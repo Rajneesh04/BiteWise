@@ -8,7 +8,7 @@ const WEEK_KEY = "bitewise.week.v1";
 const SINGLE_KEY = "bitewise.single.v1";
 const GROCERY_KEY = "bitewise.grocery.v1";
 
-/** Keys from before the BiteWise rename, and the keys that replace them. */
+/** Keys from before the MenuGoblin rename, and the keys that replace them. */
 export const LEGACY_KEYS: readonly (readonly [string, string])[] = [
   ["menugoblin.saved.v1", SAVED_KEY],
   ["menugoblin.preferences.v1", PREFS_KEY],

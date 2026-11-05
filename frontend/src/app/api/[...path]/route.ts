@@ -70,10 +70,10 @@ async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> })
     upstream = await fetch(target, { method: req.method, headers, body, signal, cache: "no-store", redirect: "manual" });
   } catch (e) {
     const name = (e as Error).name;
-    if (name === "TimeoutError") return withGuest(errorJson(504, "proxy_timeout", "The BiteWise kitchen took too long to answer. Please try again."), guest.cookie);
+    if (name === "TimeoutError") return withGuest(errorJson(504, "proxy_timeout", "The MenuGoblin kitchen took too long to answer. Please try again."), guest.cookie);
     if (name === "AbortError") return new Response(null, { status: 499 });
     console.error(JSON.stringify({ msg: "backend unreachable", requestId, error: String(e) }));
-    return withGuest(errorJson(503, "backend_unavailable", "The BiteWise kitchen is temporarily unavailable. Please try again in a minute.", 30), guest.cookie);
+    return withGuest(errorJson(503, "backend_unavailable", "The MenuGoblin kitchen is temporarily unavailable. Please try again in a minute.", 30), guest.cookie);
   }
 
   const out = new Headers();

@@ -375,7 +375,7 @@ impl From<ServiceError> for ApiError {
                     GenerationError::Timeout => ApiError::new(
                         StatusCode::GATEWAY_TIMEOUT,
                         "provider_timeout",
-                        "The BiteWise kitchen took too long to answer. Please try again.",
+                        "The MenuGoblin kitchen took too long to answer. Please try again.",
                     ),
                     GenerationError::RateLimited { retry_after_secs } => {
                         ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "The kitchen is busy right now. Please try again in a minute.")

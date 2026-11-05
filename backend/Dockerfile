@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for BiteWise Rust backend
+# Multi-stage Dockerfile for MenuGoblin Rust backend
 FROM rust:1-bookworm AS builder
 
 WORKDIR /app

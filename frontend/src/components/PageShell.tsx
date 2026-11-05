@@ -16,7 +16,7 @@ export function PageShell({ children, wide = false }: { children: ReactNode; wid
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 sm:px-6">
         <Link href="/" className="display text-[1.7rem] leading-none text-ink">
-          BiteWise
+          MenuGoblin
         </Link>
         <Link href="/" className="text-[13px] font-semibold text-terracotta-deep underline-offset-2 hover:underline">
           Plan a week

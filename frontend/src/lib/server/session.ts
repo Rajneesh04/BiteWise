@@ -79,7 +79,7 @@ export function requestOrigin(req: Request): string {
   return `${scheme}://${host}`;
 }
 
-/** A `Set-Cookie` value with the BiteWise defaults (HttpOnly, SameSite=Lax, Path=/). */
+/** A `Set-Cookie` value with the MenuGoblin defaults (HttpOnly, SameSite=Lax, Path=/). */
 export function serializeCookie(name: string, value: string, maxAgeSecs: number, secure = secureCookies()): string {
   const parts = [`${name}=${encodeURIComponent(value)}`, "Path=/", `Max-Age=${Math.max(0, Math.floor(maxAgeSecs))}`, "HttpOnly", "SameSite=Lax"];
   if (maxAgeSecs <= 0) parts.push("Expires=Thu, 01 Jan 1970 00:00:00 GMT");

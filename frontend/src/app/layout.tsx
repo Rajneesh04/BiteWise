@@ -23,11 +23,11 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   ...(SITE_URL ? { metadataBase: new URL(SITE_URL), alternates: { canonical: "/" } } : {}),
-  title: { default: "BiteWise — Weekly Menu Architect", template: "%s · BiteWise" },
+  title: { default: "MenuGoblin — Weekly Menu Architect", template: "%s · MenuGoblin" },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  openGraph: { type: "website", siteName: SITE_NAME, title: "BiteWise — Weekly Menu Architect", description: SITE_DESCRIPTION },
-  twitter: { card: "summary_large_image", title: "BiteWise — Weekly Menu Architect", description: SITE_DESCRIPTION },
+  openGraph: { type: "website", siteName: SITE_NAME, title: "MenuGoblin — Weekly Menu Architect", description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: "MenuGoblin — Weekly Menu Architect", description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {

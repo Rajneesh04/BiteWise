@@ -1,5 +1,5 @@
-import BiteWiseApp from "@/components/BiteWiseApp";
+import MenuGoblinApp from "@/components/MenuGoblinApp";
 
 export default function Home() {
-  return <BiteWiseApp />;
+  return <MenuGoblinApp />;
 }

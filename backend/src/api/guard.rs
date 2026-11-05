@@ -414,7 +414,7 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
         g.metrics.budget_rejected.fetch_add(1, Ordering::Relaxed);
         tracing::warn!("daily token budget spent");
         return refuse(
-            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "daily_limit", "BiteWise is very busy right now. Please try again later.")
+            ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "daily_limit", "MenuGoblin is very busy right now. Please try again later.")
                 .retry_after(Some(secs)),
         );
     }

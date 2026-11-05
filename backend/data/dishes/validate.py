@@ -1,4 +1,4 @@
-"""Validate BiteWise dish-catalog JSONL files. Usage: validate.py FILE [FILE ...]"""
+"""Validate MenuGoblin dish-catalog JSONL files. Usage: validate.py FILE [FILE ...]"""
 import json, re, sys
 
 SLOTS = {"breakfast", "lunch", "snack", "dinner"}

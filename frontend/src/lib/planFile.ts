@@ -15,7 +15,7 @@ interface PlanFile {
 
 export function planFileName(week: SavedWeek): string {
   const day = (week.savedAt || new Date().toISOString()).slice(0, 10);
-  return `bitewise-week-${day}.json`;
+  return `menugoblin-week-${day}.json`;
 }
 
 export function serializePlan(week: SavedWeek, now = new Date()): string {
@@ -27,7 +27,7 @@ export type ParseResult = { ok: true; week: SavedWeek } | { ok: false; message: 
 
 /** Validate an imported plan file. Unknown or damaged files are rejected with a readable reason. */
 export function parsePlan(text: string): ParseResult {
-  if (text.length > MAX_FILE_BYTES) return { ok: false, message: "That file is too large to be a BiteWise plan." };
+  if (text.length > MAX_FILE_BYTES) return { ok: false, message: "That file is too large to be a MenuGoblin plan." };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -35,9 +35,9 @@ export function parsePlan(text: string): ParseResult {
     return { ok: false, message: "That file isn't valid JSON." };
   }
   const f = data as Partial<PlanFile> | null;
-  if (!f || f.format !== PLAN_FILE_FORMAT) return { ok: false, message: "That file isn't a BiteWise plan." };
+  if (!f || f.format !== PLAN_FILE_FORMAT) return { ok: false, message: "That file isn't a MenuGoblin plan." };
   if (typeof f.version !== "number" || f.version > PLAN_FILE_VERSION) {
-    return { ok: false, message: "That plan was saved by a newer version of BiteWise." };
+    return { ok: false, message: "That plan was saved by a newer version of MenuGoblin." };
   }
   const w = f.week as Partial<SavedWeek> | undefined;
   if (!w || !isWeekPlan(w.plan) || !w.prefs) return { ok: false, message: "That plan file is incomplete or damaged." };

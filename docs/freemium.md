@@ -1,4 +1,4 @@
-# BiteWise freemium: design and API contract
+# MenuGoblin freemium: design and API contract
 
 Status: implemented (v1, 2026-11-04). Payments are **not** part of v1: signing in with Google is the wall. The model is built so paid top-ups can be added later without changing the quota mechanics. Usage events double as product metrics.
 

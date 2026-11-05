@@ -4,7 +4,7 @@
  */
 export const SITE_URL: string | null = process.env.BITEWISE_SITE_URL?.trim().replace(/\/+$/, "") || null;
 
-export const SITE_NAME = "BiteWise";
+export const SITE_NAME = "MenuGoblin";
 export const SITE_DESCRIPTION =
   "Plan seven days of meals from the ingredients you have, sized to your daily calories, protein, carbs and fat, with a grocery checklist and printable A4 plan.";
 

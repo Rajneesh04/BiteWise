@@ -1,8 +1,10 @@
-# BiteWise 🍽️⚡
+# MenuGoblin 🍽️⚡
+
+> Product name: **MenuGoblin** ([menugoblin.food](https://menugoblin.food)). The repository, crate, Docker images, `BITEWISE_*` environment variables, cookies (`bw_*`), localStorage keys (`bitewise.*`) and the plan-file format id (`bitewise.week`) keep the old internal name so existing deployments, sessions and saved data keep working.
 
 > Smart meal planning, calculated nutrition, and precision ingredient swaps.
 
-BiteWise plans a full week of meals from the ingredients you have. You choose which meals you eat each day (at least two of breakfast, lunch, an evening or pre-workout snack, and dinner) and set daily calories, protein, carbs and fat. BiteWise splits those targets across only the meals you chose and generates Monday to Sunday. Every dish can be swapped on its own, the ingredients roll up into a grocery checklist, and the plan downloads as a two-page A4 PDF. A Single Dish mode suggests three options for one meal.
+MenuGoblin plans a full week of meals from the ingredients you have. You choose which meals you eat each day (at least two of breakfast, lunch, an evening or pre-workout snack, and dinner) and set daily calories, protein, carbs and fat. MenuGoblin splits those targets across only the meals you chose and generates Monday to Sunday. Every dish can be swapped on its own, the ingredients roll up into a grocery checklist, and the plan downloads as a two-page A4 PDF. A Single Dish mode suggests three options for one meal.
 
 An LLM writes the recipes. Deterministic Rust code calculates the nutrition, checks allergens and diet rules, and validates targets. Visitors get one free week without an account; signing in with Google unlocks macros, PDF and plan files, and a larger monthly allowance (see [Accounts, limits and metrics](#accounts-limits-and-metrics)). Plans are stored in Postgres and cached in the browser.
 
@@ -97,7 +99,7 @@ Ingredients stay required. **Add an everyday Indian pantry** fills the list in o
 
 ### Plan files
 
-**Export** saves the current week (plan, inputs, settings) as `bitewise-week-YYYY-MM-DD.json`; **Import** loads one. Both need sign-in. Signed-in users' weeks are also saved to their account and load on any device, so files are mainly for keeping or sharing a week. Files are validated before use (`frontend/src/lib/planFile.ts`); an imported week that isn't in the account can be viewed but not swapped.
+**Export** saves the current week (plan, inputs, settings) as `menugoblin-week-YYYY-MM-DD.json`; **Import** loads one. Both need sign-in. Signed-in users' weeks are also saved to their account and load on any device, so files are mainly for keeping or sharing a week. Files are validated before use (`frontend/src/lib/planFile.ts`); an imported week that isn't in the account can be viewed but not swapped.
 
 ---
 
@@ -321,4 +323,4 @@ Free-tier alternative (not recommended once accounts exist): make the backend a 
 - **Nutrition data is approximate.** 104 of 203 records copy USDA FoodData Central SR Legacy values (some are stated approximations, e.g. finger millet uses USDA millet flour, poha uses raw white rice, rohu/catla use carp); the original 99 are rounded reference values not checked against a specific release. IFCT 2017 would be a better source for Indian staples once its licence is confirmed. See the per-recipe status and notes.
 
 ## Disclaimer
-BiteWise provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice. See `/disclaimer`, `/privacy` and `/terms` in the app.
+MenuGoblin provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice. See `/disclaimer`, `/privacy` and `/terms` in the app.

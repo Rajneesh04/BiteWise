@@ -333,7 +333,7 @@ export default function InputStudio({
           >
             {!requestsAllowed ? (
               <div data-testid="request-locked">
-                <p className="mb-2 text-[13px] text-stone">Name dishes, days or things to skip, and BiteWise plans around them.</p>
+                <p className="mb-2 text-[13px] text-stone">Name dishes, days or things to skip, and MenuGoblin plans around them.</p>
                 <LockChip reason="special_requests" label="Sign in to add special requests" testId="lock-special-requests" />
               </div>
             ) : (
@@ -378,7 +378,7 @@ export default function InputStudio({
               <TermInput id="avoid" label="Foods to leave out" tone="exclude" values={prefs.avoid} onChange={(v) => set("avoid", v)} placeholder="mushrooms, eggplant…" />
             </div>
             <p className="mt-3 text-[12px] leading-relaxed text-stone">
-              Dishes containing these are rejected, but allergen safety can&apos;t be guaranteed. Check labels. BiteWise is meal-planning help, not medical advice.
+              Dishes containing these are rejected, but allergen safety can&apos;t be guaranteed. Check labels. MenuGoblin is meal-planning help, not medical advice.
             </p>
           </Step>
         </div>
@@ -608,7 +608,7 @@ function Macros({ daily, onChange }: { daily: DailyTargets; onChange: (d: DailyT
   );
 }
 
-/** The priority a goal preset implies (shared with the guest snap in BiteWiseApp). */
+/** The priority a goal preset implies (shared with the guest snap in MenuGoblinApp). */
 export const presetPriority = (g: string): "protein" | "balance" => (g === "high_protein" || g === "weight_management" ? "protein" : "balance");
 
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`;

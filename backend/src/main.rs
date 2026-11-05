@@ -84,7 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(_) => "127.0.0.1:8080".to_string(),
     };
     let addr: SocketAddr = std::env::var("BITEWISE_BIND").unwrap_or(bind_default).parse()?;
-    tracing::info!(%addr, "BiteWise backend listening");
+    tracing::info!(%addr, "MenuGoblin backend listening");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await?;
     Ok(())

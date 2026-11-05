@@ -1,6 +1,6 @@
 "use client";
 
-/** Minimal surface of Google Identity Services (Sign in with Google) that BiteWise uses. */
+/** Minimal surface of Google Identity Services (Sign in with Google) that MenuGoblin uses. */
 export interface GisButtonOptions {
   type?: "standard" | "icon";
   theme?: "outline" | "filled_blue" | "filled_black";

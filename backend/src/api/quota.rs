@@ -59,7 +59,7 @@ impl Drop for Reservation {
 }
 
 pub fn unavailable() -> ApiError {
-    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "BiteWise is having trouble right now. Please try again in a minute.")
+    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "MenuGoblin is having trouble right now. Please try again in a minute.")
 }
 
 impl AppState {

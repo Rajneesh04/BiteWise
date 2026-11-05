@@ -74,7 +74,7 @@ describe("plan files", () => {
     const r = parsePlan(serializePlan(week));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.week.plan.days[0].meals[0].recipe.name).toBe("Paneer Bhurji");
-    expect(planFileName(week)).toBe("bitewise-week-2026-10-24.json");
+    expect(planFileName(week)).toBe("menugoblin-week-2026-10-24.json");
   });
 
   it("rejects other files with a reason", () => {
