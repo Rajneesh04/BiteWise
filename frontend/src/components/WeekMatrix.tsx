@@ -8,12 +8,12 @@ import { formatQuantity, ingredientName } from "@/lib/format";
 import { useMacrosVisible } from "@/lib/account";
 import type { DayPlan, Macros, MealSlot, NutritionTargets, PlannedMeal, WeekPlan } from "@/lib/types";
 import { LockChip } from "./Account";
+import DayView from "./DayView";
 import { SLOT_TONES } from "./InputStudio";
+import { useIsWide } from "./useMedia";
+import { DAY_LOCK_LABEL, DAY_VERDICT, mealKey } from "./weekShared";
 
-/** Shown where day totals would be, for visitors who can't see macros. */
-export const DAY_LOCK_LABEL = "Sign in to see how each day hits your targets";
-
-export const mealKey = (dayIndex: number, slot: MealSlot) => `${dayIndex}:${slot}`;
+export { DAY_LOCK_LABEL, mealKey } from "./weekShared";
 
 /** Width of the canvas, not the viewport, decides the layout: the studio rail may be open. */
 const MATRIX_MIN_WIDTH = 980;
@@ -26,8 +26,12 @@ interface Props {
   onSwap: (dayIndex: number, slot: MealSlot) => void;
 }
 
-/** Monday–Sunday × selected slots. A true matrix when the canvas is wide, day cards otherwise. */
-export default function WeekMatrix(props: Props) {
+/**
+ * Monday–Sunday × selected slots. Phones get one day at a time (DayView, with `day` / `onDay`);
+ * larger screens a true matrix when the canvas is wide, day cards otherwise.
+ */
+export default function WeekMatrix({ day, onDay, ...props }: Props & { day: number; onDay: (i: number) => void }) {
+  const wide = useIsWide();
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -37,7 +41,8 @@ export default function WeekMatrix(props: Props) {
     const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [wide]);
+  if (!wide) return <DayView {...props} day={day} onDay={onDay} />;
   return (
     <div ref={ref}>
       {width === null ? null : width >= MATRIX_MIN_WIDTH ? <Matrix {...props} /> : <DayCards {...props} />}
@@ -286,7 +291,7 @@ export function DayFooter({ totals, target, stacked = false }: { totals: Macros;
     ["F", totals.fat_g, target.fat_g, "g"],
   ];
   const calTone = deviationTone(totals.calories, target.calories);
-  const verdict = { ok: "On target", near: "Within 20%", off: "Off target" }[calTone];
+  const verdict = DAY_VERDICT[calTone];
   return (
     <div data-testid="day-footer">
       <p className={`num text-[12px] leading-relaxed ${stacked ? "" : "flex flex-wrap gap-x-1.5"}`}>

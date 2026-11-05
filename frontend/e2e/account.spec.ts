@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { addIngredients, axeViolations, cell, openStep, planWeek, signIn, stubGoogle } from "./helpers";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { addIngredients, axeViolations, cell, openStep, planWeek, signIn, startSetup, stubGoogle } from "./helpers";
 
 // Guest limits, locks, sign-in and quotas (docs/freemium.md). Each test is a fresh guest.
 
@@ -8,7 +8,44 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await startSetup(page);
 });
+
+const isPhone = (info: TestInfo) => info.project.name === "mobile";
+
+/** Phones: select day `day` in the day chips (no-op on larger screens, where every day is shown). */
+async function showDay(page: Page, day: number) {
+  const chip = page.getByTestId(`day-chip-${day}`);
+  if ((await chip.count()) === 0) return;
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-selected", "true");
+}
+
+/** The meal cell for `day` / `slot`, after bringing that day into view on phones. */
+async function dayCell(page: Page, day: number, slot: string): Promise<Locator> {
+  await showDay(page, day);
+  return cell(page, day, slot);
+}
+
+/** Every meal's recipe id, day by day (walking the day chips on phones). */
+async function weekRecipeIds(page: Page): Promise<(string | null)[]> {
+  const read = () => page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-recipe-id")));
+  const chips = await page.getByTestId(/^day-chip-\d$/).count();
+  if (!chips) return read();
+  const out: (string | null)[] = [];
+  for (let i = 0; i < chips; i++) {
+    await showDay(page, i);
+    out.push(...(await read()));
+  }
+  return out;
+}
+
+/** A week toolbar button; on phones Import and Export sit in the "⋯" menu, opened first. */
+async function weekAction(page: Page, id: string): Promise<Locator> {
+  const more = page.getByTestId("more-actions");
+  if ((await more.isVisible()) && id !== "download-pdf" && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+  return page.getByTestId(id);
+}
 
 /** Resolves with the body of the next /api/events call whose name is `name`. */
 const nextEvent = (page: Page, name: string) =>
@@ -19,7 +56,7 @@ test("a guest gets one free week, then the sign-in prompt", async ({ page }) => 
   await planWeek(page);
   await expect(page.getByTestId("usage-hint")).toContainText("sign in for more");
   const prompted = nextEvent(page, "sign_in_prompt_view");
-  await page.getByTestId("new-week").click();
+  await (await weekAction(page, "new-week")).click();
   const prompt = page.getByTestId("sign-in-prompt");
   await expect(prompt).toBeVisible({ timeout: 15_000 });
   await expect(prompt.getByRole("heading")).toHaveText("You've used your free week");
@@ -27,10 +64,10 @@ test("a guest gets one free week, then the sign-in prompt", async ({ page }) => 
   expect((await prompted).props.reason).toBe("week");
   await page.keyboard.press("Escape");
   // The first week is still there.
-  await expect(page.getByTestId("meal-cell")).toHaveCount(21);
+  expect(await weekRecipeIds(page)).toHaveLength(21);
 });
 
-test("guests see macro locks and the server sends no nutrition", async ({ page }) => {
+test("guests see macro locks and the server sends no nutrition", async ({ page }, info) => {
   await addIngredients(page);
   const [res] = await Promise.all([page.waitForResponse("**/api/week/stream"), page.getByTestId("generate").click()]);
   await expect(page.getByTestId("meal-cell").first()).toBeVisible({ timeout: 30_000 });
@@ -45,16 +82,27 @@ test("guests see macro locks and the server sends no nutrition", async ({ page }
 
   await expect(page.getByTestId("meal-macros")).toHaveCount(0);
   await expect(page.getByTestId("day-footer")).toHaveCount(0);
-  await expect(page.getByTestId("lock-macros")).toHaveCount(21);
   await expect(page.getByTestId("lock-day-totals").first()).toContainText("Sign in to see how each day hits your targets");
   await expect(page.getByTestId("week-summary-locked")).toBeVisible();
-  await cell(page, 0, "dinner").getByTestId("meal-title").click();
+  if (isPhone(info)) {
+    // Day view: no bars, no numbers on the chips, cards or in the week average.
+    await expect(page.getByTestId("day-bars")).toHaveCount(0);
+    await expect(page.getByTestId("day-verdict")).toHaveCount(0);
+    await expect(page.getByTestId("day-chip-0")).toHaveText("Mon");
+    await expect(page.getByTestId("meal-cell").first()).not.toContainText("kcal");
+    await expect(page.getByTestId("week-average")).not.toContainText("kcal");
+    expect(await axeViolations(page)).toEqual([]);
+  } else {
+    await expect(page.getByTestId("lock-macros")).toHaveCount(21);
+  }
+  await (await dayCell(page, 0, "dinner")).getByTestId("meal-title").click();
   await expect(page.getByTestId("drawer-macros-locked")).toBeVisible();
   await expect(page.getByTestId("drawer-macros")).toHaveCount(0);
+  await expect(page.getByTestId("drawer-target")).toHaveCount(0);
   expect(await axeViolations(page)).toEqual([]);
 });
 
-test("locked controls open the sign-in prompt instead of acting", async ({ page }) => {
+test("locked controls open the sign-in prompt instead of acting", async ({ page }, info) => {
   await planWeek(page);
   const prompt = page.getByTestId("sign-in-prompt");
   for (const [id, heading] of [
@@ -62,16 +110,17 @@ test("locked controls open the sign-in prompt instead of acting", async ({ page 
     ["export-plan", "Sign in to export your plan"],
     ["import-plan", "Sign in to import a plan"],
   ] as const) {
-    await expect(page.getByTestId(id)).toHaveAttribute("data-locked", "true");
+    const control = await weekAction(page, id);
+    await expect(control).toHaveAttribute("data-locked", "true");
     const prompted = nextEvent(page, "sign_in_prompt_view");
-    await page.getByTestId(id).click();
+    await control.click();
     await expect(prompt.getByRole("heading")).toHaveText(heading);
     expect((await prompted).props.reason).toBe(id === "download-pdf" ? "pdf" : id === "export-plan" ? "export" : "import");
     await expect(prompt.getByTestId("gis-stub")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(prompt).toBeHidden();
   }
-  await page.getByTestId("lock-macros").first().click();
+  await page.getByTestId(isPhone(info) ? "lock-day-totals" : "lock-macros").first().click();
   await expect(prompt.getByRole("heading")).toHaveText("Sign in to see your macros");
 });
 
@@ -84,6 +133,7 @@ test("customisation locks follow the features in /api/me", async ({ page }) => {
     await route.fulfill({ response: res, json: me });
   });
   await page.reload();
+  await startSetup(page);
   const prompt = page.getByTestId("sign-in-prompt");
 
   await openStep(page, "diet");
@@ -98,13 +148,13 @@ test("customisation locks follow the features in /api/me", async ({ page }) => {
   await expect(prompt.getByRole("heading")).toHaveText("Sign in to make special requests");
   await page.keyboard.press("Escape");
 
-  await openStep(page, "goal");
-  await page.getByTestId("goal-custom").click();
-  await expect(prompt.getByRole("heading")).toHaveText("Sign in to set your own numbers");
-  await page.keyboard.press("Escape");
+  // Exact macros (under More options) are read-only, with a lock that explains why.
   await openStep(page, "macros");
   await expect(page.getByTestId("macros-readonly")).toContainText("2,100");
   await expect(page.getByTestId("calories-input")).toHaveCount(0);
+  await page.getByTestId("lock-custom-targets").click();
+  await expect(prompt.getByRole("heading")).toHaveText("Sign in to set your own numbers");
+  await page.keyboard.press("Escape");
 
   await openStep(page, "cadence");
   await page.getByTestId("slot-snack").click();
@@ -114,23 +164,25 @@ test("customisation locks follow the features in /api/me", async ({ page }) => {
 
   // A locked wish is left out of the request entirely.
   await planWeek(page);
-  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
   await expect(page.getByTestId("swap-request-input")).toHaveCount(0);
   await page.getByTestId("drawer-swap-ingredient").click();
   await expect(prompt.getByRole("heading")).toHaveText("Sign in to swap ingredients");
 });
 
-test("signing in reveals the macros of the same week", async ({ page }) => {
+test("signing in reveals the macros of the same week", async ({ page }, info) => {
   await planWeek(page);
-  const ids = await page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-recipe-id")));
+  const ids = await weekRecipeIds(page);
   await expect(page.getByTestId("meal-macros")).toHaveCount(0);
   await signIn(page);
-  await expect(page.getByTestId("meal-macros")).toHaveCount(21, { timeout: 15_000 });
+  await expect(page.getByTestId("meal-macros")).toHaveCount(isPhone(info) ? 3 : 21, { timeout: 15_000 });
   await expect(page.getByTestId("lock-macros")).toHaveCount(0);
-  await expect(page.getByTestId("week-summary")).toBeVisible();
-  expect(await page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-recipe-id")))).toEqual(ids);
+  await expect(page.getByTestId("lock-day-totals")).toHaveCount(0);
+  await expect(page.getByTestId(isPhone(info) ? "week-summary-line" : "week-summary")).toBeVisible();
+  if (isPhone(info)) await expect(page.getByTestId("day-bars")).toBeVisible();
+  expect(await weekRecipeIds(page)).toEqual(ids);
   // Swaps work on the week that moved into the account.
-  const target = cell(page, 3, "dinner");
+  const target = await dayCell(page, 3, "dinner");
   const oldId = await target.getAttribute("data-recipe-id");
   const [req] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), target.getByTestId("swap-dish").click()]);
   expect(req.postDataJSON()).toMatchObject({ plan_id: expect.any(String), day: 3, slot: "dinner" });
@@ -146,6 +198,7 @@ test("a member's usage meter counts down", async ({ page }) => {
   await expect(meter).toContainText("4 of 4 weeks left this month");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("usage-hint")).toHaveText("4 of 4 weeks left this month");
+  await startSetup(page);
   await planWeek(page);
   await expect(page.getByTestId("meal-macros").first()).toBeVisible();
   await page.getByTestId("account-button").click();
@@ -168,6 +221,7 @@ test("a member over quota sees the reset date and the pay-interest question", as
       }),
     }),
   );
+  await startSetup(page);
   await addIngredients(page);
   const paywall = nextEvent(page, "paywall_view");
   await page.getByTestId("generate").click();

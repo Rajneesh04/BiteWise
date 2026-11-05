@@ -1,19 +1,41 @@
 "use client";
 
-import { AlertTriangle, ChevronDown, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, ChevronDown, Lock, Replace, ShieldCheck } from "lucide-react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { useMacrosVisible } from "@/lib/account";
-import { formatQuantity, ingredientName } from "@/lib/format";
+import { formatQuantity, ingredientLine, ingredientName } from "@/lib/format";
 import type { Recipe } from "@/lib/types";
 
-/** Full recipe body: exact quantities, method, fit notes, substitutions and the fine print. */
-export default function RecipeDetails({ recipe, macros }: { recipe: Recipe; macros?: boolean }) {
+/** Ingredient swaps offered by the dish sheet's tabbed layout. */
+export interface IngredientSwapProps {
+  /** Opens the swap dialog, preselected to `ingredient` when given. */
+  onSwap: (ingredient?: string) => void;
+  /** Not on this tier: the buttons show a lock (and `onSwap` is expected to open the sign-in prompt). */
+  locked?: boolean;
+}
+
+/**
+ * Full recipe body: exact quantities, method, fit notes, substitutions and the fine print.
+ * `layout="tabs"` (the dish sheet) puts ingredients and method under tabs, with a Swap button per ingredient.
+ */
+export default function RecipeDetails({
+  recipe,
+  macros,
+  layout = "sections",
+  swap,
+}: {
+  recipe: Recipe;
+  macros?: boolean;
+  layout?: "sections" | "tabs";
+  swap?: IngredientSwapProps;
+}) {
   const allowed = useMacrosVisible();
   const visible = macros ?? allowed;
-  // Nutrition notes and target explanations are part of the macros feature.
-  const nutrition = visible ? recipe.nutrition : null;
-  const target_check = visible ? recipe.target_check : null;
-  const { safety } = recipe;
+  if (layout === "tabs") return <TabbedDetails recipe={recipe} macros={visible} swap={swap} />;
+  return <SectionDetails recipe={recipe} macros={visible} />;
+}
+
+function SectionDetails({ recipe, macros }: { recipe: Recipe; macros: boolean }) {
   const [ingredientsOpen, setIngredientsOpen] = useState(true);
   const [methodOpen, setMethodOpen] = useState(true);
 
@@ -83,6 +105,19 @@ export default function RecipeDetails({ recipe, macros }: { recipe: Recipe; macr
         )}
       </section>
 
+      <Extras recipe={recipe} macros={macros} />
+    </div>
+  );
+}
+
+/** Why it fits, handy swaps and the fine print: shared by both layouts. */
+function Extras({ recipe, macros }: { recipe: Recipe; macros: boolean }) {
+  // Nutrition notes and target explanations are part of the macros feature.
+  const nutrition = macros ? recipe.nutrition : null;
+  const target_check = macros ? recipe.target_check : null;
+  const { safety } = recipe;
+  return (
+    <>
       {recipe.match_reasons.length > 0 && (
         <section>
           <h3 className="display mb-2 text-[1.35rem]">Why it fits</h3>
@@ -132,6 +167,112 @@ export default function RecipeDetails({ recipe, macros }: { recipe: Recipe; macr
           </p>
         ))}
       </section>
+    </>
+  );
+}
+
+function TabbedDetails({ recipe, macros, swap }: { recipe: Recipe; macros: boolean; swap?: IngredientSwapProps }) {
+  const [tab, setTab] = useState<"ingredients" | "method">("ingredients");
+  const id = useId();
+  const main = recipe.ingredients.filter((i) => !i.pantry_staple);
+  const staples = recipe.ingredients.filter((i) => i.pantry_staple);
+  const tabs = [
+    ["ingredients", "Ingredients"],
+    ["method", `Method · ${recipe.steps.length} step${recipe.steps.length === 1 ? "" : "s"}`],
+  ] as const;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = tab === "ingredients" ? "method" : "ingredients";
+    setTab(next);
+    document.getElementById(`${id}-tab-${next}`)?.focus();
+  };
+  return (
+    <div className="space-y-6 text-[14px]" data-testid="recipe-details">
+      <div>
+        <div role="tablist" aria-label="Recipe" onKeyDown={onKey} className="flex gap-5 border-b border-line">
+          {tabs.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              id={`${id}-tab-${value}`}
+              aria-selected={tab === value}
+              aria-controls={`${id}-panel-${value}`}
+              tabIndex={tab === value ? 0 : -1}
+              onClick={() => setTab(value)}
+              data-testid={`recipe-tab-${value}`}
+              className={`-mb-px h-11 border-b-2 text-[14px] transition-colors ${tab === value ? "border-ink font-semibold text-ink" : "border-transparent font-medium text-stone hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id={`${id}-panel-ingredients`} aria-labelledby={`${id}-tab-ingredients`} hidden={tab !== "ingredients"} data-testid="recipe-ingredients">
+          <div className="flex min-h-11 items-center justify-between gap-3 border-b border-line">
+            <span className="num text-[12px] text-stone">
+              For {recipe.servings} serving{recipe.servings > 1 ? "s" : ""}
+            </span>
+            {swap && (
+              <button
+                type="button"
+                onClick={() => swap.onSwap()}
+                data-locked={swap.locked ? "true" : undefined}
+                data-testid="drawer-swap-ingredient"
+                className="-mr-2 inline-flex h-11 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-stone hover:text-ink"
+              >
+                {swap.locked ? <Lock aria-hidden className="size-3.5" /> : <Replace aria-hidden className="size-3.5" />} Swap an ingredient
+                {swap.locked && <span className="sr-only">, sign in required</span>}
+              </button>
+            )}
+          </div>
+          <ul>
+            {main.map((i) => (
+              <li key={i.name} className="flex min-h-12 items-center gap-3 border-b border-line" data-testid="ingredient-row">
+                <span className="num w-16 shrink-0 text-[13px] text-ink">{formatQuantity(i.quantity, i.unit)}</span>
+                <span className="min-w-0 flex-1 py-2 text-[15px] leading-snug text-ink">
+                  {ingredientName(i)}
+                  {i.needs_shopping && <span className="ml-2 whitespace-nowrap text-[11px] font-semibold text-terracotta-deep">to buy</span>}
+                </span>
+                {swap && (
+                  <button
+                    type="button"
+                    onClick={() => swap.onSwap(i.name)}
+                    aria-label={`Swap ${ingredientName(i)}${swap.locked ? ", sign in required" : ""}`}
+                    data-testid="ingredient-swap"
+                    data-ingredient={i.name}
+                    className="group -mr-1 grid h-11 shrink-0 place-items-center px-1"
+                  >
+                    <span className="inline-flex h-9 items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 text-[12px] font-medium text-ink transition-colors group-hover:border-ink">
+                      {swap.locked && <Lock aria-hidden className="size-3" />}
+                      Swap
+                    </span>
+                  </button>
+                )}
+              </li>
+            ))}
+            {staples.length > 0 && (
+              <li className="py-3 text-[13px] leading-relaxed text-stone" data-testid="pantry-staples">
+                Plus from your pantry: {staples.map(ingredientLine).join(", ")}
+              </li>
+            )}
+          </ul>
+        </div>
+
+        <div role="tabpanel" id={`${id}-panel-method`} aria-labelledby={`${id}-tab-method`} hidden={tab !== "method"} data-testid="recipe-method">
+          <ol className="space-y-3 pt-4">
+            {recipe.steps.map((s, idx) => (
+              <li key={idx} className="flex gap-3">
+                <span className="num w-5 shrink-0 pt-px text-right text-[13px] font-semibold text-terracotta-deep">{idx + 1}</span>
+                <span className="leading-relaxed">{s}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+
+      <Extras recipe={recipe} macros={macros} />
     </div>
   );
 }

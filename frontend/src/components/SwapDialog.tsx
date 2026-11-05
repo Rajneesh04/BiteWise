@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import { ingredientLine } from "@/lib/format";
@@ -15,13 +15,17 @@ export default function SwapDialog({
   prefs,
   onClose,
   onSwapped,
+  ingredient,
 }: {
   recipe: Recipe;
   prefs: Preferences;
   onClose: () => void;
   onSwapped: (updated: Recipe, from: string, to: string) => void;
+  /** Start with this ingredient picked (its substitutes load straight away). */
+  ingredient?: string;
 }) {
-  const [phase, setPhase] = useState<Phase>({ kind: "pick" });
+  const preselected = ingredient && recipe.ingredients.some((i) => i.name === ingredient) ? ingredient : null;
+  const [phase, setPhase] = useState<Phase>(preselected ? { kind: "loading", ingredient: preselected } : { kind: "pick" });
   const [applying, setApplying] = useState<string | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -30,9 +34,13 @@ export default function SwapDialog({
   const { can, handleGateError, refresh } = useAccount();
   const macros = can("macros");
 
-  const load = async (ingredient: string) => {
+  const load = (ingredient: string) => {
     setApplyError(null);
     setPhase({ kind: "loading", ingredient });
+    void fetchOptions(ingredient);
+  };
+
+  const fetchOptions = async (ingredient: string) => {
     try {
       const res = await api.substitutions(recipe, ingredient, prefs);
       setPhase({ kind: "options", ingredient, options: res.options });
@@ -43,6 +51,14 @@ export default function SwapDialog({
       setPhase({ kind: "error", ingredient, message: e instanceof ApiError ? e.message : "Couldn't fetch substitutes." });
     }
   };
+
+  // A preselected ingredient opens in the loading phase; fetch its substitutes once, on mount.
+  const first = useRef(preselected);
+  useEffect(() => {
+    if (first.current) void fetchOptions(first.current);
+    first.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once for the ingredient the dialog opened with
+  }, []);
 
   const apply = async (ingredient: string, o: SubstituteOption) => {
     setApplying(o.name);

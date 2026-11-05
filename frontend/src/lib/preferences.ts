@@ -1,19 +1,5 @@
 import type { Cuisine, DietPreference, Preferences } from "./types";
 
-export const DEFAULT_PREFERENCES: Preferences = {
-  ingredients: [],
-  include_pantry_staples: true,
-  goal: "balanced",
-  targets: { calories: 550, protein_g: 30, carbs_g: null, fat_g: null, priority: "balance" },
-  max_cook_minutes: 20,
-  cuisine: "surprise",
-  cuisines: [],
-  diet: "no_preference",
-  allergies: [],
-  avoid: [],
-  servings: 2,
-};
-
 /** Quick-select staples. Names match the backend nutrition dataset so macros verify. */
 export const STAPLE_GROUPS: { id: string; label: string; items: string[] }[] = [
   { id: "proteins", label: "Proteins", items: ["paneer", "toor dal", "moong dal", "masoor dal", "chana dal", "rajma", "kabuli chana", "soy chunks", "tofu", "curd", "eggs", "chicken breast", "fish"] },
@@ -82,6 +68,47 @@ export function generalPantry(current: string[], diet: DietPreference, exclusion
   return out;
 }
 
+/** The everyday pantry on its own for a diet: what a fresh visitor starts with. */
+export function defaultPantry(diet: DietPreference, exclusions: string[] = []): string[] {
+  return generalPantry([], diet, exclusions);
+}
+
+/** Whether `list` is exactly the everyday pantry for this diet (in any order), i.e. not edited by hand. */
+export function isDefaultPantry(list: string[], diet: DietPreference, exclusions: string[] = []): boolean {
+  const d = defaultPantry(diet, exclusions);
+  const have = new Set(list.map((v) => v.toLowerCase().trim()));
+  return list.length === d.length && have.size === d.length && d.every((i) => have.has(i));
+}
+
+export const exclusionsOf = (p: Pick<Preferences, "allergies" | "avoid">): string[] => [...p.allergies, ...p.avoid];
+
+/** Change the diet; an untouched everyday pantry follows it (e.g. drops eggs for vegetarians). */
+export function withDiet(p: Preferences, diet: DietPreference): Preferences {
+  const ex = exclusionsOf(p);
+  return { ...p, diet, ingredients: isDefaultPantry(p.ingredients, p.diet, ex) ? defaultPantry(diet, ex) : p.ingredients };
+}
+
+/** Change allergies or foods to leave out; an untouched everyday pantry drops what they exclude. */
+export function withExclusions(p: Preferences, change: Partial<Pick<Preferences, "allergies" | "avoid">>): Preferences {
+  const next = { ...p, ...change };
+  return isDefaultPantry(p.ingredients, p.diet, exclusionsOf(p)) ? { ...next, ingredients: defaultPantry(p.diet, exclusionsOf(next)) } : next;
+}
+
+export const DEFAULT_PREFERENCES: Preferences = {
+  // A fresh visitor starts with the everyday pantry, so the first week needs no typing.
+  ingredients: defaultPantry("no_preference"),
+  include_pantry_staples: true,
+  goal: "balanced",
+  targets: { calories: 550, protein_g: 30, carbs_g: null, fat_g: null, priority: "balance" },
+  max_cook_minutes: 20,
+  cuisine: "surprise",
+  cuisines: [],
+  diet: "no_preference",
+  allergies: [],
+  avoid: [],
+  servings: 2,
+};
+
 export const DIETS: { value: DietPreference; label: string }[] = [
   { value: "vegetarian", label: "Vegetarian" },
   { value: "high_protein_veg", label: "High-Protein Veg" },
@@ -89,6 +116,17 @@ export const DIETS: { value: DietPreference; label: string }[] = [
   { value: "eggetarian", label: "Eggetarian" },
   { value: "no_preference", label: "Non-Veg" },
 ];
+
+/** The big diet buttons in quick setup. High-protein veg is a variant of Veg, picked under More options. */
+export const QUICK_DIETS: { value: DietPreference; label: string }[] = [
+  { value: "vegetarian", label: "Veg" },
+  { value: "eggetarian", label: "Veg + egg" },
+  { value: "no_preference", label: "Non-veg" },
+  { value: "vegan", label: "Vegan" },
+];
+
+/** The quick-setup button a diet shows as. */
+export const quickDiet = (d: DietPreference): DietPreference => (d === "high_protein_veg" ? "vegetarian" : d);
 
 export const CUISINES: { value: Cuisine; label: string }[] = [
   { value: "indian", label: "Indian Home Style" },
@@ -131,8 +169,13 @@ export function hydratePreferences(stored: Partial<Preferences> | null): Prefere
   const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 40) : []);
   const oneOf = <T extends string>(v: unknown, opts: readonly T[], def: T): T => (opts.includes(v as T) ? (v as T) : def);
   const t = (stored.targets ?? {}) as Partial<Preferences["targets"]>;
+  const diet = oneOf(stored.diet, ["vegetarian", "high_protein_veg", "eggetarian", "vegan", "no_preference"] as const, d.diet);
+  const allergies = strings(stored.allergies);
+  const avoid = strings(stored.avoid);
+  const ingredients = strings(stored.ingredients);
   return {
-    ingredients: strings(stored.ingredients),
+    // Nothing stored yet: start from the everyday pantry for this diet.
+    ingredients: ingredients.length ? ingredients : defaultPantry(diet, [...allergies, ...avoid]),
     include_pantry_staples: typeof stored.include_pantry_staples === "boolean" ? stored.include_pantry_staples : d.include_pantry_staples,
     goal: oneOf(stored.goal, ["high_protein", "weight_management", "balanced", "use_it_up", "custom"] as const, d.goal),
     targets: {
@@ -147,9 +190,9 @@ export function hydratePreferences(stored: Partial<Preferences> | null): Prefere
     cuisines: (Array.isArray(stored.cuisines) ? stored.cuisines : [])
       .filter((c): c is Preferences["cuisine"] => CUISINE_VALUES.includes(c as Preferences["cuisine"]) && c !== "surprise")
       .filter((c, i, a) => a.indexOf(c) === i),
-    diet: oneOf(stored.diet, ["vegetarian", "high_protein_veg", "eggetarian", "vegan", "no_preference"] as const, d.diet),
-    allergies: strings(stored.allergies),
-    avoid: strings(stored.avoid),
+    diet,
+    allergies,
+    avoid,
     servings: clamp(stored.servings, 1, 8, d.servings),
   };
 }

@@ -1,19 +1,65 @@
-import { expect, test } from "@playwright/test";
-import { addIngredients, axeViolations, cell, openStep, planWeek, signIn, stubGoogle } from "./helpers";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { addIngredients, axeViolations, cell, openStep, planWeek, signIn, startSetup, stubGoogle } from "./helpers";
 
 // Runs against the Rust backend in demo mode (see playwright.config.ts). Every test starts as a
-// fresh guest (new browser context); tests that need member features sign in first.
+// fresh guest (new browser context); tests that need member features sign in first. On phones
+// (the "mobile" project) the week shows one day at a time, so tests pick the day first.
 
 test.beforeEach(async ({ page, context }) => {
   await stubGoogle(context);
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await startSetup(page);
 });
 
-test("weekly architect is the default and enforces at least two meals", async ({ page }) => {
+const isPhone = (info: TestInfo) => info.project.name === "mobile";
+
+/** Phones: select day `day` in the day chips (no-op on larger screens, where every day is shown). */
+async function showDay(page: Page, day: number) {
+  const chip = page.getByTestId(`day-chip-${day}`);
+  if ((await chip.count()) === 0) return;
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-selected", "true");
+}
+
+/** The meal cell for `day` / `slot`, after bringing that day into view on phones. */
+async function dayCell(page: Page, day: number, slot: string): Promise<Locator> {
+  await showDay(page, day);
+  return cell(page, day, slot);
+}
+
+/** Every meal of the week as "day:slot=recipeId", walking the day chips on phones. */
+async function weekIds(page: Page): Promise<string[]> {
+  const read = () => page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.day}:${(e as HTMLElement).dataset.slot}=${(e as HTMLElement).dataset.recipeId}`));
+  const chips = await page.getByTestId(/^day-chip-\d$/).count();
+  if (!chips) return read();
+  const out: string[] = [];
+  for (let i = 0; i < chips; i++) {
+    await showDay(page, i);
+    out.push(...(await read()));
+  }
+  return out;
+}
+
+/** Clicks a week toolbar action, opening the phone toolbar's "⋯" menu first when it's there. */
+async function weekAction(page: Page, id: string) {
+  const more = page.getByTestId("more-actions");
+  if (await more.isVisible()) await more.click();
+  await page.getByTestId(id).click();
+}
+
+/** Phones fold the "something specific" field away behind a toggle. */
+async function openWish(drawer: Locator) {
+  const toggle = drawer.getByTestId("swap-request-toggle");
+  if (await toggle.isVisible()) await toggle.click();
+  await expect(drawer.getByTestId("swap-request-input")).toBeVisible();
+}
+
+test("weekly architect is the default and enforces at least two meals", async ({ page }, info) => {
   await expect(page.getByTestId("mode-week")).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("empty-week")).toBeVisible();
+  // Phones show the setup on its own screen; larger screens show the empty week beside it.
+  if (!isPhone(info)) await expect(page.getByTestId("empty-week")).toBeVisible();
   // Default cadence is breakfast + lunch + dinner; dropping breakfast leaves two, which locks.
   await page.getByTestId("slot-breakfast").click();
   await expect(page.getByTestId("slot-lunch")).toBeDisabled();
@@ -40,31 +86,42 @@ test("macro ledger shows Atwater math and fixes a mismatch", async ({ page }) =>
   await expect(page.getByTestId("macro-balance")).toContainText("match");
 });
 
-test("generates seven days rendering only the selected slots, with daily totals", async ({ page }) => {
+test("generates seven days rendering only the selected slots, with daily totals", async ({ page }, info) => {
   await signIn(page);
+  await startSetup(page);
   await page.getByTestId("slot-breakfast").click();
   await page.getByTestId("slot-snack").click();
   await planWeek(page);
-  await expect(page.getByTestId("meal-cell")).toHaveCount(21);
-  const slots = await page.getByTestId("meal-cell").evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute("data-slot")))].sort());
-  expect(slots).toEqual(["dinner", "lunch", "snack"]);
-  await expect(page.getByTestId("day-footer")).toHaveCount(7);
-  await expect(page.getByTestId("day-footer").first()).toContainText(/\d[\d,]* kcal/);
-  await expect(page.getByTestId("day-footer").first()).toContainText(/\d+g P/);
-  await expect(page.getByTestId("meal-macros")).toHaveCount(21);
+  const ids = await weekIds(page);
+  expect(ids).toHaveLength(21);
+  expect([...new Set(ids.map((x) => x.split("=")[0].split(":")[1]))].sort()).toEqual(["dinner", "lunch", "snack"]);
+  if (isPhone(info)) {
+    await expect(page.getByTestId("meal-cell")).toHaveCount(3);
+    await expect(page.getByTestId("meal-macros")).toHaveCount(3);
+    await expect(page.getByTestId("day-bars")).toContainText(/Calories\s*[\d,]+ \/ [\d,]+/);
+    await expect(page.getByTestId("day-verdict")).toHaveText(/On target|Within 20%|Off target/);
+    await expect(page.getByTestId("week-summary-line")).toContainText(/Avg [\d,]+ kcal · \d+ g protein · \d of 7 days on target/);
+    await expect(page.getByTestId("week-average")).toContainText(/Week avg [\d,]+ kcal/);
+  } else {
+    await expect(page.getByTestId("meal-cell")).toHaveCount(21);
+    await expect(page.getByTestId("day-footer")).toHaveCount(7);
+    await expect(page.getByTestId("day-footer").first()).toContainText(/\d[\d,]* kcal/);
+    await expect(page.getByTestId("day-footer").first()).toContainText(/\d+g P/);
+    await expect(page.getByTestId("meal-macros")).toHaveCount(21);
+  }
   await expect(page.getByTestId("banner-info")).toContainText("Sample dishes: the full kitchen is offline right now.");
 });
 
 test("swapping one dish keeps the rest of the week intact", async ({ page }) => {
   await planWeek(page);
-  const before = await page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => `${e.dataset.day}:${e.dataset.slot}=${e.dataset.recipeId}`));
-  const target = cell(page, 2, "lunch");
+  const before = await weekIds(page);
+  const target = await dayCell(page, 2, "lunch");
   const oldId = await target.getAttribute("data-recipe-id");
   const oldName = await target.getByTestId("meal-title").textContent();
   await target.getByTestId("swap-dish").click();
   await expect(target).not.toHaveAttribute("data-recipe-id", oldId!, { timeout: 15_000 });
   await expect(target.getByTestId("meal-title")).not.toHaveText(oldName!);
-  const after = await page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => `${e.dataset.day}:${e.dataset.slot}=${e.dataset.recipeId}`));
+  const after = await weekIds(page);
   const changed = after.filter((a, i) => a !== before[i]);
   expect(changed).toHaveLength(1);
   expect(changed[0].startsWith("2:lunch=")).toBe(true);
@@ -72,21 +129,23 @@ test("swapping one dish keeps the rest of the week intact", async ({ page }) => 
 
 test("meal drawer shows exact gram weights and steps, and ingredient swaps recalculate", async ({ page }) => {
   await signIn(page);
+  await startSetup(page);
   await planWeek(page);
-  await cell(page, 0, "dinner").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "dinner")).getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
   await expect(drawer).toBeVisible();
-  await expect(drawer.getByTestId("recipe-details")).toContainText("Method");
+  await expect(drawer.getByTestId("recipe-details")).toContainText(/Method · \d+ steps?/);
   await expect(drawer.getByTestId("recipe-details")).toContainText(/\d+ g/);
-  await expect(drawer.getByTestId("drawer-macros")).toContainText("Target");
-  const kcalBefore = await drawer.getByTestId("drawer-macros").locator("tbody tr").first().textContent();
+  await expect(drawer.getByTestId("drawer-macros")).toContainText("kcal");
+  await expect(drawer.getByTestId("drawer-target")).toContainText(/this meal's [\d,]+ kcal target/);
+  const kcalBefore = await drawer.getByTestId("drawer-macro-kcal").textContent();
   await drawer.getByTestId("drawer-swap-ingredient").click();
   await page.getByTestId("swap-pick").first().click();
   const option = page.getByTestId("swap-option").first();
   await expect(option).toBeVisible({ timeout: 15_000 });
   await option.getByRole("button", { name: "Swap it" }).click();
   await expect(page.getByText(/Nutrition recalculated/)).toBeVisible();
-  const kcalAfter = await drawer.getByTestId("drawer-macros").locator("tbody tr").first().textContent();
+  const kcalAfter = await drawer.getByTestId("drawer-macro-kcal").textContent();
   expect(typeof kcalAfter).toBe("string");
   expect(kcalBefore).not.toBeNull();
   await page.keyboard.press("Escape");
@@ -97,6 +156,7 @@ test("grocery checklist aggregates the week and ticks persist with the plan acro
   await planWeek(page);
   await page.getByTestId("tab-grocery").click();
   const list = page.getByTestId("grocery-checklist");
+  await expect(page.getByTestId("day-chip-0")).toHaveCount(0);
   await expect(list.getByRole("heading", { name: "Produce" })).toBeVisible();
   await expect(list.getByRole("heading", { name: "Batch prep for the week" })).toBeVisible();
   const firstBox = page.getByTestId("grocery-item").first();
@@ -113,6 +173,7 @@ test("grocery checklist aggregates the week and ticks persist with the plan acro
 
 test("downloads an A4 PDF", async ({ page }) => {
   await signIn(page);
+  await startSetup(page);
   await planWeek(page);
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 45_000 }), page.getByTestId("download-pdf").click()]);
   expect(download.suggestedFilename()).toMatch(/^menugoblin-week-\d{4}-\d{2}-\d{2}\.pdf$/);
@@ -146,7 +207,7 @@ test("single dish mode suggests three dishes and replaces one at a time", async 
 
 test("saved recipes persist across a reload", async ({ page }) => {
   await planWeek(page);
-  await cell(page, 1, "breakfast").getByTestId("meal-title").click();
+  await (await dayCell(page, 1, "breakfast")).getByTestId("meal-title").click();
   await page.getByTestId("meal-drawer").getByTestId("save-button").click();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("saved-count")).toHaveText("1");
@@ -184,7 +245,9 @@ test("shows streamed progress and can cancel a week", async ({ page }) => {
   await page.getByTestId("cancel-generation").click();
   await expect(page.getByTestId("loading")).toBeHidden();
   await expect(page.getByText("Stopped. Your inputs are still here.")).toBeVisible();
-  await expect(page.getByTestId("empty-week")).toBeVisible();
+  // Back to the inputs: beside the empty week on larger screens, the setup screen on phones.
+  await expect(page.getByTestId("generate")).toBeVisible();
+  if (!isPhone(test.info())) await expect(page.getByTestId("empty-week")).toBeVisible();
   release();
 });
 
@@ -201,9 +264,10 @@ test("reports an error event from the week stream", async ({ page }) => {
 
 test("exports a plan and imports it into a fresh browser", async ({ page }, testInfo) => {
   await signIn(page);
+  await startSetup(page);
   await planWeek(page);
-  const first = await cell(page, 0, "lunch").getByTestId("meal-title").textContent();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-plan").click()]);
+  const first = await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").textContent();
+  const [download] = await Promise.all([page.waitForEvent("download"), weekAction(page, "export-plan")]);
   expect(download.suggestedFilename()).toMatch(/^menugoblin-week-\d{4}-\d{2}-\d{2}\.json$/);
   const file = testInfo.outputPath("plan.json");
   await download.saveAs(file);
@@ -211,15 +275,16 @@ test("exports a plan and imports it into a fresh browser", async ({ page }, test
   // A signed-in browser with nothing stored gets the week back from the account...
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(cell(page, 0, "lunch").getByTestId("meal-title")).toHaveText(first ?? "", { timeout: 15_000 });
+  await expect(page.getByTestId("meal-cell").first()).toBeVisible({ timeout: 15_000 });
+  await expect((await dayCell(page, 0, "lunch")).getByTestId("meal-title")).toHaveText(first ?? "", { timeout: 15_000 });
   // ...and a fresh browser on the same account can import the file.
   await page.evaluate(() => localStorage.clear());
   await page.route("**/api/plans/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "No plan." } }) }));
   await page.reload();
-  await expect(page.getByTestId("empty-week")).toBeVisible();
+  await expect(page.getByTestId(testInfo.project.name === "mobile" ? "landing" : "empty-week").filter({ visible: true })).toBeVisible();
   await page.getByTestId("import-plan-input").setInputFiles(file);
-  await expect(page.getByTestId("meal-cell")).toHaveCount(21);
-  await expect(cell(page, 0, "lunch").getByTestId("meal-title")).toHaveText(first ?? "");
+  expect(await weekIds(page)).toHaveLength(21);
+  await expect((await dayCell(page, 0, "lunch")).getByTestId("meal-title")).toHaveText(first ?? "");
 
   await page.getByTestId("import-plan-input").setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
   await expect(page.getByTestId("banner-error")).toContainText("isn't a MenuGoblin plan");
@@ -227,7 +292,7 @@ test("exports a plan and imports it into a fresh browser", async ({ page }, test
 
 test("dialogs trap focus and Escape closes only the top one", async ({ page }) => {
   await planWeek(page);
-  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
   await expect(drawer).toBeVisible();
   for (let i = 0; i < 25; i++) {
@@ -272,7 +337,7 @@ test("no serious accessibility violations, as a guest and as a member", async ({
   expect(await scan()).toEqual([]);
   await planWeek(page);
   expect(await scan()).toEqual([]);
-  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
   await expect(page.getByTestId("meal-drawer")).toBeVisible();
   expect(await scan()).toEqual([]);
   await page.keyboard.press("Escape");
@@ -285,7 +350,7 @@ test("no serious accessibility violations, as a guest and as a member", async ({
   await signIn(page);
   await expect(page.getByTestId("meal-macros").first()).toBeVisible({ timeout: 15_000 });
   expect(await scan()).toEqual([]);
-  await cell(page, 0, "lunch").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
   await expect(page.getByTestId("drawer-macros")).toBeVisible();
   expect(await scan()).toEqual([]);
   await page.keyboard.press("Escape");
@@ -324,7 +389,9 @@ test("the week request is sent with the plan and persists", async ({ page }) => 
   await expect(page.getByTestId("meal-cell").first()).toBeVisible({ timeout: 30_000 });
   await page.reload();
   const toggle = page.getByTestId("toggle-rail");
+  await expect(page.getByTestId("meal-cell").first()).toBeVisible();
   if (await toggle.isVisible()) await toggle.click();
+  else await page.getByTestId("edit-inputs").click();
   await expect(page.getByTestId("step-request-summary")).toContainText("Rajma chawal on Sunday");
   await openStep(page, "request");
   await expect(page.getByTestId("request-input")).toHaveValue("Rajma chawal on Sunday, no fried snacks");
@@ -350,10 +417,11 @@ test("a refused request is shown next to the field", async ({ page }) => {
 
 test("swap for something specific sends the request and replaces only that meal", async ({ page }) => {
   await planWeek(page);
-  const target = cell(page, 1, "dinner");
+  const target = await dayCell(page, 1, "dinner");
   const oldName = await target.getByTestId("meal-title").textContent();
   await target.getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
+  await openWish(drawer);
   await drawer.getByTestId("swap-request-input").fill("something with paneer");
   const [req] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), drawer.getByTestId("drawer-swap-dish").click()]);
   expect(req.postDataJSON().request).toBe("something with paneer");
@@ -363,42 +431,224 @@ test("swap for something specific sends the request and replaces only that meal"
 
 test("one swap button: plain swap without text, request swap with text, Enter submits", async ({ page }) => {
   await planWeek(page);
-  await cell(page, 2, "lunch").getByTestId("meal-title").click();
+  await (await dayCell(page, 2, "lunch")).getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
   const button = drawer.getByTestId("drawer-swap-dish");
   await expect(button).toHaveText(/Swap dish/);
   const [plain] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), button.click()]);
   expect(plain.postDataJSON().request).toBeUndefined();
   await expect(button).toHaveText(/Swap dish/, { timeout: 15_000 });
+  await openWish(drawer);
   await drawer.getByTestId("swap-request-input").fill("masala dosa");
   await expect(button).toHaveText(/Swap for this/);
   const [typed] = await Promise.all([page.waitForRequest("**/api/week/meals/swap"), drawer.getByTestId("swap-request-input").press("Enter")]);
   expect(typed.postDataJSON().request).toBe("masala dosa");
 });
 
-// ---------- step-by-step sidebar ----------
+// ---------- phone week view and dish sheet ----------
 
-test("sidebar steps open one at a time, summarise when closed and lead to the next", async ({ page }) => {
-  const ids = ["cadence", "pantry", "goal", "macros", "diet", "request", "exclusions"];
-  for (const id of ids) await expect(page.getByTestId(`step-${id}`)).toBeVisible();
-  await expect(page.getByTestId("step-cadence")).toHaveAttribute("data-open", "true");
-  await expect(page.getByTestId("step-pantry-summary")).toContainText("Required");
+test("phone day chips switch days, each showing its meals", async ({ page }, info) => {
+  test.skip(!isPhone(info), "the day view is the phone layout");
+  await planWeek(page);
+  await expect(page.getByTestId("day-view")).toBeVisible();
+  await expect(page.getByTestId("week-matrix")).toHaveCount(0);
+  // Today's weekday is selected first (the plan runs Monday to Sunday).
+  const today = (new Date().getDay() + 6) % 7;
+  await expect(page.getByTestId(`day-chip-${today}`)).toHaveAttribute("aria-selected", "true");
 
-  await page.getByTestId("step-cadence-next").click();
-  await expect(page.getByTestId("step-cadence")).toHaveAttribute("data-open", "false");
-  await expect(page.getByTestId("step-cadence-summary")).toContainText(/Breakfast/);
-  await expect(page.getByTestId("step-pantry")).toHaveAttribute("data-open", "true");
-  await expect(page.getByTestId("step-pantry-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.getByTestId("day-chip-3").click();
+  await expect(page.getByTestId("day-name")).toHaveText("Thursday");
+  await expect(page.getByTestId("meal-cell")).toHaveCount(3);
+  expect(await page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-day")))).toEqual(["3", "3", "3"]);
+  // Compact cards: no ingredient lines (they live in the dish sheet).
+  await expect(page.getByTestId("day-view").getByLabel("Key ingredients")).toHaveCount(0);
+  await expect(page.getByTestId("meal-cell").first()).not.toContainText(/\d+ g /);
 
-  await page.getByTestId("ingredients-input").fill("paneer, spinach");
-  await page.getByTestId("ingredients-input").press("Enter");
-  await page.getByTestId("step-pantry-next").click();
-  await expect(page.getByTestId("step-pantry-summary")).toHaveText("paneer, spinach");
-  await expect(page.getByTestId("step-goal")).toHaveAttribute("data-open", "true");
+  await page.getByTestId("day-next").click();
+  await expect(page.getByTestId("day-name")).toHaveText("Friday");
+  await page.getByTestId("day-prev").click();
+  await page.getByTestId("day-prev").click();
+  await expect(page.getByTestId("day-name")).toHaveText("Wednesday");
+  await page.getByTestId("day-chip-2").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("day-chip-3")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("day-chip-3")).toBeFocused();
 
-  // Closing the open step leaves every step collapsed.
-  await page.getByTestId("step-goal-toggle").click();
-  for (const id of ids) await expect(page.getByTestId(`step-${id}`)).toHaveAttribute("data-open", "false");
-  await expect(page.getByTestId("step-exclusions-summary")).toHaveText("None");
-  await expect(page.getByTestId("generate")).toBeEnabled();
+  for (const el of [page.getByTestId("day-chip-0"), page.getByTestId("swap-dish").first(), page.getByTestId("day-next")]) {
+    const box = (await el.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+  // Grocery list and back keeps the chosen day.
+  await page.getByTestId("tab-grocery").click();
+  await page.getByTestId("tab-matrix").click();
+  await expect(page.getByTestId("day-name")).toHaveText("Thursday");
+});
+
+test("swiping the day sideways switches day, also with reduced motion", async ({ page }, info) => {
+  test.skip(!isPhone(info), "the day view is the phone layout");
+  await planWeek(page);
+  await showDay(page, 2);
+  const swipe = async (from: number, to: number) => {
+    const box = (await page.getByTestId("day-name").boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y + 6, { steps: 8 });
+    await page.mouse.up();
+  };
+  const w = page.viewportSize()!.width;
+  await swipe(w * 0.85, w * 0.2);
+  await expect(page.getByTestId("day-name")).toHaveText("Thursday");
+  await swipe(w * 0.2, w * 0.85);
+  await expect(page.getByTestId("day-name")).toHaveText("Wednesday");
+  // A short drag is not a swipe, and a swipe over a card does not open it.
+  await swipe(w * 0.5, w * 0.45);
+  await expect(page.getByTestId("day-name")).toHaveText("Wednesday");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const card = (await page.getByTestId("meal-cell").first().boundingBox())!;
+  await page.mouse.move(w * 0.85, card.y + card.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(w * 0.15, card.y + card.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId("day-name")).toHaveText("Thursday");
+  await expect(page.getByTestId("meal-drawer")).toHaveCount(0);
+});
+
+test("phone toolbar keeps PDF up front and the rest in an accessible menu", async ({ page }, info) => {
+  test.skip(!isPhone(info), "the overflow menu is the phone toolbar");
+  await planWeek(page);
+  const pdf = (await page.getByTestId("download-pdf").boundingBox())!;
+  const more = page.getByTestId("more-actions");
+  const moreBox = (await more.boundingBox())!;
+  expect(Math.abs(pdf.y - moreBox.y)).toBeLessThan(2);
+  expect(moreBox.height).toBeGreaterThanOrEqual(44);
+  await expect(page.getByTestId("week-summary")).toHaveCount(0);
+  await expect(page.getByTestId("week-summary-locked")).toContainText("Daily target 2,100 kcal");
+
+  await expect(more).toHaveAttribute("aria-haspopup", "menu");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([/Import a plan/, /Export plan file/, "New week", "Edit inputs"]);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByTestId("export-plan")).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // Guests: import and export are locked and open the sign-in prompt.
+  await expect(page.getByTestId("import-plan")).toHaveCount(0);
+  await weekAction(page, "import-plan");
+  await expect(page.getByTestId("sign-in-prompt").getByRole("heading")).toHaveText("Sign in to import a plan");
+  await page.keyboard.press("Escape");
+  await more.click();
+  await page.locator("#week-title").click();
+  await expect(menu).toBeHidden();
+
+  // Edit inputs opens the setup on its own screen; Back returns to the week.
+  await weekAction(page, "menu-edit-inputs");
+  await expect(page.getByTestId("generate")).toBeVisible();
+  await expect(page.getByTestId("day-view")).toBeHidden();
+  await page.getByTestId("setup-back").click();
+  await expect(page.getByTestId("day-view")).toBeVisible();
+
+  // Members also get My plans in the menu.
+  await signIn(page);
+  await weekAction(page, "menu-my-plans");
+  await expect(page.getByTestId("plans-drawer")).toBeVisible();
+});
+
+test("the dish sheet: tabs, a swap per ingredient and the footer", async ({ page }, info) => {
+  await signIn(page);
+  await startSetup(page);
+  await planWeek(page);
+  await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
+  const drawer = page.getByTestId("meal-drawer");
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByTestId("drawer-context")).toHaveText("Monday · Lunch");
+  await expect(drawer.getByTestId("drawer-meta")).toHaveText(/^\d+ min · Serves \d+ · .+/);
+  for (const k of ["kcal", "protein", "carbs", "fat"]) await expect(drawer.getByTestId(`drawer-macro-${k}`)).toContainText(k);
+
+  const ingredientsTab = drawer.getByTestId("recipe-tab-ingredients");
+  const methodTab = drawer.getByTestId("recipe-tab-method");
+  await expect(ingredientsTab).toHaveAttribute("aria-selected", "true");
+  await expect(drawer.getByTestId("ingredient-row").first()).toBeVisible();
+  await methodTab.click();
+  await expect(methodTab).toHaveAttribute("aria-selected", "true");
+  await expect(drawer.getByTestId("recipe-method").locator("li").first()).toBeVisible();
+  await expect(drawer.getByTestId("ingredient-row").first()).toBeHidden();
+  await page.keyboard.press("ArrowLeft");
+  await expect(ingredientsTab).toHaveAttribute("aria-selected", "true");
+  await expect(ingredientsTab).toBeFocused();
+
+  for (const id of ["save-button", "drawer-swap-dish"]) expect((await drawer.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await drawer.getByTestId("ingredient-swap").first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  // Swap on a row opens the swap dialog with that ingredient already picked.
+  const row = drawer.getByTestId("ingredient-swap").nth(1);
+  const name = await row.getAttribute("data-ingredient");
+  await row.click();
+  const dialog = page.locator('[aria-labelledby="swap-title"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("swap-pick")).toHaveCount(0);
+  await expect(dialog.getByTestId("swap-option").first()).toBeVisible({ timeout: 15_000 });
+  await expect(dialog).toContainText(`Replacing ${name}`);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(drawer).toBeVisible();
+
+  const vp = page.viewportSize()!;
+  const box = (await drawer.boundingBox())!;
+  if (isPhone(info)) {
+    // A bottom sheet: anchored to the bottom, at most 86% of the screen, closed by a swipe down.
+    expect(Math.abs(box.y + box.height - vp.height)).toBeLessThan(2);
+    expect(box.height).toBeLessThanOrEqual(vp.height * 0.86 + 1);
+    const drag = async (dy: number) => {
+      const handle = (await drawer.getByTestId("sheet-handle").boundingBox())!;
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + dy, { steps: 8 });
+      await page.mouse.up();
+    };
+    // A short drag springs back; a long one closes the sheet.
+    await drag(40);
+    await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await drawer.boundingBox())!.y).toBeCloseTo(box.y, 0);
+    await drag(260);
+    await expect(drawer).toBeHidden();
+    // Tapping the backdrop closes it too.
+    await (await dayCell(page, 0, "lunch")).getByTestId("meal-title").click();
+    await expect(drawer).toBeVisible();
+    await page.mouse.click(vp.width / 2, 20);
+    await expect(drawer).toBeHidden();
+  } else {
+    await expect(drawer.getByTestId("sheet-handle")).toBeHidden();
+    expect(box.y).toBeGreaterThan(10);
+    expect(box.y + box.height).toBeLessThan(vp.height - 10);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
+});
+
+test("feedback sits in the page footer on phones and floats on desktop", async ({ page }, info) => {
+  await planWeek(page);
+  const button = page.getByTestId("feedback-open");
+  const position = await button.evaluate((el) => getComputedStyle(el).position);
+  if (isPhone(info)) {
+    expect(position).not.toBe("fixed");
+    await button.scrollIntoViewIfNeeded();
+    const b = (await button.boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    for (const other of await page.getByTestId("meal-cell").all()) {
+      const o = (await other.boundingBox())!;
+      expect(b.y >= o.y + o.height || b.y + b.height <= o.y, "feedback overlaps a meal").toBe(true);
+    }
+  } else {
+    expect(position).toBe("fixed");
+  }
+  await button.click();
+  await expect(page.getByTestId("feedback-dialog")).toBeVisible();
 });

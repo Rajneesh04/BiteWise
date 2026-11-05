@@ -17,8 +17,8 @@ function useFeedbackDialog(email?: string | null, planId?: string | null) {
 }
 
 /**
- * Always-visible feedback button. Bottom-right on large screens; on phones and tablets it sits
- * above the sticky "Plan my week" bar so it never covers it.
+ * Feedback button. On large screens it floats bottom-right; on phones and tablets it is an
+ * ordinary button where it is rendered (the page footer), so it never covers content.
  */
 export function FeedbackButton({ email, planId }: { email?: string | null; planId?: string | null }) {
   const { show, dialog } = useFeedbackDialog(email, planId);
@@ -28,7 +28,7 @@ export function FeedbackButton({ email, planId }: { email?: string | null; planI
         type="button"
         onClick={show}
         data-testid="feedback-open"
-        className="fixed right-3 bottom-[calc(6.75rem+env(safe-area-inset-bottom))] z-40 inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface/95 px-3 py-2 text-[13px] font-semibold text-ink shadow-[0_2px_10px_rgba(28,27,24,0.12)] backdrop-blur transition-colors hover:border-ink lg:right-5 lg:bottom-5"
+        className="mx-4 mb-6 inline-flex min-h-11 self-start items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 py-2 text-[13px] font-semibold text-ink transition-colors hover:border-ink sm:mx-6 lg:fixed lg:right-5 lg:bottom-5 lg:z-40 lg:m-0 lg:min-h-0 lg:bg-surface/95 lg:px-3 lg:shadow-[0_2px_10px_rgba(28,27,24,0.12)] lg:backdrop-blur"
       >
         <MessageSquare aria-hidden className="size-4 text-terracotta-deep" />
         Feedback

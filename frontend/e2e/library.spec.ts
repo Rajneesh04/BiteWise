@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { axeViolations, cell, memberEmail, planWeek, signIn, stubGoogle } from "./helpers";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { axeViolations, cell, memberEmail, planWeek, signIn, startSetup, stubGoogle } from "./helpers";
 
 // My plans and saved dishes in the account (docs/freemium.md §9). Each test starts as a fresh guest.
 
@@ -8,17 +8,53 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
+  await startSetup(page);
 });
+
+
+/** Phones: select day `day` in the day chips (no-op on larger screens, where every day is shown). */
+async function showDay(page: Page, day: number) {
+  const chip = page.getByTestId(`day-chip-${day}`);
+  if ((await chip.count()) === 0) return;
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-selected", "true");
+}
+
+/** The meal cell for `day` / `slot`, after bringing that day into view on phones. */
+async function dayCell(page: Page, day: number, slot: string): Promise<Locator> {
+  await showDay(page, day);
+  return cell(page, day, slot);
+}
+
+/** Every meal's recipe id, day by day (walking the day chips on phones). */
+async function weekRecipeIds(page: Page): Promise<(string | null)[]> {
+  const read = () => page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-recipe-id")));
+  const chips = await page.getByTestId(/^day-chip-\d$/).count();
+  if (!chips) return read();
+  const out: (string | null)[] = [];
+  for (let i = 0; i < chips; i++) {
+    await showDay(page, i);
+    out.push(...(await read()));
+  }
+  return out;
+}
 
 const SAVED_KEY = "menugoblin.saved.v1";
 const localPlanId = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("menugoblin.week.v1") ?? "null")?.plan?.id ?? null);
-const recipeIds = (page: Page) => page.getByTestId("meal-cell").evaluateAll((els) => els.map((e) => e.getAttribute("data-recipe-id")));
+const recipeIds = (page: Page) => weekRecipeIds(page);
 /** Day-0 dish names in slot order, without repeats: what a PlanSummary preview shows. */
-const dayZeroNames = (page: Page) =>
-  page
-    .locator('[data-testid="meal-cell"][data-day="0"] [data-testid="meal-title"]')
-    .allTextContents()
-    .then((names) => [...new Set(names.map((n) => n.trim()))].slice(0, 3));
+const dayZeroNames = async (page: Page) => {
+  await showDay(page, 0);
+  const names = await page.locator('[data-testid="meal-cell"][data-day="0"] [data-testid="meal-title"]').allTextContents();
+  return [...new Set(names.map((n) => n.trim()))].slice(0, 3);
+};
+
+/** Clicks a week toolbar action, opening the phone toolbar's "⋯" menu first when it's there. */
+async function weekAction(page: Page, id: string) {
+  const more = page.getByTestId("more-actions");
+  if (await more.isVisible()) await more.click();
+  await page.getByTestId(id).click();
+}
 
 async function openMyPlans(page: Page) {
   await page.getByTestId("account-button").click();
@@ -31,13 +67,14 @@ async function openMyPlans(page: Page) {
 
 test("a member's weeks are listed newest first, reopened and deleted", async ({ page }) => {
   await signIn(page);
+  await startSetup(page);
   await planWeek(page);
   const firstId = await localPlanId(page);
   const firstIds = await recipeIds(page);
   const firstPreview = await dayZeroNames(page);
   expect(firstId).toBeTruthy();
 
-  await page.getByTestId("new-week").click();
+  await weekAction(page, "new-week");
   await expect.poll(() => localPlanId(page), { timeout: 30_000 }).not.toBe(firstId);
   await expect(page.getByTestId("meal-cell").first()).toBeVisible();
   const secondId = await localPlanId(page);
@@ -94,7 +131,7 @@ test("a member's weeks are listed newest first, reopened and deleted", async ({ 
   expect(list.items.map((p: { id: string }) => p.id)).toEqual([firstId]);
   // The open week is still on screen.
   await page.keyboard.press("Escape");
-  await expect(page.getByTestId("meal-cell")).toHaveCount(21);
+  expect(await recipeIds(page)).toHaveLength(21);
 });
 
 test("a member with no weeks sees the empty state", async ({ page }) => {
@@ -118,7 +155,7 @@ test("guests tapping My plans get the sign-in prompt", async ({ page }) => {
 
 test("a guest's saved dish moves into the account on sign-in", async ({ page, browser }) => {
   await planWeek(page);
-  const dish = cell(page, 1, "lunch");
+  const dish = await dayCell(page, 1, "lunch");
   const id = await dish.getAttribute("data-recipe-id");
   await dish.getByTestId("meal-title").click();
   await page.getByTestId("meal-drawer").getByTestId("save-button").click();
@@ -165,8 +202,9 @@ test("a guest's saved dish moves into the account on sign-in", async ({ page, br
 
 test("a member's unsave sticks after a reload, and a failed save rolls back", async ({ page }) => {
   await signIn(page);
+  await startSetup(page);
   await planWeek(page);
-  await cell(page, 0, "dinner").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "dinner")).getByTestId("meal-title").click();
   const drawer = page.getByTestId("meal-drawer");
   const saved = page.waitForResponse((r) => r.url().endsWith("/api/saved") && r.request().method() === "POST");
   await drawer.getByTestId("save-button").click();
@@ -195,7 +233,7 @@ test("a member's unsave sticks after a reload, and a failed save rolls back", as
       ? route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: { code: "invalid_input", message: "You can save up to 200 dishes. Remove some first." } }) })
       : route.continue(),
   );
-  await cell(page, 0, "dinner").getByTestId("meal-title").click();
+  await (await dayCell(page, 0, "dinner")).getByTestId("meal-title").click();
   await drawer.getByTestId("save-button").click();
   await expect(page.getByText("You can save up to 200 dishes. Remove some first.")).toBeVisible();
   await expect(page.getByTestId("saved-count")).toHaveText("0");

@@ -1,20 +1,40 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
 
-/** Expands a sidebar step (one is open at a time). */
+/** Steps that sit under "More options" in quick setup. */
+const ADVANCED_STEPS = ["macros", "diet", "request", "exclusions"];
+
+/**
+ * Makes a setup section visible and open: the always-visible essentials (goal, cadence, slot) need
+ * nothing, "pantry" expands the pantry editor, the rest open "More options" and then their step.
+ */
 export async function openStep(page: Page, id: string) {
+  await leaveLanding(page);
+  if (ADVANCED_STEPS.includes(id)) {
+    const more = page.getByTestId("more-options");
+    if ((await more.getAttribute("data-open")) !== "true") await page.getByTestId("more-options-toggle").click();
+    await expect(more).toHaveAttribute("data-open", "true");
+  }
   const step = page.getByTestId(`step-${id}`);
   if ((await step.getAttribute("data-open")) !== "true") await page.getByTestId(`step-${id}-toggle`).click();
   await expect(step).toHaveAttribute("data-open", "true");
 }
 
+/**
+ * Adds ingredients in the pantry editor. A fresh visitor's prefilled everyday pantry is cleared
+ * first, so the pantry is exactly `text` as it was before the prefill existed.
+ */
 export async function addIngredients(page: Page, text = "paneer, spinach, basmati rice, rolled oats, banana, chickpeas, tomatoes, onion") {
   await openStep(page, "pantry");
+  if ((await page.getByTestId("step-pantry-summary").textContent())?.startsWith("Everyday Indian kitchen")) {
+    await page.getByTestId("clear-ingredients").click();
+  }
   const input = page.getByTestId("ingredients-input");
   await input.fill(text);
   await input.press("Enter");
 }
 
 export async function planWeek(page: Page) {
+  await leaveLanding(page);
   await addIngredients(page);
   await page.getByTestId("generate").click();
   await expect(page.getByTestId("meal-cell").first()).toBeVisible({ timeout: 30_000 });
@@ -71,4 +91,18 @@ export async function axeViolations(page: Page): Promise<string[]> {
   return r.violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`);
+}
+
+/** Gets past the landing screen when it's shown (fresh phone visitors), so quick setup is in view. */
+export async function startSetup(page: Page) {
+  const start = page.getByTestId("landing-start").filter({ visible: true });
+  await expect(start.or(page.getByTestId("generate").filter({ visible: true })).first()).toBeVisible();
+  if (await start.count()) await start.first().click();
+  await expect(page.getByTestId("generate")).toBeVisible();
+}
+
+/** Clicks through the landing screen if it's showing; does nothing otherwise. */
+async function leaveLanding(page: Page) {
+  const start = page.getByTestId("landing-start").filter({ visible: true });
+  if (await start.count()) await start.first().click();
 }

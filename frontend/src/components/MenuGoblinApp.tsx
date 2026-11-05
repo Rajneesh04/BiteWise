@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
+import { CalendarDays, Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, SlidersHorizontal, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountProvider, useAccount, useMacrosVisible } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
@@ -40,17 +40,21 @@ import { Notice, btnPrimary, btnQuiet, btnSecondary } from "./controls";
 import { FeedbackButton } from "./FeedbackButton";
 import GroceryChecklist from "./GroceryChecklist";
 import InputStudio, { presetPriority } from "./InputStudio";
+import { Landing } from "./Landing";
 import { LegalFooter } from "./LegalFooter";
 import LoadingKitchen from "./LoadingKitchen";
 import MealDrawer from "./MealDrawer";
 import MyPlans from "./MyPlans";
+import { OverflowMenu } from "./OverflowMenu";
 import RecipeCard from "./RecipeCard";
 import SavedDrawer from "./SavedDrawer";
 import SwapDialog from "./SwapDialog";
+import { useIsWide } from "./useMedia";
 import WeekMatrix, { DAY_LOCK_LABEL, mealKey } from "./WeekMatrix";
+import { todayIndex } from "./weekShared";
 
 type Drawer = { kind: "week"; day: number; slot: MealSlot } | { kind: "single"; id: string } | null;
-type IngredientSwap = { recipe: Recipe; prefs: Preferences; apply: (r: Recipe) => void } | null;
+type IngredientSwap = { recipe: Recipe; prefs: Preferences; ingredient?: string; apply: (r: Recipe) => void } | null;
 
 export default function MenuGoblinApp() {
   return (
@@ -78,6 +82,9 @@ function Studio() {
   const [single, setSingle] = useState<SavedSingle | null>(null);
   const [tab, setTab] = useState<"matrix" | "grocery">("matrix");
   const [railOpen, setRailOpen] = useState(true);
+  /** Phones: the visitor left the landing screen for the setup. */
+  const [started, setStarted] = useState(false);
+  const wide = useIsWide();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldError[]>([]);
@@ -285,7 +292,10 @@ function Studio() {
       setError(null);
       setFieldErrors([]);
       variation.current += 1;
-      if (window.matchMedia("(max-width: 1023px)").matches) canvasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Phones: the week replaces the setup screen, so start at the top; one-meal ideas sit under the inputs.
+      const phone = window.matchMedia("(max-width: 1023px)").matches;
+      if (phone && studio.mode === "week") window.scrollTo(0, 0);
+      else if (phone) canvasRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       try {
         if (studio.mode === "week") {
           let token: string | null = null;
@@ -312,6 +322,7 @@ function Studio() {
           setCellErrors({});
           setTab("matrix");
           setRailOpen(false);
+          if (phone) window.scrollTo(0, 0);
         } else {
           const targets = singleDishTargets(studio.daily, studio.mealSlots, studio.singleSlot, studio.priority);
           const p = { ...allowedPrefs(prefs), targets };
@@ -618,7 +629,7 @@ function Studio() {
       const day = week.plan.days[drawer.day];
       const meal = day?.meals.find((m) => m.slot === drawer.slot);
       return meal
-        ? { context: `${day.name} ${SLOT_LABEL[meal.slot].toLowerCase()}`, recipe: meal.recipe, targets: meal.targets, locked: week.plan.locked, prefs: { ...week.prefs, targets: meal.targets } }
+        ? { context: `${day.name} · ${SLOT_LABEL[meal.slot]}`, recipe: meal.recipe, targets: meal.targets, locked: week.plan.locked, prefs: { ...week.prefs, targets: meal.targets } }
         : null;
     }
     if (drawer.kind === "single" && single) {
@@ -627,6 +638,53 @@ function Studio() {
     }
     return null;
   })();
+
+  // Phones (below lg) show one screen at a time: the landing, the setup, or the result.
+  const hasResult = mode === "week" ? !!week : !!single;
+  const phoneView: "landing" | "setup" | "content" | "stacked" = loading
+    ? "content"
+    : hasResult
+      ? mode === "week"
+        ? railOpen
+          ? "setup"
+          : "content"
+        : "stacked"
+      : started || week
+        ? "setup"
+        : "landing";
+  const startSetup = () => {
+    setStarted(true);
+    window.scrollTo(0, 0);
+  };
+  const leaveSetup = () => {
+    if (week) {
+      setStudio((s) => ({ ...s, mode: "week" }));
+      setRailOpen(false);
+    } else setStarted(false);
+    window.scrollTo(0, 0);
+  };
+  const editInputs = () => {
+    setRailOpen(true);
+    if (!wide) window.scrollTo(0, 0);
+  };
+  const notices = (
+    <>
+      {error && (
+        <div className="mb-4">
+          <Notice tone="error" onDismiss={() => setError(null)}>
+            {error}
+          </Notice>
+        </div>
+      )}
+      {demo && !loading && (
+        <div className={`mb-4 ${phoneView === "landing" ? "max-lg:hidden" : ""}`}>
+          <Notice tone="info">Sample dishes: the full kitchen is offline right now.</Notice>
+        </div>
+      )}
+    </>
+  );
+  // In the phone setup the result column is hidden, so its messages move above the inputs.
+  const noticesInRail = !wide && phoneView === "setup";
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -671,24 +729,18 @@ function Studio() {
           aria-label="Inputs"
           className={`border-b border-line bg-canvas lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:w-[25rem] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r scroll-quiet ${
             railOpen ? "" : "lg:hidden"
-          }`}
+          } ${phoneView === "setup" || phoneView === "stacked" ? "" : "max-lg:hidden"}`}
         >
-          <InputStudio prefs={prefs} onPrefs={setPrefs} studio={studio} onStudio={setStudio} onSubmit={() => generate()} submitting={loading} fieldErrors={fieldErrors} />
+          {noticesInRail && <div className="px-4 pt-4">{notices}</div>}
+          <InputStudio prefs={prefs} onPrefs={setPrefs} studio={studio} onStudio={setStudio} onSubmit={() => generate()} submitting={loading} fieldErrors={fieldErrors} onBack={phoneView === "setup" ? leaveSetup : undefined} backLabel={week ? "Back to your week" : "Back"} />
         </aside>
 
-        <main ref={canvasRef} className="min-w-0 flex-1 scroll-mt-14 px-4 pb-16 pt-6 sm:px-8" aria-live="polite">
-          {error && (
-            <div className="mb-4">
-              <Notice tone="error" onDismiss={() => setError(null)}>
-                {error}
-              </Notice>
-            </div>
-          )}
-          {demo && !loading && (
-            <div className="mb-4">
-              <Notice tone="info">Sample dishes: the full kitchen is offline right now.</Notice>
-            </div>
-          )}
+        <main
+          ref={canvasRef}
+          className={`min-w-0 flex-1 scroll-mt-14 px-4 pb-16 pt-4 sm:px-8 lg:pt-6 ${phoneView === "setup" ? "max-lg:hidden" : ""}`}
+          aria-live="polite"
+        >
+          {!noticesInRail && notices}
 
           {loading ? (
             <LoadingKitchen mode={mode} rows={mode === "week" ? studio.mealSlots.length : 1} progress={progress} onCancel={cancel} />
@@ -715,10 +767,21 @@ function Studio() {
                 pdfBusy={pdfBusy}
                 onExport={exportPlan}
                 onImport={importPlan}
-                onEditInputs={() => setRailOpen(true)}
+                onEditInputs={editInputs}
+                onMyPlans={me?.user ? openPlans : undefined}
+                wide={wide}
               />
             ) : (
-              <EmptyWeek slots={studio.mealSlots} onImport={importPlan} importLocked={!can("import")} onLocked={() => gate("import")} />
+              <>
+                {phoneView === "landing" && (
+                  <div className="-mx-4 -mt-4 sm:-mx-8 lg:hidden">
+                    <Landing onStart={startSetup} />
+                  </div>
+                )}
+                <div className={phoneView === "landing" ? "max-lg:hidden" : ""}>
+                  <EmptyWeek slots={studio.mealSlots} onImport={importPlan} importLocked={!can("import")} onLocked={() => gate("import")} />
+                </div>
+              </>
             )
           ) : single ? (
             <section aria-labelledby="single-title">
@@ -763,7 +826,16 @@ function Studio() {
               </div>
             </section>
           ) : (
-            <EmptySingle slot={studio.singleSlot} />
+            <>
+              {phoneView === "landing" && (
+                <div className="-mx-4 -mt-4 sm:-mx-8 lg:hidden">
+                  <Landing onStart={startSetup} />
+                </div>
+              )}
+              <div className={phoneView === "landing" ? "max-lg:hidden" : ""}>
+                <EmptySingle slot={studio.singleSlot} />
+              </div>
+            </>
           )}
 
           <div ref={turnstileRef} className="mt-4 empty:hidden" data-testid="turnstile" />
@@ -773,6 +845,7 @@ function Studio() {
           </p>
           <div className="-mx-4 mt-6 sm:-mx-8">
             <LegalFooter />
+            <FeedbackButton email={me?.user?.email ?? null} planId={week?.plan.id ?? null} />
           </div>
         </main>
       </div>
@@ -791,11 +864,12 @@ function Studio() {
             if (drawer?.kind === "week") void swapWeekDish(drawer.day, drawer.slot, request);
             else void regenerateSingle(drawerData.recipe, request).then(() => setDrawer(null));
           }}
-          onSwapIngredient={() => {
+          onSwapIngredient={(ingredient) => {
             const d = drawer;
             setIngSwap({
               recipe: drawerData.recipe,
               prefs: drawerData.prefs,
+              ingredient,
               apply: (r) => {
                 if (d?.kind === "week") replaceWeekRecipe(d.day, d.slot, r);
                 else setSingle((s) => s && { ...s, menu: { ...s.menu, recipes: s.menu.recipes.map((x) => (x.id === r.id ? r : x)) } });
@@ -811,6 +885,7 @@ function Studio() {
         <SwapDialog
           recipe={ingSwap.recipe}
           prefs={ingSwap.prefs}
+          ingredient={ingSwap.ingredient}
           onClose={() => setIngSwap(null)}
           onSwapped={(updated, from, to) => {
             ingSwap.apply(updated);
@@ -825,10 +900,12 @@ function Studio() {
       {showPlans && <MyPlans currentPlanId={week?.plan.id ?? null} onOpen={openPlan} onDeleted={planDeleted} onClose={() => setShowPlans(false)} />}
 
       <GateDialogs />
-      <FeedbackButton email={me?.user?.email ?? null} planId={week?.plan.id ?? null} />
 
       {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-md bg-ink px-4 py-2.5 text-[13px] font-medium text-canvas motion-safe:animate-fade">
+        <div
+          role="status"
+          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-[70] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md bg-ink px-4 py-2.5 text-center text-[13px] font-medium text-canvas motion-safe:animate-fade lg:bottom-6"
+        >
           {toast}
         </div>
       )}
@@ -855,6 +932,8 @@ function WeekCanvas({
   onEditInputs,
   onExport,
   onImport,
+  onMyPlans,
+  wide,
 }: {
   week: SavedWeek;
   tab: "matrix" | "grocery";
@@ -874,6 +953,10 @@ function WeekCanvas({
   onEditInputs: () => void;
   onExport: () => void;
   onImport: (file: File) => void;
+  /** Members: open My plans (also in the phone toolbar's menu). */
+  onMyPlans?: () => void;
+  /** At the `lg` breakpoint and up: the desktop header and matrix. */
+  wide: boolean;
 }) {
   const { plan, prefs } = week;
   const { can, gate } = useAccount();
@@ -885,78 +968,141 @@ function WeekCanvas({
   const onTarget = totals ? totals.filter((x) => deviationTone(x.calories, t.calories) === "ok").length : 0;
   const pdfLocked = !can("pdf");
   const exportLocked = !can("export");
+  const importLocked = !can("import");
+  const people = `${prefs.servings} ${prefs.servings === 1 ? "person" : "people"}`;
+
+  // Phones show one day at a time: today's, when the plan covers it. A different week starts there again.
+  const [day, setDay] = useState(() => todayIndex(plan.days));
+  const [dayFor, setDayFor] = useState(plan.id);
+  if (dayFor !== plan.id) {
+    setDayFor(plan.id);
+    setDay(todayIndex(plan.days));
+  }
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const pdfButton = (
+    <button
+      type="button"
+      onClick={onPdf}
+      disabled={pdfBusy}
+      className={wide ? btnPrimary : "inline-flex h-11 items-center gap-1.5 rounded-[10px] bg-terracotta-deep px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#9a3f1f] disabled:opacity-45"}
+      data-testid="download-pdf"
+      data-locked={pdfLocked ? "true" : undefined}
+      title={pdfLocked ? "Sign in to download the PDF" : undefined}
+    >
+      {pdfLocked ? <Lock className="size-4" aria-hidden /> : <Download className="size-4" aria-hidden />} {pdfBusy ? (wide ? "Preparing PDF…" : "PDF…") : wide ? "Download A4 PDF" : "PDF"}
+      {pdfLocked && <span className="sr-only">, sign in required</span>}
+    </button>
+  );
 
   return (
     <section aria-labelledby="week-title">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 id="week-title" className="display text-[2.6rem] sm:text-[3.4rem]">
-            Monday to Sunday
-          </h1>
-          <p className="mt-1.5 text-[13px] text-stone">
-            {cadenceLabel(plan.meal_slots)} for {prefs.servings} {prefs.servings === 1 ? "person" : "people"}.{" "}
-            <button type="button" onClick={onEditInputs} className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
+      {wide ? (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 id="week-title" className="display text-[2.6rem] sm:text-[3.4rem]">
+                Monday to Sunday
+              </h1>
+              <p className="mt-1.5 text-[13px] text-stone">
+                {cadenceLabel(plan.meal_slots)} for {people}.{" "}
+                <button type="button" onClick={onEditInputs} data-testid="edit-inputs" className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
+                  Edit inputs
+                </button>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ImportPlanButton onImport={onImport} locked={importLocked} onLocked={() => gate("import")} />
+              <button
+                type="button"
+                onClick={onExport}
+                className={btnQuiet}
+                data-testid="export-plan"
+                data-locked={exportLocked ? "true" : undefined}
+                title={exportLocked ? "Sign in to export plans" : "Save this plan as a file you can import later or on another device"}
+              >
+                {exportLocked ? <Lock className="size-4" aria-hidden /> : <FileDown className="size-4" />} Export
+                {exportLocked && <span className="sr-only">, sign in required</span>}
+              </button>
+              <button type="button" onClick={onNewWeek} className={btnSecondary} data-testid="new-week">
+                <RefreshCw className="size-4" /> New week
+              </button>
+              {pdfButton}
+            </div>
+          </div>
+
+          {!totals ? (
+            <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-3.5 py-2.5" data-testid="week-summary-locked">
+              <p className="num text-[12px] text-stone">
+                Daily target: <span className="text-ink">{fmtInt(t.calories)} kcal</span> · <span className="text-sage">{Math.round(t.protein_g)} g protein</span> ·{" "}
+                <span className="text-ochre-ink">{Math.round(t.carbs_g ?? 0)} g carbs</span> · <span className="text-slate">{Math.round(t.fat_g ?? 0)} g fat</span>
+              </p>
+              <LockChip label={DAY_LOCK_LABEL} testId="lock-week-summary" />
+            </div>
+          ) : (
+            <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-5" data-testid="week-summary">
+              {(
+                [
+                  ["Daily average", `${fmtInt(avg("calories"))} kcal`, `target ${fmtInt(t.calories)}`, "text-ink"],
+                  ["Protein", `${Math.round(avg("protein_g"))} g`, `target ${Math.round(t.protein_g)} g`, "text-sage"],
+                  ["Carbs", `${Math.round(avg("carbs_g"))} g`, `target ${Math.round(t.carbs_g ?? 0)} g`, "text-ochre-ink"],
+                  ["Fat", `${Math.round(avg("fat_g"))} g`, `target ${Math.round(t.fat_g ?? 0)} g`, "text-slate"],
+                  ["Days within 10%", `${onTarget} of ${plan.days.length}`, "calories", "text-ink"],
+                ] as const
+              ).map(([label, value, sub, tone]) => (
+                <div key={label} className="bg-surface px-3.5 py-2.5 last:col-span-2 sm:last:col-span-1">
+                  <dt className="text-[12px] text-stone">{label}</dt>
+                  <dd className={`num mt-0.5 text-[1.05rem] font-semibold ${tone}`}>{value}</dd>
+                  <dd className="num text-[11px] text-stone">{sub}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h1 id="week-title" className="display min-w-0 text-[1.9rem] leading-[1.05]">
+              Your week
+            </h1>
+            <div className="flex shrink-0 items-center gap-2">
+              {pdfButton}
+              <OverflowMenu
+                actions={[
+                  {
+                    id: "import",
+                    label: "Import a plan",
+                    icon: <FileUp className="size-4" />,
+                    locked: importLocked,
+                    testId: "import-plan",
+                    onSelect: () => gate("import") && importRef.current?.click(),
+                  },
+                  { id: "export", label: "Export plan file", icon: <FileDown className="size-4" />, locked: exportLocked, testId: "export-plan", onSelect: onExport },
+                  { id: "new", label: "New week", icon: <RefreshCw className="size-4" />, testId: "new-week", onSelect: onNewWeek },
+                  ...(onMyPlans ? [{ id: "plans", label: "My plans", icon: <CalendarDays className="size-4" />, testId: "menu-my-plans", onSelect: onMyPlans }] : []),
+                  { id: "edit", label: "Edit inputs", icon: <SlidersHorizontal className="size-4" />, testId: "menu-edit-inputs", onSelect: onEditInputs },
+                ]}
+              />
+              <ImportInput inputRef={importRef} onImport={onImport} />
+            </div>
+          </div>
+          <p className="mt-1 text-[13px] text-stone">
+            {plan.meal_slots.length} meals a day · {people} ·{" "}
+            <button type="button" onClick={onEditInputs} data-testid="edit-inputs" className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
               Edit inputs
             </button>
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ImportPlanButton onImport={onImport} locked={!can("import")} onLocked={() => gate("import")} />
-          <button
-            type="button"
-            onClick={onExport}
-            className={btnQuiet}
-            data-testid="export-plan"
-            data-locked={exportLocked ? "true" : undefined}
-            title={exportLocked ? "Sign in to export plans" : "Save this plan as a file you can import later or on another device"}
-          >
-            {exportLocked ? <Lock className="size-4" aria-hidden /> : <FileDown className="size-4" />} Export
-            {exportLocked && <span className="sr-only">, sign in required</span>}
-          </button>
-          <button type="button" onClick={onNewWeek} className={btnSecondary} data-testid="new-week">
-            <RefreshCw className="size-4" /> New week
-          </button>
-          <button
-            type="button"
-            onClick={onPdf}
-            disabled={pdfBusy}
-            className={btnPrimary}
-            data-testid="download-pdf"
-            data-locked={pdfLocked ? "true" : undefined}
-            title={pdfLocked ? "Sign in to download the PDF" : undefined}
-          >
-            {pdfLocked ? <Lock className="size-4" aria-hidden /> : <Download className="size-4" />} {pdfBusy ? "Preparing PDF…" : "Download A4 PDF"}
-            {pdfLocked && <span className="sr-only">, sign in required</span>}
-          </button>
-        </div>
-      </div>
-
-      {!totals ? (
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-line bg-surface px-3.5 py-2.5" data-testid="week-summary-locked">
-          <p className="num text-[12px] text-stone">
-            Daily target: <span className="text-ink">{fmtInt(t.calories)} kcal</span> · <span className="text-sage">{Math.round(t.protein_g)} g protein</span> ·{" "}
-            <span className="text-ochre-ink">{Math.round(t.carbs_g ?? 0)} g carbs</span> · <span className="text-slate">{Math.round(t.fat_g ?? 0)} g fat</span>
-          </p>
-          <LockChip label={DAY_LOCK_LABEL} testId="lock-week-summary" />
-        </div>
-      ) : (
-      <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-5" data-testid="week-summary">
-        {(
-          [
-            ["Daily average", `${fmtInt(avg("calories"))} kcal`, `target ${fmtInt(t.calories)}`, "text-ink"],
-            ["Protein", `${Math.round(avg("protein_g"))} g`, `target ${Math.round(t.protein_g)} g`, "text-sage"],
-            ["Carbs", `${Math.round(avg("carbs_g"))} g`, `target ${Math.round(t.carbs_g ?? 0)} g`, "text-ochre-ink"],
-            ["Fat", `${Math.round(avg("fat_g"))} g`, `target ${Math.round(t.fat_g ?? 0)} g`, "text-slate"],
-            ["Days within 10%", `${onTarget} of ${plan.days.length}`, "calories", "text-ink"],
-          ] as const
-        ).map(([label, value, sub, tone]) => (
-          <div key={label} className="bg-surface px-3.5 py-2.5 last:col-span-2 sm:last:col-span-1">
-            <dt className="text-[12px] text-stone">{label}</dt>
-            <dd className={`num mt-0.5 text-[1.05rem] font-semibold ${tone}`}>{value}</dd>
-            <dd className="num text-[11px] text-stone">{sub}</dd>
-          </div>
-        ))}
-      </dl>
+          {totals ? (
+            <p className="mt-1 text-[12px] text-stone" data-testid="week-summary-line">
+              Avg <span className="num text-ink">{fmtInt(avg("calories"))}</span> kcal · <span className="num text-ink">{Math.round(avg("protein_g"))}</span> g protein ·{" "}
+              <span className="num text-ink">{onTarget}</span> of {plan.days.length} days on target
+            </p>
+          ) : (
+            <p className="mt-1 text-[12px] text-stone" data-testid="week-summary-locked">
+              Daily target <span className="num text-ink">{fmtInt(t.calories)}</span> kcal · <span className="num text-ink">{Math.round(t.protein_g)}</span> g protein
+            </p>
+          )}
+        </>
       )}
 
       {plan.warnings.length > 0 && (
@@ -969,11 +1115,11 @@ function WeekCanvas({
         </div>
       )}
 
-      <div role="tablist" aria-label="Plan views" className="mt-7 flex gap-6 border-b border-line">
+      <div role="tablist" aria-label="Plan views" className="mt-3.5 flex gap-6 border-b border-line lg:mt-7">
         {(
           [
-            ["matrix", "Menu matrix", null],
-            ["grocery", "Grocery checklist", grocery?.itemCount ?? 0],
+            ["matrix", wide ? "Menu matrix" : "Menu", null],
+            ["grocery", wide ? "Grocery checklist" : "Grocery list", grocery?.itemCount ?? 0],
           ] as const
         ).map(([id, label, count]) => (
           <button
@@ -985,7 +1131,7 @@ function WeekCanvas({
             aria-controls={`panel-${id}`}
             onClick={() => onTab(id)}
             data-testid={`tab-${id}`}
-            className={`-mb-px border-b-2 pb-2.5 text-[14px] font-semibold transition-colors ${tab === id ? "border-terracotta text-ink" : "border-transparent text-stone hover:text-ink"}`}
+            className={`-mb-px min-h-11 border-b-2 text-[14px] font-semibold transition-colors lg:min-h-0 lg:pb-2.5 ${tab === id ? "border-terracotta text-ink" : "border-transparent text-stone hover:text-ink"}`}
           >
             {label}
             {count != null && <span className="num ml-1.5 text-[12px] font-normal text-stone">{count}</span>}
@@ -993,13 +1139,15 @@ function WeekCanvas({
         ))}
       </div>
 
-      <div className="pt-5">
+      <div className="pt-2 lg:pt-5">
         <div role="tabpanel" id="panel-matrix" aria-labelledby="tab-matrix" hidden={tab !== "matrix"}>
-          {tab === "matrix" && <WeekMatrix plan={plan} busy={busy} errors={errors} onOpen={onOpen} onSwap={onSwap} />}
+          {tab === "matrix" && <WeekMatrix plan={plan} busy={busy} errors={errors} onOpen={onOpen} onSwap={onSwap} day={day} onDay={setDay} />}
         </div>
         <div role="tabpanel" id="panel-grocery" aria-labelledby="tab-grocery" hidden={tab !== "grocery"}>
           {tab === "grocery" && grocery && (
-            <GroceryChecklist list={grocery} tips={tips} checked={checks} onToggle={onToggleCheck} onReset={onResetChecks} servings={prefs.servings} />
+            <div className="pt-3 lg:pt-0">
+              <GroceryChecklist list={grocery} tips={tips} checked={checks} onToggle={onToggleCheck} onReset={onResetChecks} servings={prefs.servings} />
+            </div>
           )}
         </div>
       </div>
@@ -1009,8 +1157,27 @@ function WeekCanvas({
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Before the first plan: the empty matrix the plan will fill, plus how to get there. */
-/** Hidden file input behind a quiet button; reads a plan exported from MenuGoblin. */
+/** Hidden file input that reads a plan exported from MenuGoblin. Stays mounted while a menu closes. */
+function ImportInput({ inputRef, onImport }: { inputRef: React.RefObject<HTMLInputElement | null>; onImport: (file: File) => void }) {
+  return (
+    <input
+      ref={inputRef}
+      type="file"
+      accept="application/json,.json"
+      className="sr-only"
+      tabIndex={-1}
+      aria-label="Import a MenuGoblin plan file"
+      data-testid="import-plan-input"
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (f) onImport(f);
+      }}
+    />
+  );
+}
+
+/** Hidden file input behind a quiet button. */
 function ImportPlanButton({ onImport, locked, onLocked }: { onImport: (file: File) => void; locked: boolean; onLocked: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
@@ -1026,24 +1193,12 @@ function ImportPlanButton({ onImport, locked, onLocked }: { onImport: (file: Fil
         {locked ? <Lock className="size-4" aria-hidden /> : <FileUp className="size-4" />} Import
         {locked && <span className="sr-only">, sign in required</span>}
       </button>
-      <input
-        ref={input}
-        type="file"
-        accept="application/json,.json"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label="Import a MenuGoblin plan file"
-        data-testid="import-plan-input"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) onImport(f);
-        }}
-      />
+      <ImportInput inputRef={input} onImport={onImport} />
     </>
   );
 }
 
+/** Before the first plan: the empty matrix the plan will fill, plus how to get there. */
 function EmptyWeek({ slots, onImport, importLocked, onLocked }: { slots: MealSlot[]; onImport: (file: File) => void; importLocked: boolean; onLocked: () => void }) {
   return (
     <section aria-labelledby="empty-title" data-testid="empty-week">

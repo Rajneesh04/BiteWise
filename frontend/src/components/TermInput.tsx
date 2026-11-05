@@ -13,6 +13,7 @@ export default function TermInput({
   placeholder,
   tone = "pantry",
   hint,
+  max,
 }: {
   id: string;
   label: string;
@@ -21,14 +22,19 @@ export default function TermInput({
   placeholder: string;
   tone?: "pantry" | "exclude";
   hint?: string;
+  /** Longest list allowed; extra terms are dropped. */
+  max?: number;
 }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
 
+  const cap = (list: string[]) => (max != null ? list.slice(0, Math.max(max, values.length)) : list);
+  const full = max != null && values.length >= max;
+
   const commit = () => {
     if (!draft.trim()) return;
-    onChange(addTerms(values, draft));
+    onChange(cap(addTerms(values, draft)));
     setDraft("");
   };
 
@@ -55,7 +61,7 @@ export default function TermInput({
           onChange={(e) => {
             const v = e.target.value;
             if (v.endsWith(",")) {
-              onChange(addTerms(values, v));
+              onChange(cap(addTerms(values, v)));
               setDraft("");
             } else setDraft(v);
           }}
@@ -68,11 +74,12 @@ export default function TermInput({
             }
           }}
           onBlur={commit}
-          placeholder={placeholder}
-          className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm outline-none transition-colors placeholder:text-stone/70 focus:border-ink"
+          placeholder={full ? `${max} max` : placeholder}
+          disabled={full}
+          className="h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 text-[15px] outline-none transition-colors placeholder:text-stone focus:border-ink disabled:bg-canvas"
           autoComplete="off"
         />
-        <button type="button" onClick={commit} aria-label={`Add to ${label}`} className="grid size-9 shrink-0 place-items-center rounded-md bg-ink text-canvas transition-colors hover:bg-terracotta-deep">
+        <button type="button" onClick={commit} disabled={full} aria-label={`Add to ${label}`} className="grid size-11 shrink-0 place-items-center rounded-md bg-ink text-canvas transition-colors hover:bg-terracotta-deep disabled:opacity-40">
           <Plus className="size-4" />
         </button>
       </div>
@@ -80,7 +87,7 @@ export default function TermInput({
       {values.length > 0 && (
         <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={`${label} list`}>
           {values.map((v, i) => (
-            <li key={`${v}-${i}`} className={`flex items-center gap-1 rounded-full border py-0.5 pl-2.5 pr-1 text-xs font-medium ${chip}`} data-testid={`${id}-chip`}>
+            <li key={`${v}-${i}`} className={`flex min-h-8 items-center gap-1 rounded-full border py-0.5 pl-3 pr-0.5 text-[13px] font-medium ${chip}`} data-testid={`${id}-chip`}>
               {editing === i ? (
                 <>
                   <input
@@ -104,7 +111,7 @@ export default function TermInput({
                 <>
                   <button
                     type="button"
-                    className="flex items-center gap-1"
+                    className="flex min-h-7 items-center gap-1"
                     aria-label={`Edit ${v}`}
                     onClick={() => {
                       setEditing(i);
@@ -114,8 +121,8 @@ export default function TermInput({
                     {v}
                     <Pencil className="size-2.5 opacity-40" />
                   </button>
-                  <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, idx) => idx !== i))} className="grid size-5 place-items-center rounded-full hover:bg-white/70">
-                    <X className="size-3" />
+                  <button type="button" aria-label={`Remove ${v}`} onClick={() => onChange(values.filter((_, idx) => idx !== i))} className="grid size-7 place-items-center rounded-full hover:bg-white/70">
+                    <X className="size-3.5" />
                   </button>
                 </>
               )}

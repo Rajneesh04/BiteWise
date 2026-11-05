@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, Lock, Minus, Plus, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
 export const btnPrimary =
   "inline-flex items-center justify-center gap-2 rounded-md bg-terracotta-deep px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#9a3f1f] disabled:cursor-not-allowed disabled:opacity-45";
@@ -397,19 +397,28 @@ export function SlideOver({
   );
 }
 
-/** Centered modal popup with rounded edges. */
+/** Downward drag (px) on a sheet's grip that closes it. */
+const SHEET_CLOSE_PX = 90;
+
+/**
+ * Centered modal popup with rounded edges. With `sheet`, phones (below `lg`) get a bottom sheet
+ * instead: rounded top, a drag handle, and a swipe down on the handle or on any element marked
+ * `data-sheet-grip` closes it. Larger screens keep the centered modal.
+ */
 export function CenterModal({
   labelledBy,
   onClose,
   children,
   width = "max-w-2xl",
   testId,
+  sheet = false,
 }: {
   labelledBy: string;
   onClose: () => void;
   children: ReactNode;
   width?: string;
   testId?: string;
+  sheet?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useModal(ref, onClose);
@@ -420,8 +429,39 @@ export function CenterModal({
       document.body.style.overflow = overflow;
     };
   }, []);
+
+  // Swipe down to close (sheet on phones only). The pointer is captured only once it moves, so taps
+  // on buttons inside the grip (Close) still click.
+  const drag = useRef<{ y: number; id: number; moving: boolean } | null>(null);
+  const [dy, setDy] = useState(0);
+  const onDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!sheet || e.button !== 0 || window.matchMedia("(min-width: 1024px)").matches) return;
+    if (!(e.target as Element).closest("[data-sheet-grip]")) return;
+    drag.current = { y: e.clientY, id: e.pointerId, moving: false };
+  };
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const s = drag.current;
+    if (!s || s.id !== e.pointerId) return;
+    const d = e.clientY - s.y;
+    if (!s.moving && d > 6) {
+      s.moving = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (s.moving) setDy(Math.max(0, d));
+  };
+  const onEnd = (e: PointerEvent<HTMLDivElement>, commit: boolean) => {
+    const s = drag.current;
+    if (!s || s.id !== e.pointerId) return;
+    drag.current = null;
+    if (commit && s.moving && e.clientY - s.y > SHEET_CLOSE_PX) onClose();
+    else setDy(0);
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-6 bg-ink/35" onClick={onClose}>
+    <div
+      className={`fixed inset-0 z-50 flex justify-center bg-ink/35 ${sheet ? "items-end motion-safe:animate-fade lg:items-center lg:p-6" : "items-center p-3.5 sm:p-6"}`}
+      onClick={onClose}
+    >
       <div
         ref={ref}
         tabIndex={-1}
@@ -430,8 +470,22 @@ export function CenterModal({
         aria-labelledby={labelledBy}
         data-testid={testId}
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[90vh] w-full ${width} flex-col rounded-2xl sm:rounded-3xl border border-line bg-surface shadow-2xl outline-none overflow-hidden`}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={(e) => onEnd(e, true)}
+        onPointerCancel={(e) => onEnd(e, false)}
+        style={sheet && dy ? { transform: `translateY(${dy}px)`, transition: "none" } : undefined}
+        className={`flex w-full ${width} flex-col border border-line shadow-2xl outline-none overflow-hidden ${
+          sheet
+            ? "max-h-[86vh] rounded-t-[22px] border-b-0 bg-canvas transition-transform duration-200 motion-safe:animate-sheet lg:max-h-[90vh] lg:rounded-3xl lg:border-b lg:bg-surface lg:motion-safe:animate-none"
+            : "max-h-[90vh] rounded-2xl bg-surface sm:rounded-3xl"
+        }`}
       >
+        {sheet && (
+          <div data-sheet-grip className="flex shrink-0 touch-none justify-center pb-0.5 pt-2 lg:hidden" data-testid="sheet-handle">
+            <span aria-hidden className="h-1 w-10 rounded-full bg-line-strong" />
+          </div>
+        )}
         {children}
       </div>
     </div>
