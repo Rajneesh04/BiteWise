@@ -272,3 +272,11 @@ pub fn validate_client_recipe(r: &Recipe) -> Result<(), Vec<FieldError>> {
         Err(errors)
     }
 }
+
+/// Longest recipe id accepted from a client (UUIDs and catalog slugs are shorter).
+pub const MAX_RECIPE_ID_LEN: usize = 128;
+
+/// Recipe ids are UUIDs or catalog slugs: letters, digits, `-` and `_`.
+pub fn valid_recipe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_RECIPE_ID_LEN && id.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+}

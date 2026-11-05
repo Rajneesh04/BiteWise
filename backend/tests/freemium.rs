@@ -16,8 +16,8 @@ use bitewise_backend::nutrition::{NutritionSource, StaticNutritionDb, Unit};
 use bitewise_backend::recipes::model::{GenerationMode, GenerationSource, Recipe};
 use bitewise_backend::recipes::MenuService;
 use bitewise_backend::store::{
-    AdminSummary, FeedbackItem, MemoryStore, NewEvent, NewFeedback, PurgeCounts, ReserveError, ReserveSpec, Store, StoreResult, StoredPlan,
-    UserClaims,
+    AdminSummary, FeedbackItem, MemoryStore, NewEvent, NewFeedback, PlanCursor, PlanSummary, PurgeCounts, ReserveError, ReserveSpec, SavedRecipe,
+    Store, StoreResult, StoredPlan, UserClaims,
 };
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
@@ -620,6 +620,30 @@ impl Store for SlowPlanReads {
     async fn latest_plan(&self, user: Option<uuid::Uuid>, guest: Option<uuid::Uuid>) -> StoreResult<Option<StoredPlan>> {
         self.0.latest_plan(user, guest).await
     }
+    async fn list_plans(
+        &self,
+        u: Option<uuid::Uuid>,
+        g: Option<uuid::Uuid>,
+        limit: u32,
+        before: Option<&PlanCursor>,
+    ) -> StoreResult<Vec<PlanSummary>> {
+        self.0.list_plans(u, g, limit, before).await
+    }
+    async fn delete_plan(&self, id: &str, u: Option<uuid::Uuid>, g: Option<uuid::Uuid>) -> StoreResult<bool> {
+        self.0.delete_plan(id, u, g).await
+    }
+    async fn saved_recipes(&self, u: uuid::Uuid, limit: u32) -> StoreResult<Vec<SavedRecipe>> {
+        self.0.saved_recipes(u, limit).await
+    }
+    async fn save_recipes(&self, u: uuid::Uuid, items: &[SavedRecipe], cap: u32) -> StoreResult<u32> {
+        self.0.save_recipes(u, items, cap).await
+    }
+    async fn delete_saved(&self, u: uuid::Uuid, recipe_id: &str) -> StoreResult<bool> {
+        self.0.delete_saved(u, recipe_id).await
+    }
+    async fn count_saved(&self, u: uuid::Uuid) -> StoreResult<u32> {
+        self.0.count_saved(u).await
+    }
     async fn record_event(&self, e: NewEvent) -> StoreResult<()> {
         self.0.record_event(e).await
     }
@@ -723,9 +747,15 @@ async fn client_events_are_allowlisted_validated_and_rate_limited() {
     ] {
         assert_eq!(send(&app, &g, "POST", "/api/events", Some(bad.clone())).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
+    for name in ["plans_open", "plan_reopen", "plan_delete", "saved_open"] {
+        assert_eq!(send(&app, &g, "POST", "/api/events", Some(json!({"name": name}))).await.status, StatusCode::NO_CONTENT, "{name}");
+    }
+    for name in ["recipe_saved", "recipe_unsaved", "saved_import"] {
+        assert_eq!(send(&app, &g, "POST", "/api/events", Some(json!({"name": name}))).await.status, StatusCode::BAD_REQUEST, "server-only {name}");
+    }
     let yes = json!({"name": "pay_interest", "props": {"answer": "yes", "offer": "₹99 for 3 weeks"}});
     assert_eq!(send(&app, &g, "POST", "/api/events", Some(yes)).await.status, StatusCode::NO_CONTENT);
-    for _ in 0..118 {
+    for _ in 0..114 {
         assert_eq!(send(&app, &g, "POST", "/api/events", Some(json!({"name": "tab_view"}))).await.status, StatusCode::NO_CONTENT);
     }
     let r = send(&app, &g, "POST", "/api/events", Some(json!({"name": "tab_view"}))).await;

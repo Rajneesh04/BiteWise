@@ -712,6 +712,49 @@ impl MenuService {
     }
 }
 
+impl MenuService {
+    /// A recipe a member saves to their account: the same structural checks as
+    /// `/substitutions`, nutrition recomputed from the ingredients with the
+    /// dataset (client numbers are never kept) and dataset matches refreshed.
+    /// The client's `target_check` survives only when its nutrition agreed with
+    /// the recomputed numbers; otherwise it becomes `unverifiable`.
+    pub fn recheck_saved_recipe(&self, recipe: &Recipe) -> Result<Recipe, ServiceError> {
+        validate_client_recipe(recipe)?;
+        let nutrition = calculate(&to_lines_r(&recipe.ingredients), recipe.servings, self.db.as_ref());
+        let close = |a: &Macros, b: &Macros| {
+            (a.calories - b.calories).abs() <= 1.0
+                && (a.protein_g - b.protein_g).abs() <= 0.5
+                && (a.carbs_g - b.carbs_g).abs() <= 0.5
+                && (a.fat_g - b.fat_g).abs() <= 0.5
+        };
+        let agrees = recipe.nutrition.status == nutrition.status && close(&recipe.nutrition.per_serving, &nutrition.per_serving);
+        let target_check = if agrees && nutrition.status != crate::nutrition::NutritionStatus::Unverifiable {
+            recipe.target_check.clone()
+        } else {
+            TargetCheck {
+                status: crate::recipes::model::TargetStatus::Unverifiable,
+                calories_delta_pct: None,
+                protein_delta_g: None,
+                explanations: Vec::new(),
+            }
+        };
+        let ingredients = recipe
+            .ingredients
+            .iter()
+            .map(|i| {
+                let record = self.db.lookup(&i.name);
+                RecipeIngredient {
+                    pantry_staple: record.is_some_and(|r| r.is_pantry_staple()),
+                    nutrition_match: record.map(|r| r.name.clone()),
+                    category: record.map(|r| r.category),
+                    ..i.clone()
+                }
+            })
+            .collect();
+        Ok(Recipe { ingredients, nutrition, target_check, ..recipe.clone() })
+    }
+}
+
 /// Recipes written per model call in a planned week. Small calls finish fast
 /// and run side by side; one huge call per slot was the slow path.
 pub const WEEK_CHUNK: usize = 3;

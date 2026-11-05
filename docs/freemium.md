@@ -116,5 +116,29 @@ Visitors = distinct guest/user ids with any event that day. Funnel counts distin
 - `/admin`: totals, daily table and bar charts, funnel, retention, pay interest, recent feedback; `noindex`.
 - New/updated pages: `/pricing` (Guest vs Free account, "paid packs coming"), `/contact`, `/privacy` and `/terms` rewritten for accounts and server storage, footers link all legal pages.
 
+## 9. My plans and saved dishes (v1.1, 2026-11-05)
+
+Signed-in members keep their weeks and saved dishes in their account, on every device. Guests keep saved dishes in the browser only (as before) and can open only their own guest week.
+
+### Endpoints (all through the proxy allowlist; class cheap)
+- `GET /api/plans?limit=20&before=<cursor>` → `{"items":[PlanSummary], "next_before": string|null}`, newest first (by `updated_at`, ties by id), caller-owned only (member: owner_user; guest: owner_guest). `limit` 1–50, default 20. `before` is an opaque cursor returned as `next_before`.
+  - `PlanSummary` = `{"id", "created_at", "updated_at", "meal_slots": ["breakfast",…], "days": 7, "preview": ["Masala Dosa","Rajma Chawal","Paneer Tikka"], "request": string|null}`; `preview` = first up to 3 distinct dish names from day 0 in slot order. Timestamps are RFC 3339 UTC.
+- `GET /api/plans/latest`, `GET /api/plans/{id}`: unchanged shape plus `created_at`, `updated_at` (RFC 3339) at the top level.
+- `POST /api/plans/{id}/delete` → 204; 404 unless owned. Deleting also deletes the plan's usage link (`usage.plan_id` set to null, the quota use still counts).
+- `GET /api/saved` → `{"items":[{"recipe": Recipe(view), "saved_at": RFC3339}]}`, newest first, max 200. Members only; guests get 403 `sign_in_required` with `error.feature = "saved_sync"`.
+- `POST /api/saved` `{"recipe": Recipe}` → 201 `{"recipe": Recipe(view), "saved_at"}`. Upsert by `recipe.id` (saving again refreshes `saved_at` and the stored recipe). The server validates the recipe structurally (same checks as `/substitutions`), drops `source`, recomputes nutrition from the ingredients with the dataset (so client numbers are never trusted), and caps body at 64 KB. More than 200 saved → 422 `invalid_input` field `recipe` "You can save up to 200 dishes. Remove some first.". Members only.
+- `POST /api/saved/import` `{"recipes": [Recipe, …]}` (≤ 200) → 200 `{"imported": n, "items": [...]}`: bulk upsert used once after sign-in to move the browser's saved dishes into the account; invalid entries are skipped (counted in `"skipped": n`). Members only.
+- `POST /api/saved/{recipe_id}/delete` → 204 (204 also when it wasn't saved). Members only.
+
+### Storage
+Migration `0002_saved_recipes.sql` (never edit 0001: it is already applied in production): `saved_recipes(user_id uuid not null references users(id) on delete cascade, recipe_id text not null, recipe jsonb not null, saved_at timestamptz not null default now(), primary key (user_id, recipe_id))`, index `(user_id, saved_at desc)`; index `plans(owner_user, updated_at desc)` and `plans(owner_guest, updated_at desc)` if not present. MemoryStore mirrors it. Retention: saved recipes live as long as the account.
+
+### Events
+Client event names added to the allowlist: `plans_open`, `plan_reopen`, `plan_delete`, `saved_open`. Server events: `recipe_saved`, `recipe_unsaved`, `saved_import {n}`.
+
+### Frontend
+- Account menu → **My plans** (members): a slide-over listing PlanSummary rows (date "Mon 3 Nov", meal slots, the 3 preview dish names, the wish if any), "Load more" via `next_before`, **Open** loads the week (`GET /api/plans/{id}`) into the week view and localStorage, **Delete** with confirm-in-place (no browser dialogs). The current week is marked "Open now". Guests see a sign-in prompt when they tap My plans (reason `my_plans`).
+- Saved dishes: for members the account is the source of truth (`GET /api/saved` on sign-in/app load; save/unsave call the API with optimistic UI and rollback on error); for guests localStorage as today. Right after sign-in, if the browser has saved dishes, call `/api/saved/import` once, then clear the local list and show a toast "Moved N saved dishes to your account". Saved drawer header says "Saved to your account" (member) or "Saved in this browser · Sign in to keep them on every device" (guest).
+
 ## 8. Not in v1 (next steps)
 Payments (Razorpay Orders + Checkout + webhook, credits as `grants`), refund/shipping policy pages (needed for Razorpay activation), account deletion self-service (v1: by email request via contact page), GST invoices.

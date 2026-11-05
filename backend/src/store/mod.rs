@@ -17,7 +17,7 @@ pub use pg::PgStore;
 pub use summary::AdminSummary;
 
 use crate::entitlements::QuotaKind;
-use crate::recipes::model::{Preferences, WeekPlan};
+use crate::recipes::model::{MealSlot, Preferences, WeekPlan};
 
 #[derive(Debug, thiserror::Error)]
 #[error("storage error: {0}")]
@@ -126,6 +126,97 @@ pub struct StoredPlan {
     pub updated_at: DateTime<Utc>,
 }
 
+/// Most dishes a member can keep saved in their account.
+pub const SAVED_RECIPES_MAX: u32 = 200;
+
+/// One row of `GET /api/plans`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PlanSummary {
+    pub id: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub meal_slots: Vec<MealSlot>,
+    pub days: usize,
+    /// First up to three distinct dish names of day 0, in slot order.
+    pub preview: Vec<String>,
+    pub request: Option<String>,
+}
+
+/// Up to three distinct dish names, in slot order.
+pub fn plan_preview(mut meals: Vec<(MealSlot, String)>) -> Vec<String> {
+    meals.sort_by_key(|(slot, _)| *slot);
+    let mut out: Vec<String> = Vec::new();
+    for (_, name) in meals {
+        let name = name.trim().to_string();
+        if !name.is_empty() && !out.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+            out.push(name);
+        }
+        if out.len() == 3 {
+            break;
+        }
+    }
+    out
+}
+
+impl PlanSummary {
+    pub fn of(p: &StoredPlan) -> Self {
+        let plan = &p.body.plan;
+        let day0 = plan.days.first().map(|d| d.meals.iter().map(|m| (m.slot, m.recipe.name.clone())).collect()).unwrap_or_default();
+        PlanSummary {
+            id: p.id.clone(),
+            created_at: p.created_at,
+            updated_at: p.updated_at,
+            meal_slots: plan.meal_slots.clone(),
+            days: plan.days.len(),
+            preview: plan_preview(day0),
+            request: p.body.request.clone(),
+        }
+    }
+}
+
+/// Position in the plan list: plans strictly older than (`updated_at`, `id`).
+/// Microsecond precision (what Postgres keeps).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanCursor {
+    pub updated_at_micros: i64,
+    pub id: String,
+}
+
+impl PlanCursor {
+    pub fn after(p: &PlanSummary) -> Self {
+        PlanCursor { updated_at_micros: p.updated_at.timestamp_micros(), id: p.id.clone() }
+    }
+
+    pub fn updated_at(&self) -> DateTime<Utc> {
+        DateTime::from_timestamp_micros(self.updated_at_micros).unwrap_or(DateTime::<Utc>::MIN_UTC)
+    }
+
+    /// Opaque text form (`next_before`).
+    pub fn encode(&self) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{}|{}", self.updated_at_micros, self.id))
+    }
+
+    pub fn decode(text: &str) -> Option<Self> {
+        use base64::Engine;
+        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text.trim()).ok()?;
+        let raw = String::from_utf8(raw).ok()?;
+        let (micros, id) = raw.split_once('|')?;
+        let updated_at_micros = micros.parse::<i64>().ok()?;
+        DateTime::from_timestamp_micros(updated_at_micros)?;
+        (!id.is_empty() && id.len() <= 200).then(|| PlanCursor { updated_at_micros, id: id.to_string() })
+    }
+}
+
+/// A dish saved to a member's account. `recipe` is the full recipe JSON
+/// (server-calculated nutrition, no `source`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedRecipe {
+    pub recipe_id: String,
+    pub recipe: serde_json::Value,
+    pub saved_at: DateTime<Utc>,
+}
+
 /// One quota unit to reserve.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReserveSpec {
@@ -228,6 +319,22 @@ pub trait Store: Send + Sync {
     async fn plan(&self, id: &str) -> StoreResult<Option<StoredPlan>>;
     /// Newest plan of a user, or (with `user: None`) of a guest's unclaimed plans.
     async fn latest_plan(&self, user: Option<Uuid>, guest: Option<Uuid>) -> StoreResult<Option<StoredPlan>>;
+    /// Plans owned like [`Store::latest_plan`], newest `updated_at` first (ties: id
+    /// descending), strictly after `before`, at most `limit`.
+    async fn list_plans(&self, user: Option<Uuid>, guest: Option<Uuid>, limit: u32, before: Option<&PlanCursor>) -> StoreResult<Vec<PlanSummary>>;
+    /// Delete a plan if owned like [`Store::latest_plan`]; its usage rows stay
+    /// (they still count) with `plan_id` cleared. `true` when deleted.
+    async fn delete_plan(&self, id: &str, user: Option<Uuid>, guest: Option<Uuid>) -> StoreResult<bool>;
+
+    /// A member's saved dishes, newest `saved_at` first (ties: recipe id descending).
+    async fn saved_recipes(&self, user: Uuid, limit: u32) -> StoreResult<Vec<SavedRecipe>>;
+    /// Upsert by `recipe_id` (replacing the recipe and `saved_at`), in order.
+    /// New ids that would take the member past `cap` saved dishes are left
+    /// out. Returns how many were stored. Serialised per user.
+    async fn save_recipes(&self, user: Uuid, items: &[SavedRecipe], cap: u32) -> StoreResult<u32>;
+    /// `true` when it was saved.
+    async fn delete_saved(&self, user: Uuid, recipe_id: &str) -> StoreResult<bool>;
+    async fn count_saved(&self, user: Uuid) -> StoreResult<u32>;
 
     async fn record_event(&self, event: NewEvent) -> StoreResult<()>;
     async fn add_feedback(&self, f: NewFeedback) -> StoreResult<i64>;
@@ -240,7 +347,7 @@ pub trait Store: Send + Sync {
     /// Apply the retention periods ([`retention_cutoffs`]): delete guests
     /// not linked to a user and last seen before the guest cutoff, with their
     /// unclaimed plans and their usage; delete events, done usage rows and
-    /// feedback older than the event cutoff.
+    /// feedback older than the event cutoff. Saved dishes live as long as the account.
     async fn purge_expired(&self, now: DateTime<Utc>) -> StoreResult<PurgeCounts>;
 }
 

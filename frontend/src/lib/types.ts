@@ -211,8 +211,40 @@ export interface StoredPlan {
   preferences: Preferences;
   /** The free-text wish the week was planned with (an object form is accepted too). */
   request: string | StoredWeekRequest | null;
+  /** RFC 3339 UTC (sent by the backend since v1.1; optional for older responses and tests). */
   created_at?: string;
   updated_at?: string;
+}
+
+/** One row of `GET /api/plans` (docs/freemium.md §9). */
+export interface PlanSummary {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  meal_slots: MealSlot[];
+  days: number;
+  /** Up to 3 distinct dish names from the first day, in slot order. */
+  preview: string[];
+  request: string | null;
+}
+
+/** `GET /api/plans?limit=&before=`: newest first; `next_before` is an opaque cursor. */
+export interface PlanPage {
+  items: PlanSummary[];
+  next_before: string | null;
+}
+
+/** One saved dish as the account stores it (`GET/POST /api/saved`). */
+export interface ServerSavedRecipe {
+  recipe: Recipe;
+  saved_at: string;
+}
+
+/** `POST /api/saved/import`. */
+export interface SavedImportResult {
+  imported: number;
+  skipped: number;
+  items: ServerSavedRecipe[];
 }
 
 /** Progress events from POST /api/week/stream. */

@@ -12,6 +12,8 @@ interface Allowed {
 }
 
 const ID = "[A-Za-z0-9_-]{1,80}";
+/** Saved-dish ids, as the backend accepts them (1–128 letters, digits, '-' or '_'). */
+const RECIPE_ID = "[A-Za-z0-9_-]{1,128}";
 
 /**
  * Every backend path the browser may reach. Anything else is a 404 without touching the backend.
@@ -20,8 +22,14 @@ const ID = "[A-Za-z0-9_-]{1,80}";
 const ALLOWED: Allowed[] = [
   { method: "GET", pattern: /^health$/, cls: "cheap" },
   { method: "GET", pattern: /^me$/, cls: "cheap" },
+  { method: "GET", pattern: /^plans$/, cls: "cheap" },
   { method: "GET", pattern: /^plans\/latest$/, cls: "cheap" },
   { method: "GET", pattern: new RegExp(`^plans/${ID}$`), cls: "cheap" },
+  { method: "POST", pattern: new RegExp(`^plans/${ID}/delete$`), cls: "cheap" },
+  { method: "GET", pattern: /^saved$/, cls: "cheap" },
+  { method: "POST", pattern: /^saved$/, cls: "cheap" },
+  { method: "POST", pattern: /^saved\/import$/, cls: "cheap" },
+  { method: "POST", pattern: new RegExp(`^saved/${RECIPE_ID}/delete$`), cls: "cheap" },
   { method: "POST", pattern: /^events$/, cls: "cheap" },
   { method: "POST", pattern: /^feedback$/, cls: "cheap" },
   { method: "GET", pattern: /^admin\/(summary|feedback)$/, cls: "cheap" },
@@ -102,7 +110,7 @@ export function resetClientIpWarning(): void {
 /** Response headers worth passing from the backend to the browser. */
 export const PASS_RESPONSE_HEADERS = ["content-type", "cache-control", "retry-after", "x-request-id", "x-accel-buffering"];
 
-/** Query string forwarded to the backend (admin paging and ranges), capped in length. */
+/** Query string forwarded to the backend (plan and admin paging, ranges), capped in length. */
 export function forwardedSearch(url: string): string {
   const search = new URL(url).search;
   return search.length > 1 && search.length <= 512 ? search : "";

@@ -10,10 +10,11 @@ use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
 use super::{
-    pending_cutoff, retention_cutoffs, summary, AdminSummary, FeedbackItem, NewEvent, NewFeedback, PlanBody, PurgeCounts, ReserveError, ReserveSpec,
-    Store, StoreError, StoreResult, StoredPlan, UserClaims,
+    pending_cutoff, plan_preview, retention_cutoffs, summary, AdminSummary, FeedbackItem, NewEvent, NewFeedback, PlanBody, PlanCursor, PlanSummary,
+    PurgeCounts, ReserveError, ReserveSpec, SavedRecipe, Store, StoreError, StoreResult, StoredPlan, UserClaims,
 };
 use crate::entitlements::QuotaKind;
+use crate::recipes::model::MealSlot;
 
 pub struct PgStore {
     pool: PgPool,
@@ -62,6 +63,42 @@ fn plan_from_row(row: &sqlx::postgres::PgRow) -> StoreResult<StoredPlan> {
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
+}
+
+/// `($n, $n+1)`: the ownership filter shared by plan lookups (members: their plans; guests: their unclaimed plans).
+const OWNED: &str =
+    "(($1::uuid IS NOT NULL AND owner_user = $1) OR ($1::uuid IS NULL AND $2::uuid IS NOT NULL AND owner_guest = $2 AND owner_user IS NULL))";
+
+fn summary_from_row(row: &sqlx::postgres::PgRow) -> StoreResult<PlanSummary> {
+    let slots: Option<serde_json::Value> = row.try_get("slots")?;
+    let meal_slots: Vec<MealSlot> = slots.map(serde_json::from_value).transpose()?.unwrap_or_default();
+    let meals: Option<serde_json::Value> = row.try_get("meals0")?;
+    let day0: Vec<(MealSlot, String)> = meals
+        .as_ref()
+        .and_then(|m| m.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    let slot: MealSlot = serde_json::from_value(m.get("slot")?.clone()).ok()?;
+                    Some((slot, m.get("recipe")?.get("name")?.as_str()?.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let days: Option<i32> = row.try_get("days")?;
+    Ok(PlanSummary {
+        id: row.try_get("id")?,
+        created_at: row.try_get("created_at")?,
+        updated_at: row.try_get("updated_at")?,
+        meal_slots,
+        days: days.unwrap_or(0).max(0) as usize,
+        preview: plan_preview(day0),
+        request: row.try_get("request")?,
+    })
+}
+
+fn saved_from_row(row: &sqlx::postgres::PgRow) -> StoreResult<SavedRecipe> {
+    Ok(SavedRecipe { recipe_id: row.try_get("recipe_id")?, recipe: row.try_get("recipe")?, saved_at: row.try_get("saved_at")? })
 }
 
 const COUNT_USAGE: &str = "SELECT count(*) AS n, min(created_at) AS oldest FROM usage \
@@ -243,6 +280,108 @@ impl Store for PgStore {
             (None, None) => None,
         };
         row.as_ref().map(plan_from_row).transpose()
+    }
+
+    async fn list_plans(&self, user: Option<Uuid>, guest: Option<Uuid>, limit: u32, before: Option<&PlanCursor>) -> StoreResult<Vec<PlanSummary>> {
+        if user.is_none() && guest.is_none() {
+            return Ok(Vec::new());
+        }
+        let sql = format!(
+            "SELECT id, created_at, updated_at, body->'plan'->'meal_slots' AS slots, \
+             jsonb_array_length(CASE WHEN jsonb_typeof(body->'plan'->'days') = 'array' THEN body->'plan'->'days' ELSE '[]'::jsonb END) AS days, \
+             body->'plan'->'days'->0->'meals' AS meals0, body->>'request' AS request \
+             FROM plans WHERE {OWNED} AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4)) \
+             ORDER BY updated_at DESC, id DESC LIMIT $5"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(user)
+            .bind(guest)
+            .bind(before.map(PlanCursor::updated_at))
+            .bind(before.map(|c| c.id.clone()))
+            .bind(limit as i64)
+            .fetch_all(&self.pool)
+            .await?;
+        rows.iter().map(summary_from_row).collect()
+    }
+
+    async fn delete_plan(&self, id: &str, user: Option<Uuid>, guest: Option<Uuid>) -> StoreResult<bool> {
+        if user.is_none() && guest.is_none() {
+            return Ok(false);
+        }
+        let mut tx = self.pool.begin().await?;
+        let deleted = sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM plans WHERE {OWNED} AND id = $3")))
+            .bind(user)
+            .bind(guest)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if deleted > 0 {
+            sqlx::query("UPDATE usage SET plan_id = NULL WHERE plan_id = $1").bind(id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(deleted > 0)
+    }
+
+    async fn saved_recipes(&self, user: Uuid, limit: u32) -> StoreResult<Vec<SavedRecipe>> {
+        let rows =
+            sqlx::query("SELECT recipe_id, recipe, saved_at FROM saved_recipes WHERE user_id = $1 ORDER BY saved_at DESC, recipe_id DESC LIMIT $2")
+                .bind(user)
+                .bind(limit as i64)
+                .fetch_all(&self.pool)
+                .await?;
+        rows.iter().map(saved_from_row).collect()
+    }
+
+    async fn save_recipes(&self, user: Uuid, items: &[SavedRecipe], cap: u32) -> StoreResult<u32> {
+        if items.is_empty() {
+            return Ok(0);
+        }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))").bind(format!("saved:{user}")).execute(&mut *tx).await?;
+        let mut have: std::collections::HashSet<String> = sqlx::query("SELECT recipe_id FROM saved_recipes WHERE user_id = $1")
+            .bind(user)
+            .fetch_all(&mut *tx)
+            .await?
+            .iter()
+            .map(|r| r.try_get("recipe_id"))
+            .collect::<Result<_, _>>()?;
+        let mut stored = 0;
+        for it in items {
+            if !have.contains(&it.recipe_id) && have.len() >= cap as usize {
+                continue;
+            }
+            sqlx::query(
+                "INSERT INTO saved_recipes (user_id, recipe_id, recipe, saved_at) VALUES ($1, $2, $3, $4) \
+                 ON CONFLICT (user_id, recipe_id) DO UPDATE SET recipe = EXCLUDED.recipe, saved_at = EXCLUDED.saved_at",
+            )
+            .bind(user)
+            .bind(&it.recipe_id)
+            .bind(&it.recipe)
+            .bind(it.saved_at)
+            .execute(&mut *tx)
+            .await?;
+            have.insert(it.recipe_id.clone());
+            stored += 1;
+        }
+        tx.commit().await?;
+        Ok(stored)
+    }
+
+    async fn delete_saved(&self, user: Uuid, recipe_id: &str) -> StoreResult<bool> {
+        let n = sqlx::query("DELETE FROM saved_recipes WHERE user_id = $1 AND recipe_id = $2")
+            .bind(user)
+            .bind(recipe_id)
+            .execute(&self.pool)
+            .await?
+            .rows_affected();
+        Ok(n > 0)
+    }
+
+    async fn count_saved(&self, user: Uuid) -> StoreResult<u32> {
+        let n: i64 =
+            sqlx::query("SELECT count(*) AS n FROM saved_recipes WHERE user_id = $1").bind(user).fetch_one(&self.pool).await?.try_get("n")?;
+        Ok(n.max(0) as u32)
     }
 
     async fn record_event(&self, e: NewEvent) -> StoreResult<()> {

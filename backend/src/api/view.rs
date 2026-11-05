@@ -100,11 +100,14 @@ pub fn substitute(o: &SubstituteOption, macros: bool) -> Value {
     v
 }
 
-/// `{plan, preferences, request}` for `/api/plans/*`.
-pub fn stored_plan(body: &crate::store::PlanBody, macros: bool) -> Value {
+/// `{plan, preferences, request, created_at, updated_at}` for `/api/plans/latest` and `/api/plans/{id}`.
+pub fn stored_plan(p: &crate::store::StoredPlan, macros: bool) -> Value {
+    let body = &p.body;
     let mut out = Map::new();
     out.insert("plan".into(), week(&body.plan, macros));
     out.insert("preferences".into(), to_value(&body.preferences));
     out.insert("request".into(), body.request.clone().map(Value::String).unwrap_or(Value::Null));
+    out.insert("created_at".into(), to_value(&p.created_at));
+    out.insert("updated_at".into(), to_value(&p.updated_at));
     Value::Object(out)
 }

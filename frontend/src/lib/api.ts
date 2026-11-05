@@ -6,11 +6,15 @@ import type {
   Me,
   MealSlot,
   Menu,
+  PlanPage,
   PlannedMeal,
   Preferences,
   QuotaKind,
   QuotaWindow,
   Recipe,
+  SavedImportResult,
+  SavedRecipe,
+  ServerSavedRecipe,
   StoredPlan,
   SubstitutionResponse,
   TargetPriority,
@@ -180,6 +184,41 @@ async function getJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** A saved dish from the account in the shape the UI keeps (same as the browser list). */
+export const fromServerSaved = (s: ServerSavedRecipe): SavedRecipe => ({ recipe: s.recipe, savedAt: s.saved_at });
+
+/** Plans per page in My plans (the backend allows 1–50). */
+export const PLANS_PAGE_SIZE = 20;
+/** Most saved dishes an account keeps, and the most one import may carry (docs/freemium.md §9). */
+export const MAX_SAVED = 200;
+/** Import bodies stay well under the proxy's 512 KB cap; larger lists go in several requests. */
+export const IMPORT_CHUNK_BYTES = 400 * 1024;
+
+/** Split recipes into import batches of at most `maxBytes` of JSON each (one recipe per batch at least). */
+export function importBatches(recipes: Recipe[], maxBytes = IMPORT_CHUNK_BYTES): Recipe[][] {
+  const out: Recipe[][] = [];
+  let batch: Recipe[] = [];
+  let size = 0;
+  for (const r of recipes.slice(0, MAX_SAVED)) {
+    const n = new TextEncoder().encode(JSON.stringify(r)).length + 1;
+    if (batch.length && size + n > maxBytes) {
+      out.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(r);
+    size += n;
+  }
+  if (batch.length) out.push(batch);
+  return out;
+}
+
+export function plansPath(before?: string | null, limit = PLANS_PAGE_SIZE): string {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (before) q.set("before", before);
+  return `/api/plans?${q.toString()}`;
+}
+
 export const api = {
   /** Who the caller is, their features and quotas. Null when it can't be loaded. */
   async getMe(): Promise<Me | null> {
@@ -208,6 +247,46 @@ export const api = {
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;
     }
+  },
+
+  /** One page of the caller's weeks, newest first. Pass `next_before` from the previous page. */
+  listPlans(before?: string | null, limit = PLANS_PAGE_SIZE): Promise<PlanPage> {
+    return getJson<PlanPage>(plansPath(before, limit));
+  },
+
+  /** Delete one of the caller's weeks (404 not_found when it isn't theirs). */
+  async deletePlan(id: string): Promise<void> {
+    await send(`/api/plans/${encodeURIComponent(id)}/delete`, {});
+  },
+
+  /** The account's saved dishes, newest first (members only). */
+  async getSaved(): Promise<SavedRecipe[]> {
+    const r = await getJson<{ items: ServerSavedRecipe[] }>("/api/saved");
+    return (r.items ?? []).map(fromServerSaved);
+  },
+
+  /** Save (or refresh) one dish in the account. Returns the server's copy (nutrition recomputed). */
+  async saveRemote(recipe: Recipe): Promise<SavedRecipe> {
+    return fromServerSaved(await post<ServerSavedRecipe>("/api/saved", { recipe }));
+  },
+
+  /** Move the browser's saved dishes into the account (bulk upsert). Large lists are sent in batches. */
+  async importSaved(recipes: Recipe[]): Promise<{ imported: number; skipped: number; items: SavedRecipe[] }> {
+    let imported = 0;
+    let skipped = 0;
+    let items: SavedRecipe[] = [];
+    for (const batch of importBatches(recipes)) {
+      const r = await post<SavedImportResult>("/api/saved/import", { recipes: batch });
+      imported += r.imported ?? 0;
+      skipped += r.skipped ?? 0;
+      items = (r.items ?? []).map(fromServerSaved);
+    }
+    return { imported, skipped, items };
+  },
+
+  /** Remove one dish from the account (204 also when it wasn't saved). */
+  async unsaveRemote(recipeId: string): Promise<void> {
+    await send(`/api/saved/${encodeURIComponent(recipeId)}/delete`, {});
   },
 
   /** A one-time nonce and the Google client id (null when Google sign-in is off). */

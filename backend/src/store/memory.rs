@@ -9,8 +9,8 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use super::{
-    pending_cutoff, retention_cutoffs, summary, AdminSummary, FeedbackItem, NewEvent, NewFeedback, PurgeCounts, ReserveError, ReserveSpec, Store,
-    StoreResult, StoredPlan, UserClaims,
+    pending_cutoff, retention_cutoffs, summary, AdminSummary, FeedbackItem, NewEvent, NewFeedback, PlanCursor, PlanSummary, PurgeCounts,
+    ReserveError, ReserveSpec, SavedRecipe, Store, StoreResult, StoredPlan, UserClaims,
 };
 use crate::entitlements::QuotaKind;
 
@@ -27,6 +27,7 @@ struct UsageRow {
     subject: String,
     kind: QuotaKind,
     done: bool,
+    plan_id: Option<String>,
     created_at: DateTime<Utc>,
 }
 
@@ -45,6 +46,7 @@ struct Inner {
     next_usage: i64,
     events: Vec<NewEvent>,
     feedback: Vec<(i64, NewFeedback)>,
+    saved: HashMap<Uuid, HashMap<String, SavedRecipe>>,
 }
 
 #[derive(Default)]
@@ -60,6 +62,19 @@ impl MemoryStore {
     /// Recorded events, oldest first (tests).
     pub fn events(&self) -> Vec<NewEvent> {
         self.lock().events.clone()
+    }
+
+    /// `plan_id` of every usage row, oldest first (tests).
+    pub fn usage_plan_ids(&self) -> Vec<Option<String>> {
+        self.lock().usage.iter().map(|r| r.plan_id.clone()).collect()
+    }
+}
+
+fn owned_by(p: &StoredPlan, user: Option<Uuid>, guest: Option<Uuid>) -> bool {
+    match (user, guest) {
+        (Some(u), _) => p.owner_user == Some(u),
+        (None, Some(g)) => p.owner_user.is_none() && p.owner_guest == Some(g),
+        (None, None) => false,
     }
 }
 
@@ -127,16 +142,19 @@ impl Store for MemoryStore {
         for s in specs {
             g.next_usage += 1;
             let id = g.next_usage;
-            g.usage.push(UsageRow { id, subject: s.subject.clone(), kind: s.kind, done: false, created_at: now });
+            g.usage.push(UsageRow { id, subject: s.subject.clone(), kind: s.kind, done: false, plan_id: None, created_at: now });
             ids.push(id);
         }
         Ok(ids)
     }
 
-    async fn complete(&self, ids: &[i64], _plan_id: Option<&str>) -> StoreResult<()> {
+    async fn complete(&self, ids: &[i64], plan_id: Option<&str>) -> StoreResult<()> {
         let mut g = self.lock();
         for r in g.usage.iter_mut().filter(|r| ids.contains(&r.id)) {
             r.done = true;
+            if let Some(p) = plan_id {
+                r.plan_id = Some(p.to_string());
+            }
         }
         Ok(())
     }
@@ -167,12 +185,64 @@ impl Store for MemoryStore {
 
     async fn latest_plan(&self, user: Option<Uuid>, guest: Option<Uuid>) -> StoreResult<Option<StoredPlan>> {
         let g = self.lock();
-        let owned = |p: &&StoredPlan| match (user, guest) {
-            (Some(u), _) => p.owner_user == Some(u),
-            (None, Some(gid)) => p.owner_user.is_none() && p.owner_guest == Some(gid),
-            (None, None) => false,
-        };
-        Ok(g.plans.values().filter(owned).max_by_key(|p| (p.created_at, p.id.clone())).cloned())
+        Ok(g.plans.values().filter(|p| owned_by(p, user, guest)).max_by_key(|p| (p.created_at, p.id.clone())).cloned())
+    }
+
+    async fn list_plans(&self, user: Option<Uuid>, guest: Option<Uuid>, limit: u32, before: Option<&PlanCursor>) -> StoreResult<Vec<PlanSummary>> {
+        let g = self.lock();
+        let key = |p: &StoredPlan| (p.updated_at.timestamp_micros(), p.id.clone());
+        let mut rows: Vec<&StoredPlan> = g
+            .plans
+            .values()
+            .filter(|p| owned_by(p, user, guest))
+            .filter(|p| before.is_none_or(|c| key(p) < (c.updated_at_micros, c.id.clone())))
+            .collect();
+        rows.sort_by_key(|p| std::cmp::Reverse(key(p)));
+        Ok(rows.into_iter().take(limit as usize).map(PlanSummary::of).collect())
+    }
+
+    async fn delete_plan(&self, id: &str, user: Option<Uuid>, guest: Option<Uuid>) -> StoreResult<bool> {
+        let mut g = self.lock();
+        if !g.plans.get(id).is_some_and(|p| owned_by(p, user, guest)) {
+            return Ok(false);
+        }
+        g.plans.remove(id);
+        for r in g.usage.iter_mut().filter(|r| r.plan_id.as_deref() == Some(id)) {
+            r.plan_id = None;
+        }
+        Ok(true)
+    }
+
+    async fn saved_recipes(&self, user: Uuid, limit: u32) -> StoreResult<Vec<SavedRecipe>> {
+        let g = self.lock();
+        let mut rows: Vec<SavedRecipe> = g.saved.get(&user).map(|m| m.values().cloned().collect()).unwrap_or_default();
+        rows.sort_by(|a, b| (b.saved_at, &b.recipe_id).cmp(&(a.saved_at, &a.recipe_id)));
+        rows.truncate(limit as usize);
+        Ok(rows)
+    }
+
+    async fn save_recipes(&self, user: Uuid, items: &[SavedRecipe], cap: u32) -> StoreResult<u32> {
+        let mut g = self.lock();
+        let mine = g.saved.entry(user).or_default();
+        let mut stored = 0;
+        for it in items {
+            if !mine.contains_key(&it.recipe_id) && mine.len() >= cap as usize {
+                continue;
+            }
+            // Postgres keeps microseconds.
+            let saved_at = DateTime::from_timestamp_micros(it.saved_at.timestamp_micros()).unwrap_or(it.saved_at);
+            mine.insert(it.recipe_id.clone(), SavedRecipe { saved_at, ..it.clone() });
+            stored += 1;
+        }
+        Ok(stored)
+    }
+
+    async fn delete_saved(&self, user: Uuid, recipe_id: &str) -> StoreResult<bool> {
+        Ok(self.lock().saved.get_mut(&user).is_some_and(|m| m.remove(recipe_id).is_some()))
+    }
+
+    async fn count_saved(&self, user: Uuid) -> StoreResult<u32> {
+        Ok(self.lock().saved.get(&user).map_or(0, |m| m.len() as u32))
     }
 
     async fn record_event(&self, event: NewEvent) -> StoreResult<()> {

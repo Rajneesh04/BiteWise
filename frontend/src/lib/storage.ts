@@ -51,9 +51,25 @@ export function loadSaved(): SavedRecipe[] {
   return data.filter((d): d is SavedRecipe => !!d && isRecipe((d as SavedRecipe).recipe));
 }
 
+// Pure list edits (members: the account is the source of truth, nothing is written locally).
+
+export function withSaved(list: SavedRecipe[], recipe: Recipe, now = new Date()): SavedRecipe[] {
+  return [{ recipe, savedAt: now.toISOString() }, ...list.filter((s) => s.recipe.id !== recipe.id)];
+}
+
+export function withUpdated(list: SavedRecipe[], recipe: Recipe): SavedRecipe[] {
+  if (!list.some((s) => s.recipe.id === recipe.id)) return list;
+  return list.map((s) => (s.recipe.id === recipe.id ? { ...s, recipe } : s));
+}
+
+export function withoutSaved(list: SavedRecipe[], id: string): SavedRecipe[] {
+  return list.filter((s) => s.recipe.id !== id);
+}
+
+// Browser list (guests): the same edits, written to localStorage.
+
 export function saveRecipe(list: SavedRecipe[], recipe: Recipe, now = new Date()): SavedRecipe[] {
-  const without = list.filter((s) => s.recipe.id !== recipe.id);
-  const next = [{ recipe, savedAt: now.toISOString() }, ...without];
+  const next = withSaved(list, recipe, now);
   writeJson(SAVED_KEY, next);
   return next;
 }
@@ -61,15 +77,57 @@ export function saveRecipe(list: SavedRecipe[], recipe: Recipe, now = new Date()
 /** Update a saved copy in place (e.g. after an ingredient swap) without reordering. */
 export function updateSaved(list: SavedRecipe[], recipe: Recipe): SavedRecipe[] {
   if (!list.some((s) => s.recipe.id === recipe.id)) return list;
-  const next = list.map((s) => (s.recipe.id === recipe.id ? { ...s, recipe } : s));
+  const next = withUpdated(list, recipe);
   writeJson(SAVED_KEY, next);
   return next;
 }
 
 export function removeSaved(list: SavedRecipe[], id: string): SavedRecipe[] {
-  const next = list.filter((s) => s.recipe.id !== id);
+  const next = withoutSaved(list, id);
   writeJson(SAVED_KEY, next);
   return next;
+}
+
+/** Empty the browser list (after its dishes moved into an account). */
+export function clearSaved(): void {
+  const s = storage();
+  try {
+    s?.removeItem(SAVED_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+const IMPORT_LOCK_KEY = "menugoblin.saved-import.v1";
+/** How long another tab's import claim blocks this tab from importing the same list. */
+export const IMPORT_LOCK_MS = 60_000;
+
+/**
+ * Claim the one-time move of the browser's saved dishes into `account`. Returns false when another
+ * tab claimed it within IMPORT_LOCK_MS (that tab imports and clears the list). Without storage,
+ * the claim always succeeds (the import is an idempotent upsert, so a repeat only re-saves).
+ */
+export function claimSavedImport(account: string, now = Date.now()): boolean {
+  const s = storage();
+  if (!s) return true;
+  try {
+    const raw = s.getItem(IMPORT_LOCK_KEY);
+    const held = raw ? (JSON.parse(raw) as { account?: string; at?: number }) : null;
+    if (held && held.account === account && typeof held.at === "number" && now - held.at < IMPORT_LOCK_MS && now >= held.at) return false;
+    s.setItem(IMPORT_LOCK_KEY, JSON.stringify({ account, at: now }));
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+/** Release the claim (after the import finished or failed). */
+export function releaseSavedImport(): void {
+  try {
+    storage()?.removeItem(IMPORT_LOCK_KEY);
+  } catch {
+    /* ignore */
+  }
 }
 
 export function loadPreferences(): Partial<Preferences> | null {
@@ -126,4 +184,4 @@ export function storeGroceryChecks(planId: string, checked: string[]): void {
   writeJson(GROCERY_KEY, { planId, checked });
 }
 
-export const STORAGE_KEYS = { SAVED_KEY, PREFS_KEY, STUDIO_KEY, WEEK_KEY, SINGLE_KEY, GROCERY_KEY };
+export const STORAGE_KEYS = { SAVED_KEY, PREFS_KEY, STUDIO_KEY, WEEK_KEY, SINGLE_KEY, GROCERY_KEY, IMPORT_LOCK_KEY };

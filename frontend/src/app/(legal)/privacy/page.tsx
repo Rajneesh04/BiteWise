@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <>
       <h1>Privacy</h1>
-      <p className="updated">Last updated 4 November 2026</p>
+      <p className="updated">Last updated 5 November 2026</p>
 
       <p>
         This policy explains what MenuGoblin collects, why, where it is kept and what you can ask us to do with it. MenuGoblin can be used as a guest or with a free
@@ -54,6 +54,10 @@ export default function PrivacyPage() {
       <p>To run MenuGoblin and keep the free limits fair, we store in our database:</p>
       <ul>
         <li>your account details (above), if you signed in;</li>
+        <li>
+          if you signed in, the dishes you save and your past weeks, kept in your account so you can open them again on any device (dishes saved in this browser
+          before you signed in are moved into your account);
+        </li>
         <li>the weekly plans you generate, together with the preferences used for them (pantry, diet, cuisines, allergies and foods to avoid, servings, cooking time, calorie and macro targets, meal slots) and any special requests you typed;</li>
         <li>usage counts: how many weeks, meal swaps, dish ideas and substitutions you have used, and when;</li>
         <li>product events: which pages and features are used (for example a page view, opening the grocery list or downloading a PDF), with the page path and the time;</li>
@@ -67,8 +71,9 @@ export default function PrivacyPage() {
 
       <h2>Stored in your browser</h2>
       <p>
-        Your latest inputs, latest plan, saved recipes and grocery check marks are also kept in your browser&apos;s local storage, so the page loads quickly and
-        works if you come back later. Clearing your browser&apos;s site data for MenuGoblin removes this copy.
+        Your latest inputs, latest plan and grocery check marks are also kept in your browser&apos;s local storage, so the page loads quickly and works if you
+        come back later. If you use MenuGoblin as a guest, the recipes you save are kept only there; once you sign in they are kept in your account instead.
+        Clearing your browser&apos;s site data for MenuGoblin removes this copy.
       </p>
 
       <h2>The AI that writes recipes</h2>
@@ -87,7 +92,7 @@ export default function PrivacyPage() {
 
       <h2>How long we keep it</h2>
       <ul>
-        <li>Account details and your plans: while your account exists. They are deleted within 30 days after you ask us to delete your account.</li>
+        <li>Account details, your plans and saved dishes: while your account exists. They are deleted within 30 days after you ask us to delete your account.</li>
         <li>Guest plans and usage counts: up to 13 months after your last visit, or until a guest week is moved into an account when you sign in.</li>
         <li>Product events, usage counts and feedback: up to 24 months, then deleted or made anonymous.</li>
         <li>Application logs: for the limited period our hosting provider keeps them.</li>
@@ -97,7 +102,8 @@ export default function PrivacyPage() {
       <p>
         You can ask to see the information we hold about you, correct it, or delete your account and its plans. Self-service deletion isn&apos;t available yet:
         send the request from the email address you sign in with, using the details on the <Link href="/contact">contact page</Link>. You can also use MenuGoblin as a
-        guest without signing in, sign out at any time, and clear MenuGoblin&apos;s cookies and site data in your browser.
+        guest without signing in, sign out at any time, delete single weeks in My plans, remove saved dishes, and clear MenuGoblin&apos;s cookies and site
+        data in your browser.
       </p>
 
       <h2>Age</h2>

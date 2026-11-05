@@ -123,6 +123,8 @@ When a signed-in user runs out, the dialog shows the reset date and asks whether
 
 **Metrics.** First-party only: product events (`page_view`, `week_generated`, `quota_hit`, `sign_up`, …) go to the `events` table. `/admin` (admins only; 404 for everyone else) shows daily visitors, new visitors, sign-ups, active users, weeks by tier, swaps, dishes, limit hits, the funnel (visited → first week → hit the visitor limit → signed up → second week), day-1/day-7 return, pay-interest answers and feedback.
 
+**My plans and saved dishes.** Signed-in users' weeks (every generation and swap) and saved dishes are stored in their account and load on any device: the account menu's **My plans** lists past weeks (open, delete) and the Saved drawer reads from the account. Guests keep saved dishes in the browser; on sign-in they are moved into the account once. Saved recipes' nutrition is recalculated on the server. Details: `docs/freemium.md` §9.
+
 **Feedback.** The Feedback button on every page opens a form (rating, category, message, optional contact) stored in the `feedback` table and listed on `/admin`.
 
 **Sign-in.** Google Identity Services issues an ID token; `POST /api/auth/google` verifies it (RS256 against Google's keys, audience, issuer, expiry, a one-time nonce cookie, verified email) and sets an HttpOnly `mg_session` cookie (HS256 JWT, 30 days). The proxy forwards the verified account to the backend, which trusts identity headers only with the internal key. Setup: Google Cloud Console → Credentials → OAuth client ID → *Web application*; add your origin (and `http://localhost:3000` for local testing) to *Authorized JavaScript origins*; set `GOOGLE_CLIENT_ID` and `SESSION_SECRET` on the frontend. The default scopes (openid, email, profile) need no Google verification; showing your logo and name on the consent screen needs brand verification (a few business days).
@@ -241,7 +243,10 @@ HTTP (api/)  ──►  MenuService (recipes/service.rs)
 |---|---|---|
 | `GET /api/health` | — | `{ status, demo }` |
 | `GET /api/me` | — | account (or null), tier, features, quotas |
-| `GET /api/plans/latest`, `GET /api/plans/{id}` | — | the caller's stored week (stripped per tier) |
+| `GET /api/plans/latest`, `GET /api/plans/{id}` | — | the caller's stored week (stripped per tier), with `created_at`/`updated_at` |
+| `GET /api/plans?limit=&before=` | — | the caller's weeks, newest first: `{ items: [{ id, created_at, updated_at, meal_slots, days, preview, request }], next_before }` |
+| `POST /api/plans/{id}/delete` | — | 204 |
+| `GET /api/saved`, `POST /api/saved`, `POST /api/saved/import`, `POST /api/saved/{recipe_id}/delete` | `{ recipe }` / `{ recipes }` | saved dishes (members only, ≤ 200) |
 | `POST /api/events` | `{ name, props?, path? }` | 204; allowlisted names only |
 | `POST /api/feedback` | `{ rating?, category, message, contact?, page?, plan_id? }` | 201 |
 | `GET /api/admin/summary?days=`, `GET /api/admin/feedback` | — | admin metrics / feedback (404 for non-admins) |
@@ -262,18 +267,18 @@ Errors are `{ "error": { "code", "message", "fields"?, "retry_after_secs"?, "fea
 ## Tests
 
 ```bash
-# Backend: 170 tests (unit + integration, no network, no server needed; in-memory store)
+# Backend: 179 tests (unit + integration, no network, no server needed; in-memory store)
 cd backend && cargo test
-# Store and freemium suites against Postgres too (28 tests; each test creates its own database)
-BITEWISE_TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres cargo test --test store --test freemium
+# Store and freemium suites against Postgres too (37 tests; each test creates its own database)
+BITEWISE_TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres cargo test --test store --test freemium --test library
 cargo clippy --all-targets -- -D warnings
 
 # Frontend unit tests (Vitest + jsdom): cadence math, macro checks, grocery aggregation,
-# storage, week stream reader, plan files, proxy allowlist and client IP, sessions, events (68 tests)
+# storage, week stream reader, plan files, proxy allowlist and client IP, sessions, events, library (75 tests)
 cd frontend && npm test
 npx next typegen && npm run lint && npm run typecheck
 
-# End-to-end (Playwright, desktop + mobile, 44 tests each: planner, accounts and limits, content pages,
+# End-to-end (Playwright, desktop + mobile, 49 tests each: planner, accounts and limits, My plans and saved dishes, content pages,
 # admin, feedback, axe accessibility scans; starts the backend in demo mode with dev sign-in if needed).
 # PW_PORT / PW_BACKEND_PORT / NEXT_DIST_DIR allow parallel runs.
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium npm run test:e2e

@@ -292,6 +292,14 @@ test("no serious accessibility violations, as a guest and as a member", async ({
   await page.getByTestId("account-button").click();
   await expect(page.getByTestId("account-menu")).toBeVisible();
   expect(await scan()).toEqual([]);
+  await page.getByTestId("open-plans").click();
+  await expect(page.getByTestId("plan-row").first()).toBeVisible();
+  expect(await scan()).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.getByTestId("open-saved").click();
+  await expect(page.getByTestId("saved-source")).toHaveText("Saved to your account");
+  expect(await scan()).toEqual([]);
+  await page.keyboard.press("Escape");
   await page.goto("/privacy");
   expect(await scan()).toEqual([]);
 });

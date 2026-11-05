@@ -4,6 +4,7 @@
 pub mod account;
 pub mod guard;
 pub mod identity;
+pub mod library;
 pub mod quota;
 pub mod view;
 
@@ -112,8 +113,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/health", get(health))
         .route("/api/me", get(account::me))
         .route("/api/auth/session", post(account::auth_session))
+        .route("/api/plans", get(library::list_plans))
         .route("/api/plans/latest", get(account::latest_plan))
         .route("/api/plans/{id}", get(account::plan_by_id))
+        .route("/api/plans/{id}/delete", post(library::delete_plan))
+        .route("/api/saved", get(library::saved).post(library::save).layer(DefaultBodyLimit::max(library::SAVED_BODY_MAX_BYTES)))
+        .route("/api/saved/import", post(library::import))
+        .route("/api/saved/{recipe_id}/delete", post(library::unsave))
         .route("/api/events", post(account::events))
         .route("/api/feedback", post(account::feedback))
         .route("/api/admin/summary", get(account::admin_summary))
@@ -739,7 +745,13 @@ async fn swap_week_meal(
     let plan_lock = s.plan_locks.lock(&stored.id).await;
     let mut latest = match s.store.plan(&stored.id).await {
         Ok(Some(p)) => p,
-        _ => stored.clone(),
+        // Deleted while the new meal was being written: don't bring it back.
+        Ok(None) => {
+            drop(plan_lock);
+            res.release().await;
+            return Err(account::not_found("plan"));
+        }
+        Err(_) => stored.clone(),
     };
     if let Some(cell) = latest.body.plan.days.get_mut(day).and_then(|d| d.meals.iter_mut().find(|m| m.slot == b.slot)) {
         *cell = meal.clone();

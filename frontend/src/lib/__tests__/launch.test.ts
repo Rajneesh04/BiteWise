@@ -101,13 +101,33 @@ describe("api proxy rules", () => {
     expect(matchRoute("GET", ["admin", "feedback"])).toBe("cheap");
     expect(matchRoute("POST", ["week", "meals", "swap"])).toBe("ai");
     expect(matchRoute("POST", ["recipes", "abc-123", "substitutions"])).toBe("ai");
+    // My plans and saved dishes (docs/freemium.md §9).
+    expect(matchRoute("GET", ["plans"])).toBe("cheap");
+    expect(matchRoute("POST", ["plans", "wk_abc-123", "delete"])).toBe("cheap");
+    expect(matchRoute("GET", ["saved"])).toBe("cheap");
+    expect(matchRoute("POST", ["saved"])).toBe("cheap");
+    expect(matchRoute("POST", ["saved", "import"])).toBe("cheap");
+    expect(matchRoute("POST", ["saved", "masala-dosa", "delete"])).toBe("cheap");
     // The non-streaming week endpoint and the backend-only session endpoint are not reachable.
     expect(matchRoute("POST", ["week"])).toBeNull();
     expect(matchRoute("POST", ["auth", "session"])).toBeNull();
     expect(matchRoute("GET", ["admin", "users"])).toBeNull();
     expect(matchRoute("POST", ["me"])).toBeNull();
-    expect(matchRoute("GET", ["plans"])).toBeNull();
     expect(matchRoute("GET", ["plans", "a", "b"])).toBeNull();
+    expect(matchRoute("POST", ["plans"])).toBeNull();
+    expect(matchRoute("GET", ["plans", "p1", "delete"])).toBeNull();
+    expect(matchRoute("POST", ["plans", "latest", "delete", "x"])).toBeNull();
+    expect(matchRoute("POST", ["plans", "..", "delete"])).toBeNull();
+    expect(matchRoute("POST", ["plans", "a b", "delete"])).toBeNull();
+    expect(matchRoute("GET", ["saved", "import"])).toBeNull();
+    expect(matchRoute("GET", ["saved", "r1"])).toBeNull();
+    expect(matchRoute("POST", ["saved", "r1"])).toBeNull();
+    expect(matchRoute("GET", ["saved", "r1", "delete"])).toBeNull();
+    expect(matchRoute("POST", ["saved", "r1", "delete", "x"])).toBeNull();
+    expect(matchRoute("POST", ["saved", "import", "x"])).toBeNull();
+    expect(matchRoute("POST", ["saved", "x".repeat(128), "delete"])).toBe("cheap");
+    expect(matchRoute("POST", ["saved", "x".repeat(129), "delete"])).toBeNull();
+    expect(matchRoute("POST", ["plans", "x".repeat(81), "delete"])).toBeNull();
     expect(matchRoute("GET", ["events"])).toBeNull();
     expect(matchRoute("GET", ["week"])).toBeNull();
     expect(matchRoute("POST", ["metrics"])).toBeNull();
@@ -117,6 +137,7 @@ describe("api proxy rules", () => {
 
   it("forwards short query strings only", () => {
     expect(forwardedSearch("http://x/api/admin/summary?days=7")).toBe("?days=7");
+    expect(forwardedSearch("http://x/api/plans?limit=20&before=abc")).toBe("?limit=20&before=abc");
     expect(forwardedSearch("http://x/api/me")).toBe("");
     expect(forwardedSearch(`http://x/api/me?${"a".repeat(600)}`)).toBe("");
   });

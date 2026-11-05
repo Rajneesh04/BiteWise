@@ -81,7 +81,7 @@ test.beforeEach(async ({ page }) => {
 test("privacy and terms describe accounts, cookies and server storage", async ({ page }) => {
   await page.goto("/privacy");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy");
-  await expect(page.getByText("Last updated 4 November 2026")).toBeVisible();
+  await expect(page.getByText("Last updated 5 November 2026")).toBeVisible();
   for (const h of ["Signing in with Google", "Cookies", "What we store on our servers", "The AI that writes recipes", "How long we keep it", "Age", "Grievances"]) {
     await expect(page.getByRole("heading", { level: 2, name: h, exact: true })).toBeVisible();
   }
@@ -89,6 +89,7 @@ test("privacy and terms describe accounts, cookies and server storage", async ({
   for (const cookie of ["mg_session", "mg_guest", "mg_nonce"]) expect(privacy).toContain(cookie);
   expect(privacy).toContain("Render");
   expect(privacy).toContain("Anthropic");
+  expect(privacy).toContain("the dishes you save and your past weeks, kept in your account");
   expect(privacy).not.toMatch(/no accounts|sets no cookies|don.t store your plans|no database/i);
 
   await page.goto("/terms");

@@ -42,3 +42,19 @@ export function totalMinutes(r: Recipe): number {
 export function shoppingList(r: Recipe): string[] {
   return r.ingredients.filter((i) => i.needs_shopping).map((i) => i.name);
 }
+
+/**
+ * A plan's date in My plans: "Mon 3 Nov", with the year when it isn't this year ("Mon 3 Nov 2025").
+ * Local time; null for an unreadable timestamp.
+ */
+export function planDate(iso: string, now = new Date()): string | null {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return null;
+  const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-GB", o);
+  const out = [part({ weekday: "short" }), part({ day: "numeric" }), part({ month: "short" })];
+  if (d.getFullYear() !== now.getFullYear()) out.push(String(d.getFullYear()));
+  return out.join(" ");
+}
+
+/** Toast after sign-in moved the browser's saved dishes: "Moved 3 saved dishes to your account". */
+export const movedToast = (n: number) => `Moved ${n} saved ${n === 1 ? "dish" : "dishes"} to your account`;

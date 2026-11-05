@@ -1,10 +1,11 @@
 "use client";
 
-import { Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
+import { CalendarDays, Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountProvider, useAccount, useMacrosVisible } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
 import { track } from "@/lib/track";
+import { movedToast, planDate } from "@/lib/format";
 import { downloadPlan, parsePlan } from "@/lib/planFile";
 import { useTurnstile } from "@/lib/turnstile";
 import { batchPrepTips, buildGroceryList, mealsOf } from "@/lib/grocery";
@@ -12,12 +13,15 @@ import { GOAL_PRESETS, SLOT_LABEL, cadenceLabel, dayTotals, deviationTone, fmtIn
 import { DEFAULT_PREFERENCES, hydratePreferences } from "@/lib/preferences";
 import { DEFAULT_STUDIO, weekFromStored, type SavedSingle, type SavedWeek, type StudioState } from "@/lib/studio";
 import {
+  claimSavedImport,
+  clearSaved,
   loadGroceryChecks,
   loadPreferences,
   loadSaved,
   loadSingle,
   loadStudio,
   loadWeek,
+  releaseSavedImport,
   removeSaved,
   saveRecipe,
   storeGroceryChecks,
@@ -26,6 +30,9 @@ import {
   storeStudio,
   storeWeek,
   updateSaved,
+  withSaved,
+  withUpdated,
+  withoutSaved,
 } from "@/lib/storage";
 import type { DailyTargets, FieldError, HealthResponse, MealSlot, Preferences, Recipe, SavedRecipe, StoredPlan, WeekProgress } from "@/lib/types";
 import { AccountHeader, GateDialogs, LockChip } from "./Account";
@@ -36,6 +43,7 @@ import InputStudio, { presetPriority } from "./InputStudio";
 import { LegalFooter } from "./LegalFooter";
 import LoadingKitchen from "./LoadingKitchen";
 import MealDrawer from "./MealDrawer";
+import MyPlans from "./MyPlans";
 import RecipeCard from "./RecipeCard";
 import SavedDrawer from "./SavedDrawer";
 import SwapDialog from "./SwapDialog";
@@ -62,7 +70,7 @@ function capSlots(slots: MealSlot[], max: number): MealSlot[] {
 }
 
 function Studio() {
-  const { me, ready: accountReady, can, gate, handleGateError, refresh: refreshMe } = useAccount();
+  const { me, ready: accountReady, can, gate, handleGateError, openSignIn, refresh: refreshMe } = useAccount();
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [studio, setStudio] = useState<StudioState>(DEFAULT_STUDIO);
   const [hydrated, setHydrated] = useState(false);
@@ -78,7 +86,11 @@ function Studio() {
   const [drawer, setDrawer] = useState<Drawer>(null);
   const [ingSwap, setIngSwap] = useState<IngredientSwap>(null);
   const [saved, setSaved] = useState<SavedRecipe[]>([]);
+  /** Where `saved` lives: this browser (guests) or the member's account (docs/freemium.md §9). */
+  const [savedSource, setSavedSource] = useState<"local" | "account">("local");
+  const [savedLoading, setSavedLoading] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  const [showPlans, setShowPlans] = useState(false);
   const [checks, setChecks] = useState<Set<string>>(new Set());
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -102,6 +114,7 @@ function Studio() {
       setRailOpen(false);
     }
     setSingle(loadSingle());
+    // The browser list until /api/me says who this is (members then switch to the account's list).
     setSaved(loadSaved());
     setHydrated(true);
     // Seed so a fresh visit doesn't always start from the same suggestions.
@@ -159,11 +172,12 @@ function Studio() {
         if (same) adoptStored(same, false);
         const latest = await api.getLatestPlan();
         if (cancelled || !latest) return;
-        // The account's latest week replaces a local week that is also in the account (so older);
-        // a week that isn't in the account (an imported file) stays unless the server says it's older.
+        // The account's latest week replaces the local one only when it changed after the local copy
+        // was made or opened here (`savedAt`): a week planned on another device shows up, while an
+        // older week opened from My plans stays open across reloads.
         const current = weekRef.current;
         const serverTime = Date.parse(latest.updated_at ?? latest.created_at ?? "");
-        const newer = !current || !!same || (Number.isFinite(serverTime) && serverTime > Date.parse(current.savedAt));
+        const newer = !current || (Number.isFinite(serverTime) && serverTime > Date.parse(current.savedAt));
         adoptStored(latest, newer);
       } catch {
         /* keep the local week */
@@ -173,6 +187,53 @@ function Studio() {
       cancelled = true;
     };
   }, [hydrated, userKey, adoptStored]);
+
+  // Saved dishes follow the identity: guests use this browser's list; members use the account's,
+  // after moving any dishes saved here as a guest into it (once: see claimSavedImport).
+  const savedFor = useRef<string | null>(null);
+  const importingFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hydrated || !userKey || savedFor.current === userKey) return;
+    savedFor.current = userKey;
+    const still = () => savedFor.current === userKey;
+    /* eslint-disable react-hooks/set-state-in-effect -- switching the list's source when the identity changes */
+    if (userKey === "guest") {
+      setSavedSource("local");
+      setSaved(loadSaved());
+      setSavedLoading(false);
+      return;
+    }
+    setSavedSource("account");
+    setSaved([]);
+    setSavedLoading(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    void (async () => {
+      let moved = 0;
+      const local = loadSaved();
+      if (local.length && importingFor.current !== userKey && claimSavedImport(userKey)) {
+        importingFor.current = userKey;
+        try {
+          const r = await api.importSaved(local.map((s) => s.recipe));
+          clearSaved();
+          moved = r.imported;
+        } catch {
+          if (still()) setToast("Your saved dishes couldn't be moved to your account yet. They're still in this browser.");
+        } finally {
+          releaseSavedImport();
+          importingFor.current = null;
+        }
+      }
+      try {
+        const items = await api.getSaved();
+        if (still()) setSaved(items);
+      } catch (e) {
+        if (still() && !handleGateError(e)) setToast("Your saved dishes couldn't be loaded. Try again in a moment.");
+      } finally {
+        if (still()) setSavedLoading(false);
+      }
+      if (moved > 0 && still()) setToast(movedToast(moved));
+    })();
+  }, [hydrated, userKey, handleGateError]);
 
   // When this tier can't use custom numbers or more slots, bring stored settings within its limits.
   useEffect(() => {
@@ -432,14 +493,117 @@ function Studio() {
     }
   };
 
-  const toggleSave = (recipe: Recipe) => {
-    if (saved.some((s) => s.recipe.id === recipe.id)) {
-      setSaved((s) => removeSaved(s, recipe.id));
+  // Members: optimistic edits to the account list, undone when the server refuses.
+  const unsave = (id: string) => {
+    if (savedSource === "local") {
+      setSaved((s) => removeSaved(s, id));
       setToast("Removed from saved recipes");
-    } else {
+      return;
+    }
+    const index = saved.findIndex((s) => s.recipe.id === id);
+    if (index < 0) return;
+    const entry = saved[index];
+    setSaved((s) => withoutSaved(s, id));
+    setToast("Removed from saved recipes");
+    api.unsaveRemote(id).catch((e) => {
+      setSaved((s) => (s.some((x) => x.recipe.id === id) ? s : [...s.slice(0, index), entry, ...s.slice(index)]));
+      if (!handleGateError(e)) setToast(`${entry.recipe.name} couldn't be removed. Try again.`);
+    });
+  };
+
+  const save = (recipe: Recipe) => {
+    if (savedSource === "local") {
       setSaved((s) => saveRecipe(s, recipe));
       setToast(`Saved ${recipe.name}`);
+      return;
     }
+    setSaved((s) => withSaved(s, recipe));
+    setToast(`Saved ${recipe.name}`);
+    api
+      .saveRemote(recipe)
+      .then((stored) => setSaved((s) => s.map((x) => (x.recipe.id === recipe.id ? stored : x))))
+      .catch((e) => {
+        setSaved((s) => withoutSaved(s, recipe.id));
+        if (handleGateError(e)) return;
+        const err = fail(e);
+        setToast(err.code === "invalid_input" ? err.message : `${recipe.name} couldn't be saved. Try again.`);
+      });
+  };
+
+  const toggleSave = (recipe: Recipe) => (saved.some((s) => s.recipe.id === recipe.id) ? unsave(recipe.id) : save(recipe));
+
+  /** A saved dish changed (ingredient swap): keep the saved copy in step. */
+  const refreshSaved = (recipe: Recipe) => {
+    if (!saved.some((s) => s.recipe.id === recipe.id)) return;
+    if (savedSource === "local") {
+      setSaved((s) => updateSaved(s, recipe));
+      return;
+    }
+    setSaved((s) => withUpdated(s, recipe));
+    api
+      .saveRemote(recipe)
+      .then((stored) => setSaved((s) => withUpdated(s, stored.recipe)))
+      .catch(() => setToast("The saved copy of this dish couldn't be updated. Try again."));
+  };
+
+  const openSaved = () => {
+    setShowSaved(true);
+    track("saved_open", { source: savedSource, count: saved.length });
+  };
+
+  // ----- my plans -----
+
+  const openPlans = () => {
+    track("plans_open", { signed_in: !!me?.user });
+    if (!me?.user) {
+      openSignIn("my_plans");
+      return;
+    }
+    setShowPlans(true);
+  };
+
+  /** Load a stored week into the week view (and localStorage). Resolves to an error message or null. */
+  const openPlan = async (id: string, newestKnown: string | null): Promise<string | null> => {
+    try {
+      const stored = await api.getPlan(id);
+      if (!stored) return "This week is no longer in your account.";
+      // Opened now: the latest week only replaces it on reload when that week changes later.
+      const known = newestKnown ? Date.parse(newestKnown) : NaN;
+      const savedAt = new Date(Number.isFinite(known) ? Math.max(Date.now(), known) : Date.now()).toISOString();
+      const next = weekFromStored(stored, studioRef.current, savedAt);
+      if (!next) return "This week couldn't be opened.";
+      abortRef.current?.abort();
+      abortRef.current = null;
+      setLoading(false);
+      setError(null);
+      setWeek(next);
+      setChecks(new Set(loadGroceryChecks(next.plan.id)));
+      setCellErrors({});
+      setTab("matrix");
+      setStudio((s) => ({ ...s, mode: "week" }));
+      setRailOpen(false);
+      setShowPlans(false);
+      track("plan_reopen");
+      const when = planDate(stored.created_at ?? "");
+      setToast(when ? `Opened your week from ${when}` : "Opened your week");
+      return null;
+    } catch (e) {
+      if (handleGateError(e)) {
+        setShowPlans(false);
+        return null;
+      }
+      return fail(e).message;
+    }
+  };
+
+  const planDeleted = (id: string) => {
+    track("plan_delete", { open: weekRef.current?.plan.id === id });
+    if (weekRef.current?.plan.id === id) {
+      setWeek(null);
+      setChecks(new Set());
+      setCellErrors({});
+    }
+    setToast("Week deleted");
   };
 
   // ----- derived -----
@@ -484,14 +648,20 @@ function Studio() {
         </div>
         <div className="flex items-center gap-2">
           <OfflinePill health={health} />
-          <button type="button" onClick={() => setShowSaved(true)} data-testid="open-saved" className={btnQuiet}>
+          {me && !me.user && (
+            <button type="button" onClick={openPlans} data-testid="open-plans-guest" className={btnQuiet} title="My plans">
+              <CalendarDays className="size-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">My plans</span>
+            </button>
+          )}
+          <button type="button" onClick={openSaved} data-testid="open-saved" className={btnQuiet} data-source={savedSource}>
             <Heart className={`size-4 ${saved.length ? "fill-terracotta text-terracotta" : ""}`} />
             <span className="hidden sm:inline">Saved</span>
             <span className="num text-[12px]" data-testid="saved-count">
               {saved.length}
             </span>
           </button>
-          <AccountHeader />
+          <AccountHeader onMyPlans={openPlans} />
         </div>
       </header>
 
@@ -629,7 +799,7 @@ function Studio() {
               apply: (r) => {
                 if (d?.kind === "week") replaceWeekRecipe(d.day, d.slot, r);
                 else setSingle((s) => s && { ...s, menu: { ...s.menu, recipes: s.menu.recipes.map((x) => (x.id === r.id ? r : x)) } });
-                setSaved((s) => updateSaved(s, r));
+                refreshSaved(r);
               },
             });
           }}
@@ -650,7 +820,9 @@ function Studio() {
         />
       )}
 
-      {showSaved && <SavedDrawer saved={saved} onClose={() => setShowSaved(false)} onRemove={(id) => setSaved((s) => removeSaved(s, id))} />}
+      {showSaved && <SavedDrawer saved={saved} source={savedSource} loading={savedLoading} onClose={() => setShowSaved(false)} onRemove={unsave} />}
+
+      {showPlans && <MyPlans currentPlanId={week?.plan.id ?? null} onOpen={openPlan} onDeleted={planDeleted} onClose={() => setShowPlans(false)} />}
 
       <GateDialogs />
       <FeedbackButton email={me?.user?.email ?? null} planId={week?.plan.id ?? null} />

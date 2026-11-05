@@ -12,7 +12,11 @@ export type TrackName =
   | "pay_interest"
   | "feedback_open"
   | "grocery_open"
-  | "tab_view";
+  | "tab_view"
+  | "plans_open"
+  | "plan_reopen"
+  | "plan_delete"
+  | "saved_open";
 
 export type TrackProps = Record<string, string | number | boolean>;
 

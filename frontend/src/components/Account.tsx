@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Lock, LogOut } from "lucide-react";
+import { CalendarDays, Check, Lock, LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useAccount, type SignInReason } from "@/lib/account";
 import { gis } from "@/lib/gis";
@@ -39,7 +39,8 @@ export function GoogleButton({ where, size = "medium" }: { where: string; size?:
 
 // ---------------------------------------------------------------- header
 
-export function AccountHeader() {
+/** Header account area. `onMyPlans` opens My plans (members, from the account menu). */
+export function AccountHeader({ onMyPlans }: { onMyPlans?: () => void }) {
   const { me, ready, signOut } = useAccount();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -91,6 +92,19 @@ export function AccountHeader() {
             {user.email}
           </p>
           {me.tier === "admin" && <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-terracotta-deep">Admin</p>}
+          {onMyPlans && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onMyPlans();
+              }}
+              className={`${btnSecondary} mt-4 w-full`}
+              data-testid="open-plans"
+            >
+              <CalendarDays className="size-4" /> My plans
+            </button>
+          )}
           <UsageMeters quotas={me.quotas} />
           <button
             type="button"
@@ -212,9 +226,15 @@ const HEADLINE: Record<string, string> = {
   meal_swap: "You've used your free swaps",
   dish: "You've used today's free dishes",
   substitution: "You've used today's free ingredient swaps",
+  my_plans: "Sign in to keep your weeks",
+  saved_sync: "Sign in to keep your saved dishes",
 };
 
+/** Reasons whose own benefit leads the list in the sign-in prompt. */
+const LEADS: Record<string, string> = { my_plans: "library", saved_sync: "library" };
+
 const UNLOCKS: { feature: string; text: string }[] = [
+  { feature: "library", text: "Your past weeks and saved dishes, on every device" },
   { feature: "macros", text: "Calories and macros for every meal, plus how each day hits your targets" },
   { feature: "pdf", text: "A printable A4 PDF of the week" },
   { feature: "export", text: "Export and import plans across devices" },
@@ -235,8 +255,11 @@ function SignInPrompt({ reason }: { reason: SignInReason }) {
   const { closePrompt, google, signInError, signingIn, can } = useAccount();
   // List only what is actually locked right now (flags come from /api/me), plus the bigger allowance.
   const items = UNLOCKS.filter((u) =>
-    u.feature === "quota" ? true : u.feature === "cuisines" ? !can("cuisines") || !can("special_requests") : !can(u.feature as FeatureFlag),
+    u.feature === "quota" || u.feature === "library" ? true : u.feature === "cuisines" ? !can("cuisines") || !can("special_requests") : !can(u.feature as FeatureFlag),
   );
+  const lead = LEADS[reason];
+  if (lead) items.sort((a, b) => Number(b.feature === lead) - Number(a.feature === lead));
+  else items.push(...items.splice(items.findIndex((u) => u.feature === "library"), 1));
   return (
     <CenterModal labelledBy="sign-in-title" onClose={closePrompt} testId="sign-in-prompt" width="max-w-md">
       <div className="flex items-start justify-between gap-3 px-6 pt-5">
@@ -255,7 +278,7 @@ function SignInPrompt({ reason }: { reason: SignInReason }) {
             </li>
           ))}
         </ul>
-        <p className="mt-4 rounded-md bg-sage-wash px-3 py-2 text-[13px] text-sage">Anything you&apos;ve planned stays: your current week moves into your account.</p>
+        <p className="mt-4 rounded-md bg-sage-wash px-3 py-2 text-[13px] text-sage">Anything you&apos;ve planned stays: your current week and saved dishes move into your account.</p>
         <div className="mt-5 flex min-h-10 flex-col items-start gap-2">
           {google.ready ? (
             <GoogleButton where="prompt" size="large" />

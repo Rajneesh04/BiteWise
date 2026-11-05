@@ -89,16 +89,16 @@ pub async fn latest_plan(State(s): State<AppState>, Extension(caller): Extension
         unavailable()
     })?;
     let plan = plan.ok_or_else(|| not_found("plan"))?;
-    Ok(Json(view::stored_plan(&plan.body, s.features(&caller).macros)))
+    Ok(Json(view::stored_plan(&plan, s.features(&caller).macros)))
 }
 
 /// `GET /api/plans/{id}`
 pub async fn plan_by_id(State(s): State<AppState>, Extension(caller): Extension<Caller>, Path(id): Path<String>) -> JsonResult {
     let plan = s.owned_plan(&caller, &id).await?;
-    Ok(Json(view::stored_plan(&plan.body, s.features(&caller).macros)))
+    Ok(Json(view::stored_plan(&plan, s.features(&caller).macros)))
 }
 
-pub const CLIENT_EVENTS: [&str; 11] = [
+pub const CLIENT_EVENTS: [&str; 15] = [
     "page_view",
     "sign_in_click",
     "sign_in_prompt_view",
@@ -110,6 +110,10 @@ pub const CLIENT_EVENTS: [&str; 11] = [
     "feedback_open",
     "grocery_open",
     "tab_view",
+    "plans_open",
+    "plan_reopen",
+    "plan_delete",
+    "saved_open",
 ];
 pub const EVENTS_PER_HOUR: u32 = 120;
 pub const FEEDBACK_PER_HOUR: u32 = 5;
