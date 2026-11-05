@@ -155,7 +155,6 @@ export default function InputStudio({
               values={prefs.ingredients}
               onChange={(v) => set("ingredients", v)}
               placeholder="paneer, spinach, rice…"
-              hint="Separate with commas or press Enter. Tap a chip to edit it."
             />
             {errorsFor("ingredients").map((e) => (
               <FieldMsg key={e.message}>Ingredients: {e.message}</FieldMsg>
@@ -208,9 +207,6 @@ export default function InputStudio({
               locked={customAllowed ? [] : ["custom"]}
               onLocked={() => gate("custom_targets")}
             />
-            <p className="mt-2 text-[12px] leading-relaxed text-stone">
-              {customAllowed ? "Presets fill in starting numbers per person per day. Adjust them below to fit you." : "Presets set the numbers per person per day."}
-            </p>
           </Step>
 
           <Step
@@ -333,7 +329,6 @@ export default function InputStudio({
           >
             {!requestsAllowed ? (
               <div data-testid="request-locked">
-                <p className="mb-2 text-[13px] text-stone">Name dishes, days or things to skip, and MenuGoblin plans around them.</p>
                 <LockChip reason="special_requests" label="Sign in to add special requests" testId="lock-special-requests" />
               </div>
             ) : (

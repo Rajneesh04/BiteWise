@@ -125,7 +125,6 @@ export default function MyPlans({
           <h2 id="plans-title" ref={titleRef} tabIndex={-1} className="display text-[1.9rem] outline-none">
             My plans
           </h2>
-          <p className="text-[12px] text-stone">Weeks you&apos;ve planned, newest first. Kept in your account.</p>
         </div>
         <CloseButton onClick={onClose} label="Close my plans" />
       </header>
@@ -147,7 +146,6 @@ export default function MyPlans({
           <div className="py-16 text-center" data-testid="plans-empty">
             <CalendarDays aria-hidden className="mx-auto size-6 text-stone" />
             <p className="display mt-3 text-[1.6rem]">Your weeks will appear here</p>
-            <p className="mx-auto mt-2 max-w-xs text-sm text-stone">Plan a week and it&apos;s kept in your account, so you can open it again on any device.</p>
           </div>
         ) : (
           <>

@@ -64,9 +64,6 @@ export default function SavedDrawer({
         ) : saved.length === 0 ? (
           <div className="py-16 text-center">
             <p className="display text-[1.6rem]">Nothing saved yet</p>
-            <p className="mx-auto mt-2 max-w-xs text-sm text-stone">
-              {source === "account" ? "Open any dish and choose Save. It's kept in your account, on every device." : "Open any dish and choose Save. It stays here after you refresh."}
-            </p>
           </div>
         ) : (
           <ul className="divide-y divide-line border-y border-line">
