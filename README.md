@@ -290,16 +290,25 @@ CI (`.github/workflows/ci.yml`) runs all of the above plus an eval smoke test, `
 
 ## Deploying
 
-### Render Blueprint
+### Free hosting (Vercel + Render + Neon)
 
-[`render.yaml`](render.yaml) creates:
-- `bitewise-db`: Render Postgres `basic-256mb` (about $6/month plus $0.30/GB, 1 GB disk, 3-day point-in-time recovery) in Singapore. The free Render database expires after 30 days and has no backups, so it isn't used.
-- `bitewise-backend`: a **private service** (no public URL) running the Rust container with `BITEWISE_MODE=live`, JSON logs, a generated `BITEWISE_INTERNAL_KEY`, `DATABASE_URL` from the database and `BITEWISE_REQUIRE_DATABASE=1`.
-- `bitewise-frontend`: a web service running the Next.js container. `BITEWISE_BACKEND_URL` is the backend's private `host:port`; the internal key is copied from the backend.
+The live site runs on three free tiers; the only running cost is model usage.
 
-All three are in `singapore`; a database's internal URL only works within its region, and a service's region can't be changed after creation, so existing services in another region must be recreated. Render prompts for `ANTHROPIC_API_KEY`, `BITEWISE_ADMIN_EMAILS`, `BITEWISE_SITE_URL`, `BITEWISE_CONTACT_EMAIL`, `GOOGLE_CLIENT_ID`, `APP_ORIGIN` and the optional Turnstile keys on first deploy; `SESSION_SECRET` and `BITEWISE_IP_SALT` are generated. Private services can't use Render's free instance type, so the backend runs on a paid instance. The frontend is on the free plan in the blueprint; free web services spin down after 15 minutes idle, so use a paid plan for launch.
+| Part | Host | Notes |
+|---|---|---|
+| Frontend (`frontend/`) | Vercel Hobby | Import the repo with root directory `frontend`. The `/api` proxy route sets `maxDuration = 300`, enough for a week plus a backend cold start. |
+| Backend (`backend/`) | Render free web service, Docker | [`render.yaml`](render.yaml). Free services sleep after 15 minutes idle and take about a minute to wake; the app shows "Waking up" and retries until the backend answers. |
+| Database | Neon free | Use the **direct** (non-pooled) connection string with `sslmode=require`. Migrations run on backend start. |
 
-Free-tier alternative (not recommended once accounts exist): make the backend a `web` service on the free plan (it gets a public URL, protected by the internal key), set the same `BITEWISE_INTERNAL_KEY` on both services, and set the frontend's `BITEWISE_BACKEND_URL` to the backend's public `https://` URL.
+Put the backend in the same region as the database: each request makes several database round trips.
+
+**Backend environment (Render):** `DATABASE_URL`, `BITEWISE_REQUIRE_DATABASE=1`, `BITEWISE_INTERNAL_KEY` (generated), `ANTHROPIC_API_KEY`, `BITEWISE_MODE=live`, `BITEWISE_DAILY_TOKEN_BUDGET` (default in the blueprint: 3,000,000 tokens a day, about 25-30 weeks), `BITEWISE_ADMIN_EMAILS`, `BITEWISE_IP_SALT`.
+
+**Frontend environment (Vercel):** `BITEWISE_BACKEND_URL` (the Render service's `https://` URL), `BITEWISE_INTERNAL_KEY` (the same value as the backend's), `APP_ORIGIN` and `BITEWISE_SITE_URL` (the public origin, e.g. `https://menugoblin.food`), `GOOGLE_CLIENT_ID`, `SESSION_SECRET` (32+ characters), `BITEWISE_CONTACT_EMAIL`, optional Turnstile keys. If the domain is proxied by Cloudflare, also set `BITEWISE_CLIENT_IP_HEADER=cf-connecting-ip`, or every visitor shares Cloudflare's IP for the per-IP limits.
+
+The backend's URL is public, but `/api/*` refuses any request without the internal key, and the backend will not start with `BITEWISE_REQUIRE_DATABASE=1` and no key. Also set a monthly spend limit on the model provider's API key: the daily token budget is in memory and starts over when the backend restarts.
+
+Docker Compose (above) still runs all three parts on one machine.
 
 ### Operations
 
@@ -318,7 +327,6 @@ Free-tier alternative (not recommended once accounts exist): make the backend a 
 - **Payments are not built.** Signing in is the only upgrade; `pay_interest` events measure demand. Razorpay (Orders + Checkout + webhook) is the planned route and needs refund/cancellation and delivery policy pages before activation.
 - **One backend instance.** Concurrent swaps on the same plan are serialised in-process.
 - **Plans imported from a file** that aren't in the account can be viewed but not swapped.
-- **Legal pages** contain a placeholder for the postal address (`frontend/src/app/(legal)/terms/page.tsx`).
 - **Hourly limits are per instance.** Rate limits, the token budget and Prometheus metrics live in memory (quotas and product metrics are in Postgres). With more than one backend instance, or after a restart, they start over.
 - **Turnstile is untested against Cloudflare from this environment.** The verification code follows Cloudflare's documented Siteverify API; test with your keys before enabling it.
 - **Legal pages are drafts** written from the app's actual behaviour. Have them reviewed; they name Indian law but were not written by a lawyer.
@@ -329,3 +337,7 @@ Free-tier alternative (not recommended once accounts exist): make the backend a 
 
 ## Disclaimer
 MenuGoblin provides meal-planning assistance and calculated macro estimates, not medical or dietetic advice. See `/disclaimer`, `/privacy` and `/terms` in the app.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

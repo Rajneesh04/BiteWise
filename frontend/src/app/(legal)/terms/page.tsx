@@ -4,15 +4,11 @@ import { ContactEmail } from "@/components/ContactEmail";
 
 export const metadata: Metadata = { title: "Terms of use", description: "The terms for using MenuGoblin, as a guest or with a free account." };
 
-// TODO(operator): set a postal address for notices before launch. Until then a clearly marked
-// placeholder is shown in "Governing law and contact". src/lib/site.ts has no postal address.
-const POSTAL_ADDRESS: string | null = null;
-
 export default function TermsPage() {
   return (
     <>
       <h1>Terms of use</h1>
-      <p className="updated">Last updated 4 November 2026</p>
+      <p className="updated">Last updated 19 December 2026</p>
 
       <p>By using MenuGoblin you agree to these terms. If you don&apos;t agree, please don&apos;t use the service.</p>
 
@@ -95,10 +91,7 @@ export default function TermsPage() {
       <h2>Governing law and contact</h2>
       <p>These terms are governed by the laws of India, and the courts of India have jurisdiction over any dispute about them.</p>
       <p>
-        We may update these terms; the date above shows the latest version. Questions and notices: <ContactEmail />.
-      </p>
-      <p data-testid="postal-address">
-        Postal address: {POSTAL_ADDRESS ?? <span className="rounded-sm bg-ochre-wash px-1 text-ochre-ink">[placeholder: postal address to be added]</span>}
+        We may update these terms; the date above shows the latest version. Send questions and legal notices to <ContactEmail />.
       </p>
     </>
   );
