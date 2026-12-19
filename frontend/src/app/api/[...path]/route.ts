@@ -19,6 +19,12 @@ import { verifyTurnstile } from "@/lib/server/turnstile";
  *
  * Identity headers (x-bitewise-*) are always built here; anything the browser sends is dropped.
  */
+/**
+ * Vercel and similar hosts stop a function at this many seconds. A week takes up to ~110 s, plus up
+ * to a minute when a sleeping free backend has to wake first; TIMEOUT_MS.week (200 s) fits inside.
+ */
+export const maxDuration = 300;
+
 async function proxy(req: Request, ctx: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const { path } = await ctx.params;
   const cls = matchRoute(req.method, path);

@@ -1,31 +1,29 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 #
-# The backend is a private service: only the frontend can reach it, over
-# Render's private network. Private services are not available on Render's
-# free instance type, so the backend uses Render's default private-service
-# instance (no `plan` set). See README "Deploying" for a free-tier alternative.
+# Free hosting: this blueprint creates only the Rust backend, as a free Docker web
+# service. The Next.js frontend runs on Vercel (Hobby) and Postgres on Neon (free),
+# so the whole stack costs nothing beyond model usage. See README "Deploying".
 #
-# Accounts, saved plans, quota usage and product metrics live in Render
-# Postgres. The database and both services must share a region so the
-# backend can use the database's internal connection string.
-databases:
-  - name: bitewise-db
-    plan: basic-256mb
-    region: singapore
-    diskSizeGB: 1
-
+# A free web service has a public URL, but every /api request must carry the
+# shared BITEWISE_INTERNAL_KEY that only the frontend knows, and the backend
+# refuses to start in production without it. Free services sleep after 15 minutes
+# without traffic; the frontend's health check wakes it when a visitor arrives.
+#
+# Use the same region as the Neon database (Singapore here): every request makes a
+# few database round trips, so a backend on another continent adds seconds.
 services:
-  - type: pserv
+  - type: web
     name: bitewise-backend
     runtime: docker
+    plan: free
     region: singapore
     dockerfilePath: backend/Dockerfile
     dockerContext: backend
+    healthCheckPath: /health
     envVars:
+      # Neon's direct (non-pooled) connection string, with sslmode=require.
       - key: DATABASE_URL
-        fromDatabase:
-          name: bitewise-db
-          property: connectionString
+        sync: false
       # Refuse to start without the database (never fall back to in-memory storage).
       - key: BITEWISE_REQUIRE_DATABASE
         value: "1"
@@ -35,14 +33,13 @@ services:
       # Salt for hashed client IPs (guest anti-farming limit).
       - key: BITEWISE_IP_SALT
         generateValue: true
-      - key: BITEWISE_BIND
-        value: 0.0.0.0:8080
       - key: BITEWISE_MODE
         value: live
       - key: BITEWISE_MODEL
         value: anthropic:claude-haiku-5-5
       - key: ANTHROPIC_API_KEY
         sync: false
+      # Copy this value into the Vercel project's BITEWISE_INTERNAL_KEY.
       - key: BITEWISE_INTERNAL_KEY
         generateValue: true
       - key: BITEWISE_LOG_FORMAT
@@ -51,50 +48,12 @@ services:
         value: "10"
       - key: BITEWISE_RATE_AI_PER_HOUR
         value: "60"
+      # Provider tokens per UTC day across all visitors; a week plan uses about 100k.
+      # Also set a monthly spend limit on the API key in the provider's console.
       - key: BITEWISE_DAILY_TOKEN_BUDGET
-        value: "0"
+        value: "3000000"
       - key: BITEWISE_WEEK_DEADLINE_SECS
         value: "150"
+      # A free instance has 512 MB; keep concurrent model calls modest.
       - key: BITEWISE_MAX_INFLIGHT_LLM
-        value: "16"
-
-  - type: web
-    name: bitewise-frontend
-    runtime: docker
-    region: singapore
-    dockerfilePath: frontend/Dockerfile
-    dockerContext: frontend
-    # Free web services spin down after 15 minutes without traffic; the first
-    # visit after that waits for a cold start. Use a paid plan for launch.
-    plan: free
-    healthCheckPath: /
-    envVars:
-      - key: BITEWISE_BACKEND_URL
-        fromService:
-          type: pserv
-          name: bitewise-backend
-          property: hostport
-      - key: BITEWISE_INTERNAL_KEY
-        fromService:
-          type: pserv
-          name: bitewise-backend
-          envVarKey: BITEWISE_INTERNAL_KEY
-      # Public URL, used at build time for canonical links, sitemap and social cards.
-      - key: BITEWISE_SITE_URL
-        sync: false
-      - key: BITEWISE_CONTACT_EMAIL
-        sync: false
-      # Optional Cloudflare Turnstile bot check on week generation.
-      - key: TURNSTILE_SITE_KEY
-        sync: false
-      - key: TURNSTILE_SECRET_KEY
-        sync: false
-      # Google Identity Services OAuth client id (sign-in with Google).
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      # Signs the bw_session cookie.
-      - key: SESSION_SECRET
-        generateValue: true
-      # Public origin, e.g. https://bitewise.example; used for CSRF origin checks and Secure cookies.
-      - key: APP_ORIGIN
-        sync: false
+        value: "8"

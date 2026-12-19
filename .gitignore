@@ -19,3 +19,6 @@ next-env.d.ts
 /frontend/playwright-report/
 
 .DS_Store
+
+# Social media assets (kept out of the repo)
+/IG/

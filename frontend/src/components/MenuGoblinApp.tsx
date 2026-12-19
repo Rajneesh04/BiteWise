@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, SlidersHorizontal, WifiOff } from "lucide-react";
+import { CalendarDays, Download, FileDown, FileUp, Heart, Lock, PanelLeftClose, PanelLeftOpen, RefreshCw, SlidersHorizontal, LoaderCircle, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccountProvider, useAccount, useMacrosVisible } from "@/lib/account";
 import { api, ApiError } from "@/lib/api";
@@ -53,6 +53,10 @@ import { useIsWide } from "./useMedia";
 import WeekMatrix, { DAY_LOCK_LABEL, mealKey } from "./WeekMatrix";
 import { todayIndex } from "./weekShared";
 
+/** Health re-checks while a sleeping backend wakes: 24 × 5 s ≈ 2 minutes. */
+const HEALTH_RETRIES = 24;
+const HEALTH_RETRY_MS = 5_000;
+
 type Drawer = { kind: "week"; day: number; slot: MealSlot } | { kind: "single"; id: string } | null;
 type IngredientSwap = { recipe: Recipe; prefs: Preferences; ingredient?: string; apply: (r: Recipe) => void } | null;
 
@@ -102,6 +106,7 @@ function Studio() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [health, setHealth] = useState<HealthResponse | null | "loading">("loading");
+  const [waking, setWaking] = useState(false);
   const [progress, setProgress] = useState<WeekProgress | null>(null);
   const [siteKey, setSiteKey] = useState<string | null>(null);
   const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile(siteKey);
@@ -131,11 +136,34 @@ function Studio() {
   }, []);
 
   // After /api/me has answered (it sets the guest cookie), so later calls share one guest id.
+  // A free-tier backend sleeps when idle and takes up to a minute to wake, so an unreachable
+  // backend is retried for a while ("Waking up") before the visitor sees "Offline".
   useEffect(() => {
     if (!accountReady) return;
     track("page_view");
-    api.health().then(setHealth);
-  }, [accountReady]);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    const check = async () => {
+      const h = await api.health();
+      if (cancelled) return;
+      if (h || attempt >= HEALTH_RETRIES) {
+        setWaking(false);
+        setHealth(h);
+        // /api/me may have failed while the backend slept: load the account now that it answers.
+        if (h && attempt > 0) void refreshMe();
+        return;
+      }
+      attempt += 1;
+      setWaking(true);
+      timer = setTimeout(check, HEALTH_RETRY_MS);
+    };
+    void check();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [accountReady, refreshMe]);
 
   const weekRef = useRef(week);
   const prefsRef = useRef(prefs);
@@ -705,7 +733,7 @@ function Studio() {
           <span className="display text-[1.7rem] leading-none text-ink">MenuGoblin</span>
         </div>
         <div className="flex items-center gap-2">
-          <OfflinePill health={health} />
+          <OfflinePill health={health} waking={waking} />
           {me && !me.user && (
             <button type="button" onClick={openPlans} data-testid="open-plans-guest" className={btnQuiet} title="My plans">
               <CalendarDays className="size-4" aria-hidden />
@@ -1255,7 +1283,14 @@ function EmptySingle({ slot }: { slot: MealSlot }) {
 }
 
 /** Only shown when the backend can't be reached. */
-function OfflinePill({ health }: { health: HealthResponse | null | "loading" }) {
+function OfflinePill({ health, waking }: { health: HealthResponse | null | "loading"; waking: boolean }) {
+  if (waking) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-ochre-wash px-2.5 py-1 text-[12px] font-medium text-ochre-ink" title="The MenuGoblin kitchen was asleep and is starting up" data-testid="status-pill" role="status">
+        <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> Waking up
+      </span>
+    );
+  }
   if (health !== null) return null;
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md bg-brick-wash px-2.5 py-1 text-[12px] font-medium text-brick" title="MenuGoblin can't be reached right now" data-testid="status-pill">
