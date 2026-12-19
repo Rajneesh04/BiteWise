@@ -18,7 +18,7 @@ COPY src ./src
 COPY data ./data
 COPY prompts ./prompts
 
-RUN cargo build --release --locked --bin bitewise-backend
+RUN touch src/main.rs src/lib.rs src/bin/eval.rs && cargo build --release --locked --bin bitewise-backend
 
 # Minimal runtime image
 FROM debian:bookworm-slim AS runner
