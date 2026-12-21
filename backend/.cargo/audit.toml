@@ -1,0 +1,6 @@
+# cargo audit settings (read by the CI audit job).
+[advisories]
+# libsqlite3-sys is only in Cargo.lock through sqlx's optional sqlite driver, which this crate
+# doesn't enable, so it is never compiled (`cargo tree -i libsqlite3-sys` prints nothing).
+# Drop this once sqlx's lockfile no longer pulls the affected version.
+ignore = ["RUSTSEC-2026-0459"]

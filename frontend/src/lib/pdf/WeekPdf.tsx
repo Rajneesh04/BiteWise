@@ -86,6 +86,7 @@ export interface WeekPdfInput {
 export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdfInput) {
   const slots = plan.meal_slots;
   const pct = sharePercents(slots);
+  const totals = plan.days.map(dayTotals);
   const t = plan.daily_targets;
   const ingLines = slots.length >= 4 ? 5 : slots.length === 3 ? 6 : 8;
   const list = buildGroceryList(mealsOf(plan), onHand);
@@ -170,26 +171,29 @@ export function WeekPdfDocument({ plan, servings, onHand, generatedAt }: WeekPdf
             );
           })}
 
-          <View style={s.row} wrap={false}>
-            <View style={[s.labelCol, { borderTopWidth: 1.2, borderTopColor: INK }]}>
-              <Text style={{ fontSize: 8, fontWeight: 600 }}>Day total</Text>
+          {/* A week saved without macros (planned as a guest, never refreshed) has no totals: skip the row. */}
+          {totals.some(Boolean) && (
+            <View style={s.row} wrap={false}>
+              <View style={[s.labelCol, { borderTopWidth: 1.2, borderTopColor: INK }]}>
+                <Text style={{ fontSize: 8, fontWeight: 600 }}>Day total</Text>
+              </View>
+              {plan.days.map((d, i) => {
+                const tot = totals[i];
+                return (
+                  <View key={d.index} style={s.totalCell}>
+                    {tot && (
+                      <>
+                        <Text style={[s.mono, { fontSize: 7.5, fontWeight: 600 }]}>{fmtInt(tot.calories)} kcal</Text>
+                        <Text style={[s.mono, { fontSize: 6, marginTop: 1.5 }]}>
+                          {`${Math.round(tot.protein_g)}g P • ${Math.round(tot.carbs_g)}g C • ${Math.round(tot.fat_g)}g F`}
+                        </Text>
+                      </>
+                    )}
+                  </View>
+                );
+              })}
             </View>
-            {plan.days.map((d) => {
-              const tot = dayTotals(d);
-              return (
-                <View key={d.index} style={s.totalCell}>
-                  {tot && (
-                    <>
-                      <Text style={[s.mono, { fontSize: 7.5, fontWeight: 600 }]}>{fmtInt(tot.calories)} kcal</Text>
-                      <Text style={[s.mono, { fontSize: 6, marginTop: 1.5 }]}>
-                        {`${Math.round(tot.protein_g)}g P • ${Math.round(tot.carbs_g)}g C • ${Math.round(tot.fat_g)}g F`}
-                      </Text>
-                    </>
-                  )}
-                </View>
-              );
-            })}
-          </View>
+          )}
         </View>
 
         <View style={s.footnote} fixed>

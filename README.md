@@ -1,12 +1,23 @@
 # MenuGoblin 🍽️⚡
 
-> Product name: **MenuGoblin** ([menugoblin.food](https://menugoblin.food)). The repository, crate, Docker images, `BITEWISE_*` environment variables and internal `x-bitewise-*` headers keep the old internal name so existing deployment settings keep working. Cookies are `mg_*`, localStorage keys `menugoblin.*`, and plan files use format id `menugoblin.week`.
+**Plan a week of meals from what's already in your kitchen, sized to your calories and macros.**
+
+**Try it: [menugoblin.food](https://menugoblin.food)** (one free week, no sign-up)
+
+![A planned week: breakfast, lunch and dinner for Monday to Sunday, with calories and macros per dish](docs/screenshots/week.png)
+
+<p>
+  <img src="docs/screenshots/grocery.png" alt="Grocery checklist grouped by aisle" width="66%">
+  <img src="docs/screenshots/mobile.png" alt="The week on a phone, one day at a time" width="31%">
+</p>
 
 > Smart meal planning, calculated nutrition, and precision ingredient swaps.
 
 MenuGoblin plans a full week of meals from the ingredients you have. You choose which meals you eat each day (at least two of breakfast, lunch, an evening or pre-workout snack, and dinner) and set daily calories, protein, carbs and fat. MenuGoblin splits those targets across only the meals you chose and generates Monday to Sunday. Every dish can be swapped on its own, the ingredients roll up into a grocery checklist, and the plan downloads as a two-page A4 PDF. A Single Dish mode suggests three options for one meal.
 
 An LLM writes the recipes. Deterministic Rust code calculates the nutrition, checks allergens and diet rules, and validates targets. Visitors get one free week without an account; signing in with Google unlocks macros, PDF and plan files, and a larger monthly allowance (see [Accounts, limits and metrics](#accounts-limits-and-metrics)). Plans are stored in Postgres and cached in the browser.
+
+> The repository, crate, Docker images, `BITEWISE_*` environment variables and internal `x-bitewise-*` headers keep the old internal name (BiteWise) so existing deployment settings keep working. Cookies are `mg_*`, localStorage keys `menugoblin.*`, and plan files use format id `menugoblin.week`.
 
 ```
 frontend/   Next.js 16 + React 19 + TypeScript + Tailwind 4   (browser UI, Google sign-in, API proxy)
