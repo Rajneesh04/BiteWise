@@ -4,6 +4,10 @@
 
 **Try it: [menugoblin.food](https://menugoblin.food)** (one free week, no sign-up)
 
+[![40-second demo: set a diet and pantry, plan the week, swap an ingredient and a dish, then the grocery list and PDF](docs/demo/menugoblin-demo.webp)](docs/demo/menugoblin-demo.mp4)
+
+<sub>[Watch the 40-second demo in full quality](docs/demo/menugoblin-demo.mp4). Recorded on a local build, signed in, with sample dishes; planning a live week takes longer.</sub>
+
 ![A planned week: breakfast, lunch and dinner for Monday to Sunday, with calories and macros per dish](docs/screenshots/week.png)
 
 <p>
